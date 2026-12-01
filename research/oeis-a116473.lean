@@ -2,6 +2,8 @@ import Mathlib.Combinatorics.Young.YoungDiagram
 import Mathlib.Data.Set.Card
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Nat.ModEq
+import Mathlib.Data.Finset.Lattice.Fold
+import Mathlib.Order.Filter.AtTopBot.Basic
 
 /-! Adding cells to the first row of a Young diagram. -/
 
@@ -550,29 +552,16 @@ theorem subdiagramCount_fiber_finite (n : ℕ) :
       Finset.mem_range.mpr (((YoungDiagram.mem_iff_lt_rowLen.mp hp).trans_le
         (μ.rowLen_anti 0 i (Nat.zero_le _))).trans hw)⟩
 
-private theorem count_le_subdiagramCount_fiber {n threshold : ℕ} {families : List Family}
-    (hn : threshold ≤ n) (hvalid : ∀ f ∈ seed :: families, Family.Valid threshold f)
-    (hdistinct : ((seed :: families).map (fun f => (fromRows f.rows).cells)).Nodup) :
-    2 * ((families.filter (·.matches n)).length + 1) ≤
-      Set.ncard {μ : YoungDiagram | subdiagramCount μ = n} := by
-  let choices : Set Family := {f | f ∈ selected families n}
+/-- A family of distinct wide diagrams and their transposes gives twice as many witnesses. -/
+theorem twice_card_le_subdiagramCount_fiber {n : ℕ} {ι : Type*} (wide : ι → YoungDiagram)
+    (hcount : ∀ i, subdiagramCount (wide i) = n)
+    (hwide : ∀ i, (wide i).colLen 0 < (wide i).rowLen 0) (hinj : Function.Injective wide) :
+    2 * Nat.card ι ≤ Set.ncard {μ : YoungDiagram | subdiagramCount μ = n} := by
   let : Finite {μ : YoungDiagram | subdiagramCount μ = n} :=
     (subdiagramCount_fiber_finite n).to_subtype
-  let valid (f : choices) := hvalid f ((selected_sublist families n).subset f.2)
-  let wide (f : choices) := f.1.diagram n (valid f)
-  let emit (p : Bool × choices) : {μ : YoungDiagram | subdiagramCount μ = n} :=
+  let emit (p : Bool × ι) : {μ : YoungDiagram | subdiagramCount μ = n} :=
     ⟨if p.1 then (wide p.2).transpose else wide p.2, by
-      have h := Family.diagram_count (valid p.2) hn (selected_matches p.2.2)
-      cases p.1 <;> simpa [wide] using h⟩
-  have hwide (f : choices) : (wide f).colLen 0 < (wide f).rowLen 0 :=
-    Family.diagram_wide (valid f)
-  have hinj : Function.Injective wide := by
-    intro f g h
-    apply Subtype.ext
-    apply List.inj_on_of_nodup_map hdistinct
-      ((selected_sublist families n).subset f.2) ((selected_sublist families n).subset g.2)
-    simpa [wide, Family.diagram] using
-      congrArg (fun μ => (dropFirstRow μ).cells) h
+      cases p.1 <;> simpa using hcount p.2⟩
   have hem : Function.Injective emit := by
     rintro ⟨b, f⟩ ⟨c, g⟩ h
     have he := congrArg Subtype.val h
@@ -589,14 +578,34 @@ private theorem count_le_subdiagramCount_fiber {n threshold : ℕ} {families : L
     · change (wide f).transpose = (wide g).transpose at he
       exact congrArg (Prod.mk true) (hinj (by
         simpa only [YoungDiagram.transpose_transpose] using congrArg YoungDiagram.transpose he))
+  have hcard := Nat.card_le_card_of_injective emit hem
+  rwa [Nat.card_prod, Nat.card_eq_fintype_card (α := Bool), Fintype.card_bool,
+    Nat.card_coe_set_eq] at hcard
+
+private theorem count_le_subdiagramCount_fiber {n threshold : ℕ} {families : List Family}
+    (hn : threshold ≤ n) (hvalid : ∀ f ∈ seed :: families, Family.Valid threshold f)
+    (hdistinct : ((seed :: families).map (fun f => (fromRows f.rows).cells)).Nodup) :
+    2 * ((families.filter (·.matches n)).length + 1) ≤
+      Set.ncard {μ : YoungDiagram | subdiagramCount μ = n} := by
+  let choices : Set Family := {f | f ∈ selected families n}
+  let valid (f : choices) := hvalid f ((selected_sublist families n).subset f.2)
+  let wide (f : choices) := f.1.diagram n (valid f)
+  have hinj : Function.Injective wide := by
+    intro f g h
+    apply Subtype.ext
+    apply List.inj_on_of_nodup_map hdistinct
+      ((selected_sublist families n).subset f.2) ((selected_sublist families n).subset g.2)
+    simpa [wide, Family.diagram] using
+      congrArg (fun μ => (dropFirstRow μ).cells) h
   have hlist : (selected families n).Nodup := (selected_sublist families n).nodup
     (hdistinct.of_map (fun f => (fromRows f.rows).cells))
   have hchoices : Nat.card choices = (selected families n).length := by
     have hs : choices = ((selected families n).toFinset : Set Family) := by ext f; simp [choices]
     rw [Nat.card_coe_set_eq, hs, Set.ncard_coe_finset, List.toFinset_card_of_nodup hlist]
-  have hcard := Nat.card_le_card_of_injective emit hem
-  rw [Nat.card_prod, hchoices, Nat.card_eq_fintype_card (α := Bool), Fintype.card_bool,
-    Nat.card_coe_set_eq] at hcard
+  have hcard := twice_card_le_subdiagramCount_fiber wide
+    (fun f => Family.diagram_count (valid f) hn (selected_matches f.2))
+    (fun f => Family.diagram_wide (valid f)) hinj
+  rw [hchoices] at hcard
   simpa only [selected, List.length_cons] using hcard
 
 /-- Every `n ≥ 2480` is the subdiagram count of at least six different Young diagrams. -/
@@ -887,6 +896,71 @@ theorem eight_le_subdiagramCount_fiber {n : ℕ} (hn : 28248 ≤ n) :
     8 ≤ Set.ncard {μ : YoungDiagram | subdiagramCount μ = n} := by
   have hcard := count_le_subdiagramCount_fiber hn (fun _ => triple_valid) triple_distinct
   have hcov := triple_coverage n
+  omega
+
+private def tailWidth (μ : YoungDiagram) : ℕ := max (μ.rowLen 0) (μ.colLen 0 + 2)
+
+private theorem tailWidth_le (μ : YoungDiagram) : μ.rowLen 0 ≤ tailWidth μ := le_max_left _ _
+
+/-- The subdiagram count at the starting width of the progression for `μ`. -/
+noncomputable def tailBase (μ : YoungDiagram) : ℕ :=
+  subdiagramCount (prependRow (tailWidth μ) μ (tailWidth_le μ))
+
+/-- The residue class attainable by increasing the first row of a diagram with tail `μ`. -/
+def tailMatches (μ : YoungDiagram) (n : ℕ) : Prop :=
+  tailBase μ ≡ n [MOD subdiagramCount μ]
+
+private noncomputable def extendTail (n : ℕ) (μ : YoungDiagram) : YoungDiagram :=
+  prependRow (tailWidth μ + (n - tailBase μ) / subdiagramCount μ) μ
+    ((tailWidth_le μ).trans (Nat.le_add_right _ _))
+
+private theorem extendTail_count {n : ℕ} {μ : YoungDiagram} (hb : tailBase μ ≤ n)
+    (hm : tailMatches μ n) : subdiagramCount (extendTail n μ) = n := by
+  have hd := (Nat.modEq_iff_dvd' hb).mp hm
+  rw [extendTail, subdiagramCount_prependRow_add _ (tailWidth_le μ), ← tailBase,
+    Nat.div_mul_cancel hd, Nat.add_sub_of_le hb]
+
+private theorem extendTail_wide (n : ℕ) (μ : YoungDiagram) :
+    (extendTail n μ).colLen 0 < (extendTail n μ).rowLen 0 := by
+  have hh : (extendTail n μ).colLen 0 ≤ μ.colLen 0 + 1 := by
+    apply Nat.le_of_not_gt
+    intro h
+    have hc : (μ.colLen 0 + 1, 0) ∈ extendTail n μ := YoungDiagram.mem_iff_lt_colLen.mpr h
+    change (μ.colLen 0 + 1, 0) ∈ prependRow _ μ _ at hc
+    exact (lt_irrefl _) (YoungDiagram.mem_iff_lt_colLen.mp (mem_prependRow_succ.mp hc))
+  rw [extendTail, rowLen_prependRow]
+  exact hh.trans_lt ((Nat.lt_succ_self _).trans_le
+    ((le_max_right (μ.rowLen 0) (μ.colLen 0 + 2)).trans (Nat.le_add_right _ _)))
+
+/-- A fixed finite set of tails gives a lower bound in every residue class above its threshold. -/
+theorem twice_ncard_matching_tails_le (tails : Finset YoungDiagram) {n : ℕ}
+    (hn : tails.sup tailBase ≤ n) :
+    2 * Set.ncard {μ | μ ∈ tails ∧ tailMatches μ n} ≤
+      Set.ncard {μ : YoungDiagram | subdiagramCount μ = n} := by
+  let choices : Set YoungDiagram := {μ | μ ∈ tails ∧ tailMatches μ n}
+  let wide (μ : choices) := extendTail n μ.val
+  rw [← Nat.card_coe_set_eq]
+  apply twice_card_le_subdiagramCount_fiber wide
+  · intro μ
+    exact extendTail_count ((Finset.le_sup (f := tailBase) μ.2.1).trans hn) μ.2.2
+  · intro μ
+    exact extendTail_wide n μ.val
+  · intro μ ν h
+    apply Subtype.ext
+    simpa only [wide, extendTail, dropFirstRow_prependRow] using congrArg dropFirstRow h
+
+/-- Residue covers with arbitrarily large multiplicity imply the OEIS A116473 conjecture. -/
+theorem tendsto_of_tail_covers
+    (hc : ∀ k : ℕ, ∃ tails : Finset YoungDiagram,
+      ∀ n : ℕ, k ≤ Set.ncard {μ | μ ∈ tails ∧ tailMatches μ n}) :
+    Filter.Tendsto (fun n : ℕ => Set.ncard {μ : YoungDiagram | subdiagramCount μ = n})
+      Filter.atTop Filter.atTop := by
+  apply Filter.tendsto_atTop_atTop.mpr
+  intro k
+  obtain ⟨tails, ht⟩ := hc k
+  refine ⟨tails.sup tailBase, fun n hn => ?_⟩
+  have hl := twice_ncard_matching_tails_le tails hn
+  have h := ht n
   omega
 
 end A116473FirstRow
