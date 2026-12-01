@@ -5,7 +5,7 @@ import Mathlib.Data.Nat.ModEq
 import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Order.Filter.AtTopBot.Basic
 
-/-! Adding cells to the first row of a Young diagram. -/
+/-! First-row extensions and pointwise lower bounds for OEIS A116473. -/
 
 namespace A116473FirstRow
 
@@ -355,6 +355,81 @@ theorem colLen_prependRow_fromRows (rows : List ℕ) {w : ℕ} (hw : (fromRows r
     YoungDiagram.mem_iff_lt_colLen.mpr hc
   exact (lt_irrefl _) (rowIndex_lt_length (mem_prependRow_succ.mp h))
 
+private def partialSums (padding sum : ℕ) : List ℕ → List ℕ
+  | [] => List.replicate padding sum
+  | a :: as => (sum + a) :: partialSums padding (sum + a) as
+
+private theorem partialSums_eq (l : List ℕ) (padding sum : ℕ) :
+    partialSums padding sum l =
+      (l.scanl (· + ·) sum).drop 1 ++ List.replicate padding (l.foldl (· + ·) sum) := by
+  induction l generalizing sum with
+  | nil => simp [partialSums]
+  | cons a as ih =>
+    simp only [partialSums, List.scanl_cons, List.drop_succ_cons, List.drop_zero, List.foldl_cons]
+    rw [ih]
+    cases hs : as.scanl (· + ·) (sum + a) with
+    | nil => exact False.elim (List.scanl_ne_nil hs)
+    | cons b bs =>
+      have hb : b = sum + a := by
+        have hh : (as.scanl (· + ·) (sum + a)).head? = some (sum + a) := List.head?_scanl
+        rw [hs] at hh
+        exact Option.some.inj hh
+      simp [hb]
+
+/-- Compute the counts for all widths up to the cap with one prefix-sum pass per row. -/
+private def countTable (cap : ℕ) : List ℕ → List ℕ
+  | [] => List.replicate (cap + 1) 1
+  | w :: rows => partialSums (cap - min cap w) 0 (countTable (min cap w) rows)
+
+private theorem list_sum_range (f : ℕ → ℕ) (n : ℕ) :
+    ((List.range n).map f).sum = ∑ j ∈ Finset.range n, f j := by
+  induction n with
+  | zero => simp
+  | succ n ih => rw [List.range_succ, List.map_append, List.sum_append, Finset.sum_range_succ, ih]
+                 simp
+
+private theorem countTable_eq (rows : List ℕ) (cap : ℕ) :
+    countTable cap rows = (List.range (cap + 1)).map (fun j => countRows j rows) := by
+  induction rows generalizing cap with
+  | nil =>
+    apply List.ext_getElem
+    · simp [countTable]
+    · intro i hi _
+      simp [countTable, countRows]
+  | cons w rows ih =>
+    let u := min cap w
+    let lower := (List.range (u + 1)).map (fun j => countRows j rows)
+    let sums := lower.scanl (· + ·) 0
+    have hu : u ≤ cap := min_le_left _ _
+    have hlen : sums.length = u + 2 := by simp [sums, lower]
+    have hdlen : (sums.drop 1).length = u + 1 := by simp [hlen]
+    rw [countTable, partialSums_eq, ih]
+    change sums.drop 1 ++ List.replicate (cap - u) (lower.foldl (· + ·) 0) = _
+    apply List.ext_getElem
+    · simp only [List.length_append, hdlen, List.length_replicate, List.length_map, List.length_range]
+      omega
+    · intro i hi hi'
+      simp only [List.getElem_map, List.getElem_range, countRows]
+      by_cases hiu : i ≤ u
+      · have hx : i < (sums.drop 1).length := by omega
+        have hw : i ≤ w := hiu.trans (min_le_right cap w)
+        have t : min (i + 1) (u + 1) = i + 1 := Nat.min_eq_left (Nat.succ_le_succ hiu)
+        rw [List.getElem_append_left hx, List.getElem_drop]
+        simp only [sums, List.getElem_scanl, Nat.add_comm 1 i, ← List.sum_eq_foldl_nat, lower,
+          ← List.map_take, List.take_range, t, Nat.min_eq_left hw, list_sum_range]
+      · have hx : (sums.drop 1).length ≤ i := by omega
+        have hiCap : i ≤ cap := by simpa using hi'
+        have eu : min i w = u := by omega
+        rw [List.getElem_append_right hx, List.getElem_replicate]
+        simp only [← List.sum_eq_foldl_nat, lower, list_sum_range, eu]
+
+private def fastCount (cap : ℕ) (rows : List ℕ) : ℕ :=
+  (countTable cap rows)[cap]?.getD 0
+
+private theorem fastCount_eq (cap : ℕ) (rows : List ℕ) : fastCount cap rows = countRows cap rows := by
+  rw [fastCount, countTable_eq]
+  simp
+
 /-! A finite certificate that two nonempty tails suffice to cover every residue class. -/
 
 private structure Family where
@@ -366,8 +441,8 @@ private structure Family where
 
 private def Family.Valid (threshold : ℕ) (f : Family) : Prop :=
   f.rows.headD 0 ≤ f.width ∧ f.rows.length + 1 < f.width ∧
-  countRows (f.rows.headD 0) f.rows = f.step ∧
-  countRows f.width (f.width :: f.rows) = f.base ∧
+  fastCount (f.rows.headD 0) f.rows = f.step ∧
+  fastCount f.width (f.width :: f.rows) = f.base ∧
   f.base ≤ threshold
 
 private instance (threshold : ℕ) (f : Family) : Decidable (f.Valid threshold) := by
@@ -483,13 +558,13 @@ private theorem Family.diagram_count {n threshold : ℕ} {f : Family} (hf : f.Va
       change prependRow f.width (capWidth f.width (fromRows f.rows)) _ = _
       congr 1
       exact capWidth_eq_self hw
-    rw [← hd, subdiagramCount_fromRows_cons, hf.2.2.2.1]
+    rw [← hd, subdiagramCount_fromRows_cons, ← fastCount_eq, hf.2.2.2.1]
   have hb : f.base ≤ n := hf.2.2.2.2.trans hn
   have hmod : f.base ≡ n [MOD f.step] :=
     (beq_iff_eq.mp hm : n % f.step = f.base % f.step).symm
   have hdvd := (Nat.modEq_iff_dvd' hb).mp hmod
   unfold Family.diagram
-  rw [subdiagramCount_prependRow_add _ hw, hbase, subdiagramCount_fromRows, hf.2.2.1,
+  rw [subdiagramCount_prependRow_add _ hw, hbase, subdiagramCount_fromRows, ← fastCount_eq, hf.2.2.1,
     Nat.div_mul_cancel hdvd, Nat.add_sub_of_le hb]
 
 private theorem Family.diagram_wide {n threshold : ℕ} {f : Family} (hf : f.Valid threshold) :
@@ -631,12 +706,29 @@ private theorem matchAt_le (families : List Family) (m n : ℕ) :
   rw [he]
   exact ((List.filter_sublist : List.Sublist divisors families).filter _).length_le
 
+private def hasMatches (m r : ℕ) : List Family → ℕ → Bool
+  | _, 0 => true
+  | [], _ + 1 => false
+  | f :: fs, k + 1 =>
+    hasMatches m r fs (if decide (f.step ∣ m) && f.matches r then k else k + 1)
+
+private theorem hasMatches_eq (families : List Family) (m r k : ℕ) :
+    hasMatches m r families k = decide (k ≤ (matchAt families m r).length) := by
+  induction families generalizing k with
+  | nil => cases k <;> simp [hasMatches, matchAt]
+  | cons f fs ih =>
+    cases k with
+    | zero => simp [hasMatches]
+    | succ k =>
+      cases hr : f.matches r <;> by_cases hd : f.step ∣ m <;>
+        simp [hasMatches, hd, hr, ih, matchAt]
+
 /-- A node either has enough matches or splits its congruence class into finer classes. -/
 private def checkCover (families : List Family) (target : ℕ) (factor : ℕ → ℕ → ℕ) :
     ℕ → ℕ → ℕ → Bool
-  | 0, m, r => decide (target ≤ (matchAt families m r).length)
+  | 0, m, r => hasMatches m r families target
   | fuel + 1, m, r =>
-    decide (target ≤ (matchAt families m r).length) ||
+    hasMatches m r families target ||
       let d := factor m r
       decide (0 < d) && (List.range d).all (fun j =>
         checkCover families target factor fuel (m * d) (r + m * j))
@@ -645,9 +737,11 @@ private theorem checkCover_sound (families : List Family) (target : ℕ) (factor
     (n fuel m : ℕ) (hm : 0 < m) (h : checkCover families target factor fuel m (n % m) = true) :
     target ≤ (families.filter (·.matches n)).length := by
   induction fuel generalizing m with
-  | zero => exact (of_decide_eq_true h).trans (matchAt_le families m n)
+  | zero =>
+    rw [checkCover, hasMatches_eq] at h
+    exact (of_decide_eq_true h).trans (matchAt_le families m n)
   | succ fuel ih =>
-    simp only [checkCover, Bool.or_eq_true, Bool.and_eq_true] at h
+    simp only [checkCover, hasMatches_eq, Bool.or_eq_true, Bool.and_eq_true] at h
     rcases h with h | ⟨hpos, hall⟩
     · exact (of_decide_eq_true h).trans (matchAt_le families m n)
     · let d := factor m (n % m)
@@ -962,5 +1056,640 @@ theorem tendsto_of_tail_covers
   have hl := twice_ncard_matching_tails_le tails hn
   have h := ht n
   omega
+
+private def CanonicalRows : List ℕ → Prop
+  | [] => True
+  | w :: rows => 0 < w ∧ rows.headD 0 ≤ w ∧ CanonicalRows rows
+
+private instance (rows : List ℕ) : Decidable (CanonicalRows rows) := by
+  induction rows <;> unfold CanonicalRows <;> infer_instance
+
+private theorem dropFirstRow_fromRows_cons {w : ℕ} {rows : List ℕ} (h : rows.headD 0 ≤ w) :
+    dropFirstRow (fromRows (w :: rows)) = fromRows rows := by
+  change dropFirstRow (prependRow w (capWidth w (fromRows rows)) _) = _
+  rw [dropFirstRow_prependRow, capWidth_eq_self ((rowLen_fromRows _).le.trans h)]
+
+private theorem canonicalRows_injective {a b : List ℕ} (ha : CanonicalRows a)
+    (hb : CanonicalRows b) (h : fromRows a = fromRows b) : a = b := by
+  have hw := congrArg (fun μ : YoungDiagram => μ.rowLen 0) h
+  simp only [rowLen_fromRows] at hw
+  induction a generalizing b with
+  | nil =>
+    cases b with
+    | nil => rfl
+    | cons w rows =>
+      change 0 = w at hw
+      exact False.elim ((Nat.ne_of_gt hb.1) hw.symm)
+  | cons w rows ih =>
+    cases b with
+    | nil =>
+      change w = 0 at hw
+      exact False.elim ((Nat.ne_of_gt ha.1) hw)
+    | cons v rest =>
+      change w = v at hw
+      have ht := congrArg dropFirstRow h
+      rw [dropFirstRow_fromRows_cons ha.2.1, dropFirstRow_fromRows_cons hb.2.1] at ht
+      have hh := congrArg (fun μ : YoungDiagram => μ.rowLen 0) ht
+      simp only [rowLen_fromRows] at hh
+      exact congrArg₂ List.cons hw (ih ha.2.2 hb.2.2 ht hh)
+
+private theorem distinct_of_canonical {families : List Family}
+    (hc : ∀ f ∈ families, CanonicalRows f.rows) (hd : (families.map Family.rows).Nodup) :
+    (families.map (fun f => (fromRows f.rows).cells)).Nodup := by
+  apply (hd.of_map Family.rows).map_on
+  intro f hf g hg h
+  apply List.inj_on_of_nodup_map hd hf hg
+  exact canonicalRows_injective (hc _ hf) (hc _ hg) (YoungDiagram.ext h)
+
+/-! A fourfold cover obtained by further splitting the exceptional residue classes. -/
+
+set_option maxRecDepth 5000 in
+set_option maxHeartbeats 2000000 in
+private def quadCertificate : List Family := [
+  ⟨[1], 3, 7, 2⟩,
+  ⟨[2], 3, 9, 3⟩,
+  ⟨[3], 3, 10, 4⟩,
+  ⟨[1, 1], 4, 13, 3⟩,
+  ⟨[4], 4, 15, 5⟩,
+  ⟨[2, 1], 4, 19, 5⟩,
+  ⟨[1, 1, 1], 5, 21, 4⟩,
+  ⟨[5], 5, 21, 6⟩,
+  ⟨[2, 2], 4, 22, 6⟩,
+  ⟨[3, 1], 4, 23, 7⟩,
+  ⟨[4, 1], 4, 25, 9⟩,
+  ⟨[3, 2], 4, 28, 9⟩,
+  ⟨[6], 6, 28, 7⟩,
+  ⟨[3, 3], 4, 30, 10⟩,
+  ⟨[1, 1, 1, 1], 6, 31, 5⟩,
+  ⟨[4, 2], 4, 31, 12⟩,
+  ⟨[2, 1, 1], 5, 33, 7⟩,
+  ⟨[4, 3], 4, 34, 14⟩,
+  ⟨[4, 4], 4, 35, 15⟩,
+  ⟨[5, 1], 5, 36, 11⟩,
+  ⟨[7], 7, 36, 8⟩,
+  ⟨[2, 2, 1], 5, 41, 9⟩,
+  ⟨[3, 1, 1], 5, 42, 10⟩,
+  ⟨(List.replicate 5 1), 7, 43, 6⟩,
+  ⟨[2, 2, 2], 5, 45, 10⟩,
+  ⟨[8], 8, 45, 9⟩,
+  ⟨[4, 1, 1], 5, 48, 13⟩,
+  ⟨[6, 1], 6, 49, 13⟩,
+  ⟨[2, 1, 1, 1], 6, 51, 9⟩,
+  ⟨[5, 1, 1], 5, 51, 16⟩,
+  ⟨[5, 3], 5, 52, 18⟩,
+  ⟨[3, 2, 1], 5, 56, 14⟩,
+  ⟨[5, 5], 5, 56, 21⟩,
+  ⟨(List.replicate 6 1), 8, 57, 7⟩,
+  ⟨[3, 3, 1], 5, 62, 16⟩,
+  ⟨[3, 2, 2], 5, 63, 16⟩,
+  ⟨[6, 2], 6, 64, 18⟩,
+  ⟨[2, 2, 1, 1], 6, 66, 12⟩,
+  ⟨[4, 2, 1], 5, 66, 19⟩,
+  ⟨[10], 10, 66, 11⟩,
+  ⟨[3, 1, 1, 1], 6, 67, 13⟩,
+  ⟨[6, 1, 1], 6, 70, 19⟩,
+  ⟨[5, 2, 1], 5, 71, 24⟩,
+  ⟨[3, 3, 2], 5, 72, 19⟩,
+  ⟨[2, 1, 1, 1, 1], 7, 73, 11⟩,
+  ⟨(List.replicate 7 1), 9, 73, 8⟩,
+  ⟨[6, 3], 6, 74, 22⟩,
+  ⟨[4, 2, 2], 5, 75, 22⟩,
+  ⟨[2, 2, 2, 1], 6, 76, 14⟩,
+  ⟨[4, 3, 1], 5, 76, 23⟩,
+  ⟨[4, 1, 1, 1], 6, 79, 17⟩,
+  ⟨[8, 1], 8, 81, 17⟩,
+  ⟨[5, 2, 2], 5, 81, 28⟩,
+  ⟨[5, 3, 1], 5, 83, 30⟩,
+  ⟨[6, 5], 6, 83, 27⟩,
+  ⟨[5, 1, 1, 1], 6, 87, 21⟩,
+  ⟨[5, 4, 1], 5, 89, 34⟩,
+  ⟨[12], 12, 91, 13⟩,
+  ⟨[7, 1, 1], 7, 92, 22⟩,
+  ⟨[3, 2, 1, 1], 6, 94, 19⟩,
+  ⟨[3, 1, 1, 1, 1], 7, 98, 16⟩,
+  ⟨([2] ++ List.replicate 5 1), 8, 99, 13⟩,
+  ⟨[9, 1], 9, 100, 19⟩,
+  ⟨[7, 3], 7, 100, 26⟩,
+  ⟨[3, 3, 1, 1], 6, 106, 22⟩,
+  ⟨(List.replicate 9 1), 11, 111, 10⟩,
+  ⟨[3, 2, 2, 1], 6, 112, 23⟩,
+  ⟨[4, 2, 1, 1], 6, 115, 26⟩,
+  ⟨[7, 5], 7, 116, 33⟩,
+  ⟨[7, 7], 7, 120, 36⟩,
+  ⟨[2, 2, 2, 2, 1], 7, 127, 20⟩,
+  ⟨([2] ++ List.replicate 6 1), 9, 129, 15⟩,
+  ⟨[5, 1, 1, 1, 1], 7, 133, 26⟩,
+  ⟨(List.replicate 10 1), 12, 133, 11⟩,
+  ⟨[2, 2, 1, 1, 1, 1], 8, 134, 18⟩,
+  ⟨[7, 2, 1], 7, 134, 34⟩,
+  ⟨([3] ++ List.replicate 5 1), 8, 135, 19⟩,
+  ⟨[6, 2, 1, 1], 6, 136, 40⟩,
+  ⟨[15], 15, 136, 16⟩,
+  ⟨[4, 2, 2, 1], 6, 139, 32⟩,
+  ⟨[11, 1], 11, 144, 23⟩,
+  ⟨[9, 1, 1], 9, 145, 28⟩,
+  ⟨[7, 1, 1, 1, 1], 7, 148, 36⟩,
+  ⟨[4, 2, 2, 2], 6, 151, 35⟩,
+  ⟨[16], 16, 153, 17⟩,
+  ⟨[8, 5], 8, 155, 39⟩,
+  ⟨[5, 3, 1, 1], 6, 156, 42⟩,
+  ⟨[2, 2, 2, 1, 1, 1], 8, 162, 22⟩,
+  ⟨[3, 3, 1, 1, 1], 7, 162, 28⟩,
+  ⟨([2] ++ List.replicate 7 1), 10, 163, 17⟩,
+  ⟨[6, 4, 2], 6, 163, 55⟩,
+  ⟨[7, 3, 1], 7, 164, 44⟩,
+  ⟨[8, 7], 8, 164, 44⟩,
+  ⟨[12, 1], 12, 169, 25⟩,
+  ⟨[8, 2, 1], 8, 173, 39⟩,
+  ⟨[5, 5, 1, 1], 6, 177, 51⟩,
+  ⟨([3] ++ List.replicate 6 1), 9, 178, 22⟩,
+  ⟨[2, 2, 2, 2, 1, 1], 8, 183, 25⟩,
+  ⟨(List.replicate 12 1), 14, 183, 13⟩,
+  ⟨[7, 4, 1], 7, 184, 52⟩,
+  ⟨[4, 3, 3, 1], 6, 188, 46⟩,
+  ⟨[18], 18, 190, 19⟩,
+  ⟨(List.replicate 5 2 ++ [1]), 8, 197, 27⟩,
+  ⟨([2] ++ List.replicate 8 1), 11, 201, 19⟩,
+  ⟨[10, 3], 10, 202, 38⟩,
+  ⟨(List.replicate 6 2), 8, 204, 28⟩,
+  ⟨[11, 1, 1], 11, 210, 34⟩,
+  ⟨(List.replicate 13 1), 15, 211, 14⟩,
+  ⟨[9, 7], 9, 216, 52⟩,
+  ⟨[2, 2, 2, 1, 1, 1, 1], 9, 217, 26⟩,
+  ⟨[9, 2, 1], 9, 217, 44⟩,
+  ⟨[5, 4, 2, 1], 6, 227, 66⟩,
+  ⟨[3, 3, 1, 1, 1, 1], 8, 230, 34⟩,
+  ⟨([2] ++ List.replicate 9 1), 12, 243, 21⟩,
+  ⟨[7, 5, 2], 7, 248, 76⟩,
+  ⟨[21], 21, 253, 22⟩,
+  ⟨([5] ++ List.replicate 6 1), 9, 255, 36⟩,
+  ⟨[5, 4, 3, 1], 6, 255, 76⟩,
+  ⟨[3, 3, 2, 2, 2], 7, 258, 46⟩,
+  ⟨[4, 4, 4, 3], 6, 263, 69⟩,
+  ⟨[6, 3, 3, 2], 6, 271, 91⟩,
+  ⟨(List.replicate 5 2 ++ [1, 1]), 9, 273, 33⟩,
+  ⟨[22], 22, 276, 23⟩,
+  ⟨[6, 4, 3, 1], 6, 278, 99⟩,
+  ⟨[7, 5, 3], 7, 279, 88⟩,
+  ⟨([2, 2] ++ List.replicate 7 1), 11, 281, 27⟩,
+  ⟨[13, 1, 1], 13, 287, 40⟩,
+  ⟨[7, 7, 1, 1], 7, 288, 92⟩,
+  ⟨([2] ++ List.replicate 10 1), 13, 289, 23⟩,
+  ⟨(List.replicate 6 2 ++ [1]), 9, 289, 35⟩,
+  ⟨[12, 3], 12, 290, 46⟩,
+  ⟨[7, 3, 1, 1, 1], 7, 292, 80⟩,
+  ⟨[3, 3, 3, 3, 2], 7, 303, 55⟩,
+  ⟨([7] ++ List.replicate 6 1), 9, 304, 50⟩,
+  ⟨(List.replicate 16 1), 18, 307, 17⟩,
+  ⟨[11, 5], 11, 308, 57⟩,
+  ⟨[4, 4, 2, 1, 1], 7, 314, 63⟩,
+  ⟨[11, 2, 1], 11, 320, 54⟩,
+  ⟨[6, 6, 4, 1], 6, 326, 132⟩,
+  ⟨[4, 2, 2, 1, 1, 1], 8, 327, 52⟩,
+  ⟨[7, 4, 1, 1, 1], 7, 332, 96⟩,
+  ⟨[5, 5, 4, 2], 6, 336, 108⟩,
+  ⟨[10, 3, 1], 10, 338, 65⟩,
+  ⟨([2] ++ List.replicate 11 1), 14, 339, 25⟩,
+  ⟨([2, 2] ++ List.replicate 8 1), 12, 342, 30⟩,
+  ⟨[3, 2, 2, 1, 1, 1, 1], 9, 343, 44⟩,
+  ⟨[11, 7], 11, 344, 68⟩,
+  ⟨[25], 25, 351, 26⟩,
+  ⟨[4, 4, 3, 1, 1], 7, 353, 72⟩,
+  ⟨[7, 5, 1, 1, 1], 7, 356, 108⟩,
+  ⟨[3, 3, 2, 2, 1, 1], 8, 363, 55⟩,
+  ⟨[9, 6, 1], 9, 365, 88⟩,
+  ⟨[5, 3, 1, 1, 1, 1], 8, 374, 66⟩,
+  ⟨[15, 1, 1], 15, 376, 46⟩,
+  ⟨(List.replicate 18 1), 20, 381, 19⟩,
+  ⟨[7, 4, 2, 2], 7, 396, 119⟩,
+  ⟨([3, 3] ++ List.replicate 6 1), 10, 402, 46⟩,
+  ⟨(List.replicate 7 2 ++ [1]), 10, 406, 44⟩,
+  ⟨([3] ++ List.replicate 10 1), 13, 410, 34⟩,
+  ⟨[12, 7], 12, 420, 76⟩,
+  ⟨[3, 3, 3, 3, 1, 1], 8, 423, 65⟩,
+  ⟨([2, 2, 2] ++ List.replicate 7 1), 12, 430, 38⟩,
+  ⟨([3, 2] ++ List.replicate 7 1), 11, 434, 44⟩,
+  ⟨[13, 5], 13, 440, 69⟩,
+  ⟨(List.replicate 5 2 ++ [1, 1, 1, 1]), 11, 461, 45⟩,
+  ⟨[8, 3, 1, 1, 1, 1], 8, 470, 114⟩,
+  ⟨([6] ++ List.replicate 8 1), 11, 471, 55⟩,
+  ⟨[4, 4, 3, 2, 2], 7, 476, 99⟩,
+  ⟨([2, 2] ++ List.replicate 10 1), 14, 482, 36⟩,
+  ⟨[11, 4, 1], 11, 482, 88⟩,
+  ⟨[5, 3, 3, 3, 1], 7, 487, 110⟩,
+  ⟨[10, 8, 1], 10, 498, 115⟩,
+  ⟨(List.replicate 21 1), 23, 507, 22⟩,
+  ⟨[4, 3, 2, 2, 1, 1], 8, 513, 85⟩,
+  ⟨[4, 4, 3, 3, 2], 7, 515, 108⟩,
+  ⟨[31], 31, 528, 32⟩,
+  ⟨(List.replicate 7 2 ++ [1, 1]), 11, 531, 52⟩,
+  ⟨[18, 1, 1], 18, 532, 55⟩,
+  ⟨(List.replicate 8 2 ++ [1]), 11, 551, 54⟩,
+  ⟨[4, 4, 4, 3, 2], 7, 551, 117⟩,
+  ⟨(List.replicate 22 1), 24, 553, 23⟩,
+  ⟨([4, 3] ++ List.replicate 6 1), 10, 556, 68⟩,
+  ⟨([12] ++ List.replicate 6 1), 12, 559, 85⟩,
+  ⟨([3] ++ List.replicate 12 1), 15, 562, 40⟩,
+  ⟨[6, 5, 3, 1, 1], 7, 563, 156⟩,
+  ⟨[4, 4, 4, 4, 2], 7, 563, 120⟩,
+  ⟨[14, 7], 14, 596, 92⟩,
+  ⟨[7, 3, 3, 2, 2], 7, 598, 176⟩,
+  ⟨[3, 3, 3, 3, 1, 1, 1], 9, 599, 80⟩,
+  ⟨[10, 6, 2], 10, 611, 136⟩,
+  ⟨([2, 2, 2, 2] ++ List.replicate 7 1), 13, 613, 50⟩,
+  ⟨[15, 1, 1, 1, 1], 15, 616, 76⟩,
+  ⟨([5] ++ List.replicate 10 1), 13, 619, 56⟩,
+  ⟨(List.replicate 6 2 ++ [1, 1, 1, 1]), 12, 628, 56⟩,
+  ⟨[8, 7, 1, 1, 1, 1], 8, 640, 184⟩,
+  ⟨([2] ++ List.replicate 16 1), 19, 649, 35⟩,
+  ⟨[11, 11, 1], 11, 650, 144⟩,
+  ⟨[7, 5, 2, 2, 2], 7, 668, 216⟩,
+  ⟨[11, 2, 1, 1, 1, 1], 11, 683, 117⟩,
+  ⟨([5, 3] ++ List.replicate 6 1), 10, 688, 90⟩,
+  ⟨[15, 2, 2], 15, 691, 88⟩,
+  ⟨([4, 2] ++ List.replicate 8 1), 12, 703, 68⟩,
+  ⟨(List.replicate 25 1), 27, 703, 26⟩,
+  ⟨([4, 3] ++ List.replicate 7 1), 11, 706, 77⟩,
+  ⟨[8, 5, 2, 1, 1], 8, 707, 195⟩,
+  ⟨([2, 2, 2, 2] ++ List.replicate 8 1), 14, 729, 55⟩,
+  ⟨[15, 8], 15, 732, 108⟩,
+  ⟨([2, 2] ++ List.replicate 13 1), 17, 737, 45⟩,
+  ⟨([3] ++ List.replicate 14 1), 17, 738, 46⟩,
+  ⟨[8, 6, 2, 1, 1], 8, 749, 216⟩,
+  ⟨[7, 4, 3, 2, 2], 7, 758, 240⟩,
+  ⟨[15, 3, 1], 15, 768, 100⟩,
+  ⟨[4, 3, 3, 3, 2, 2], 8, 776, 132⟩,
+  ⟨([5, 4] ++ List.replicate 6 1), 10, 779, 104⟩,
+  ⟨[19, 1, 1, 1], 19, 780, 77⟩,
+  ⟨[27, 1], 27, 784, 55⟩,
+  ⟨[16, 7], 16, 804, 108⟩,
+  ⟨[7, 6, 3, 2, 1], 7, 813, 286⟩,
+  ⟨[7, 4, 4, 2, 2], 7, 818, 264⟩,
+  ⟨[6, 2, 2, 2, 2, 1, 1], 9, 823, 133⟩,
+  ⟨[5, 5, 5, 3, 2], 7, 848, 216⟩,
+  ⟨([3] ++ List.replicate 5 2 ++ [1, 1, 1]), 11, 852, 88⟩,
+  ⟨[23, 1, 1], 23, 852, 70⟩,
+  ⟨[7, 5, 3, 2, 2], 7, 854, 288⟩,
+  ⟨[11, 9, 2], 11, 858, 190⟩,
+  ⟨[6, 5, 4, 3, 1], 7, 869, 255⟩,
+  ⟨[18, 5], 18, 875, 99⟩,
+  ⟨([5, 3] ++ List.replicate 7 1), 11, 881, 102⟩,
+  ⟨([7, 7] ++ List.replicate 5 1), 9, 892, 176⟩,
+  ⟨[5, 3, 3, 3, 2, 1], 8, 917, 171⟩,
+  ⟨[7, 3, 3, 2, 1, 1], 8, 923, 210⟩,
+  ⟨[10, 6, 2, 1], 10, 956, 216⟩,
+  ⟨[8, 3, 3, 2, 1, 1], 8, 960, 247⟩,
+  ⟨[16, 15], 16, 968, 152⟩,
+  ⟨[5, 3, 3, 3, 2, 2], 8, 984, 184⟩,
+  ⟨[7, 5, 5, 3, 1], 7, 987, 352⟩,
+  ⟨([3, 3] ++ List.replicate 11 1), 15, 1042, 76⟩,
+  ⟨[6, 5, 4, 4, 2], 7, 1043, 312⟩,
+  ⟨([2, 2] ++ List.replicate 16 1), 20, 1046, 54⟩,
+  ⟨([3] ++ List.replicate 17 1), 20, 1047, 55⟩,
+  ⟨[5, 4, 4, 3, 1, 1], 8, 1071, 209⟩,
+  ⟨[32, 1], 32, 1089, 65⟩,
+  ⟨([15] ++ List.replicate 8 1), 15, 1096, 136⟩,
+  ⟨[6, 6, 5, 3, 2], 7, 1120, 352⟩,
+  ⟨([4, 3, 3] ++ List.replicate 6 1), 11, 1133, 126⟩,
+  ⟨[17, 15], 17, 1136, 168⟩,
+  ⟨([2, 2, 2, 2] ++ List.replicate 11 1), 17, 1137, 70⟩,
+  ⟨([5] ++ List.replicate 14 1), 17, 1143, 76⟩,
+  ⟨(List.replicate 10 2 ++ [1, 1]), 14, 1158, 88⟩,
+  ⟨([5, 2, 2] ++ List.replicate 7 1), 12, 1159, 119⟩,
+  ⟨(List.replicate 6 3 ++ [1, 1]), 10, 1172, 140⟩,
+  ⟨(List.replicate 11 2 ++ [1]), 14, 1184, 90⟩,
+  ⟨([5, 5, 2] ++ List.replicate 5 1), 10, 1241, 171⟩,
+  ⟨[7, 3, 3, 3, 2, 2], 8, 1244, 288⟩,
+  ⟨([4, 3] ++ List.replicate 10 1), 14, 1264, 104⟩,
+  ⟨[10, 3, 3, 3, 1], 10, 1267, 260⟩,
+  ⟨[12, 9, 3], 12, 1285, 266⟩,
+  ⟨(List.replicate 6 3 ++ [2, 1]), 10, 1286, 154⟩,
+  ⟨[18, 15], 18, 1320, 184⟩,
+  ⟨[15, 8, 1], 15, 1328, 200⟩,
+  ⟨[7, 6, 2, 1, 1, 1, 1], 9, 1349, 270⟩,
+  ⟨[23, 2, 1], 23, 1358, 114⟩,
+  ⟨([4, 2, 2] ++ List.replicate 9 1), 14, 1371, 112⟩,
+  ⟨(List.replicate 7 2 ++ List.replicate 7 1), 16, 1396, 92⟩,
+  ⟨[7, 3, 3, 2, 1, 1, 1], 9, 1399, 260⟩,
+  ⟨(List.replicate 10 2 ++ [1, 1, 1]), 15, 1401, 99⟩,
+  ⟨[8, 5, 3, 2, 1, 1], 8, 1435, 418⟩,
+  ⟨[4, 4, 4, 4, 2, 1, 1], 9, 1457, 220⟩,
+  ⟨([2, 2, 2, 2] ++ List.replicate 13 1), 19, 1459, 80⟩,
+  ⟨([4] ++ List.replicate 18 1), 21, 1504, 77⟩,
+  ⟨([2, 2] ++ List.replicate 20 1), 24, 1542, 66⟩,
+  ⟨[8, 4, 4, 4, 1, 1], 8, 1548, 440⟩,
+  ⟨[6, 5, 4, 4, 1, 1], 8, 1568, 360⟩,
+  ⟨([2] ++ List.replicate 26 1), 29, 1569, 55⟩,
+  ⟨([7, 4, 2] ++ List.replicate 5 1), 10, 1586, 252⟩,
+  ⟨([5, 3] ++ List.replicate 10 1), 14, 1604, 138⟩,
+  ⟨([5, 5] ++ List.replicate 9 1), 13, 1619, 156⟩,
+  ⟨[7, 7, 7, 7, 3], 7, 1632, 736⟩,
+  ⟨([5] ++ List.replicate 17 1), 20, 1641, 91⟩,
+  ⟨[7, 3, 3, 2, 2, 1, 1], 9, 1648, 308⟩,
+  ⟨[20, 15], 20, 1736, 216⟩,
+  ⟨[12, 11, 2, 1], 12, 1750, 374⟩,
+  ⟨[6, 6, 5, 2, 2, 1], 8, 1765, 418⟩,
+  ⟨[7, 4, 2, 2, 2, 2, 1], 9, 1824, 350⟩,
+  ⟨([2, 2] ++ List.replicate 22 1), 26, 1826, 72⟩,
+  ⟨([4] ++ List.replicate 5 3 ++ [1, 1]), 10, 1858, 238⟩,
+  ⟨[3, 3, 3, 3, 2, 2, 1, 1, 1, 1], 12, 1868, 180⟩,
+  ⟨(List.replicate 5 2 ++ List.replicate 13 1), 20, 1901, 99⟩,
+  ⟨[10, 3, 3, 2, 2, 2], 10, 1916, 396⟩,
+  ⟨([5, 2] ++ List.replicate 13 1), 17, 1955, 132⟩,
+  ⟨([8, 5, 2] ++ List.replicate 5 1), 10, 1961, 351⟩,
+  ⟨[11, 5, 2, 2, 2], 11, 1982, 396⟩,
+  ⟨(List.replicate 11 2 ++ [1, 1, 1, 1]), 17, 2033, 126⟩,
+  ⟨[4, 3, 3, 2, 2, 2, 1, 1, 1], 11, 2048, 231⟩,
+  ⟨[4, 4, 4, 4, 2, 1, 1, 1], 10, 2054, 270⟩,
+  ⟨[63], 63, 2080, 64⟩,
+  ⟨([7, 4] ++ List.replicate 9 1), 13, 2144, 228⟩,
+  ⟨[12, 7, 2, 1, 1], 12, 2160, 418⟩,
+  ⟨[13, 10, 7], 13, 2174, 456⟩,
+  ⟨(List.replicate 14 2 ++ [1]), 17, 2177, 135⟩,
+  ⟨[11, 6, 2, 2, 2], 11, 2192, 456⟩,
+  ⟨([2, 2, 2, 2] ++ List.replicate 17 1), 23, 2223, 100⟩,
+  ⟨[10, 3, 3, 3, 3, 2], 10, 2240, 468⟩,
+  ⟨([11, 4, 2] ++ List.replicate 5 1), 11, 2308, 440⟩,
+  ⟨[10, 8, 3, 2, 1], 10, 2315, 594⟩,
+  ⟨([9] ++ List.replicate 16 1), 19, 2315, 154⟩,
+  ⟨[18, 6, 2], 18, 2347, 280⟩,
+  ⟨([12, 2, 2, 2] ++ List.replicate 6 1), 12, 2377, 385⟩,
+  ⟨[7, 4, 4, 2, 2, 1, 1], 9, 2404, 476⟩,
+  ⟨[9, 6, 5, 5, 1], 9, 2432, 704⟩,
+  ⟨[5, 5, 3, 3, 3, 3, 1], 9, 2475, 416⟩,
+  ⟨[8, 8, 8, 5, 2], 8, 2478, 990⟩,
+  ⟨[23, 15], 23, 2480, 264⟩,
+  ⟨([3] ++ List.replicate 28 1), 31, 2642, 88⟩,
+  ⟨[12, 4, 3, 2, 2], 12, 2663, 475⟩,
+  ⟨[5, 4, 4, 4, 4, 2, 1], 9, 2684, 450⟩,
+  ⟨[6, 6, 3, 2, 1, 1, 1, 1], 10, 2741, 429⟩,
+  ⟨([2, 2] ++ List.replicate 28 1), 32, 2822, 90⟩,
+  ⟨[29, 3, 1], 29, 2903, 198⟩,
+  ⟨([31] ++ List.replicate 5 1), 31, 3008, 187⟩,
+  ⟨([3, 3, 3, 2, 2, 2] ++ List.replicate 7 1), 15, 3056, 228⟩,
+  ⟨[30, 2, 1, 1], 30, 3196, 208⟩,
+  ⟨(List.replicate 6 2 ++ List.replicate 16 1), 24, 3244, 140⟩,
+  ⟨([11, 5] ++ List.replicate 9 1), 13, 3302, 462⟩,
+  ⟨[26, 15], 26, 3368, 312⟩,
+  ⟨([2, 2] ++ List.replicate 31 1), 35, 3401, 99⟩,
+  ⟨(List.replicate 6 3 ++ [2, 2, 2, 1, 1]), 13, 3476, 308⟩,
+  ⟨([4, 3] ++ List.replicate 18 1), 22, 3544, 176⟩,
+  ⟨(List.replicate 17 2 ++ [1]), 20, 3611, 189⟩,
+  ⟨([8, 3] ++ List.replicate 6 2 ++ [1]), 11, 3632, 528⟩,
+  ⟨([5, 3] ++ List.replicate 16 1), 20, 3698, 210⟩,
+  ⟨(List.replicate 6 2 ++ List.replicate 18 1), 26, 3876, 154⟩,
+  ⟨([8, 3, 2, 2] ++ List.replicate 7 1), 13, 3928, 440⟩,
+  ⟨[6, 4, 3, 3, 3, 2, 1, 1], 10, 3974, 608⟩,
+  ⟨([2, 2] ++ List.replicate 34 1), 38, 4034, 108⟩,
+  ⟨([3, 3, 3, 3] ++ List.replicate 7 2 ++ [1]), 14, 4064, 330⟩,
+  ⟨([10, 8, 6] ++ List.replicate 5 1), 10, 4218, 1155⟩,
+  ⟨([7] ++ List.replicate 24 1), 27, 4228, 176⟩,
+  ⟨[35, 3, 1], 35, 4238, 240⟩,
+  ⟨([4, 3, 2, 2] ++ List.replicate 12 1), 18, 4393, 275⟩,
+  ⟨(List.replicate 19 2 ++ [1]), 22, 4852, 230⟩,
+  ⟨([37] ++ List.replicate 6 1), 37, 4959, 260⟩,
+  ⟨(List.replicate 14 2 ++ List.replicate 7 1), 23, 4973, 225⟩,
+  ⟨[16, 5, 5, 3], 16, 5009, 693⟩,
+  ⟨(List.replicate 12 2 ++ List.replicate 10 1), 24, 5107, 221⟩,
+  ⟨[18, 6, 2, 1, 1], 18, 5109, 616⟩,
+  ⟨[6, 5, 4, 3, 2, 2, 1, 1], 10, 5141, 819⟩,
+  ⟨([7, 3, 3, 2] ++ List.replicate 8 1), 14, 5279, 510⟩,
+  ⟨[30, 23], 30, 5372, 468⟩,
+  ⟨[40, 3, 1], 40, 5543, 275⟩,
+  ⟨[13, 5, 5, 3, 2], 13, 5708, 1008⟩,
+  ⟨([7, 6, 4] ++ List.replicate 8 1), 13, 5828, 665⟩,
+  ⟨[9, 3, 3, 3, 2, 2, 2, 2, 1], 11, 5843, 936⟩,
+  ⟨(List.replicate 6 3 ++ List.replicate 10 1), 18, 5940, 364⟩,
+  ⟨(List.replicate 8 2 ++ List.replicate 19 1), 29, 6077, 216⟩,
+  ⟨[13, 5, 5, 4, 2], 13, 6143, 1092⟩,
+  ⟨([2, 2] ++ List.replicate 43 1), 47, 6257, 135⟩,
+  ⟨([2, 2, 2, 2] ++ List.replicate 32 1), 38, 6513, 175⟩,
+  ⟨[27, 2, 2, 1, 1, 1, 1], 27, 6535, 476⟩,
+  ⟨[11, 8, 5, 4, 4], 11, 6752, 1716⟩,
+  ⟨[14, 11, 9, 2], 14, 6780, 1428⟩,
+  ⟨(List.replicate 7 2 ++ List.replicate 23 1), 32, 6852, 220⟩,
+  ⟨[4, 3, 3, 3, 3, 2, 2, 2, 2, 1, 1, 1], 14, 6869, 585⟩,
+  ⟨[7, 4, 4, 4, 3, 3, 3, 1], 10, 7220, 1232⟩,
+  ⟨([7] ++ List.replicate 5 3 ++ [2, 1, 1, 1]), 12, 7232, 880⟩,
+  ⟨([5, 4, 3, 3, 3] ++ List.replicate 7 1), 14, 7343, 663⟩,
+  ⟨(List.replicate 17 2 ++ List.replicate 7 1), 26, 7451, 297⟩,
+  ⟨([5, 3, 3, 3] ++ List.replicate 12 1), 18, 7593, 495⟩,
+  ⟨(List.replicate 5 2 ++ List.replicate 31 1), 38, 7697, 207⟩,
+  ⟨([3, 3, 3, 3, 2, 2, 2] ++ List.replicate 11 1), 20, 8064, 440⟩,
+  ⟨[73, 1, 1], 73, 8177, 220⟩,
+  ⟨[36, 23], 36, 8684, 612⟩,
+  ⟨([4] ++ List.replicate 8 3 ++ [2, 2, 1]), 14, 9119, 780⟩,
+  ⟨(List.replicate 6 3 ++ [2] ++ List.replicate 11 1), 20, 9216, 504⟩,
+  ⟨[37, 31], 37, 9824, 720⟩,
+  ⟨([20, 3] ++ List.replicate 16 1), 20, 9938, 990⟩,
+  ⟨([7, 3, 3] ++ List.replicate 6 2 ++ [1, 1, 1]), 14, 10169, 990⟩,
+  ⟨([10] ++ List.replicate 6 2 ++ List.replicate 9 1), 18, 10954, 836⟩,
+  ⟨([12] ++ List.replicate 31 1), 34, 10979, 385⟩,
+  ⟨([5, 4] ++ List.replicate 9 2 ++ [1, 1, 1]), 16, 11027, 836⟩,
+  ⟨([4, 4, 4, 4, 2, 2, 2] ++ List.replicate 7 1), 16, 11153, 825⟩,
+  ⟨(List.replicate 14 2 ++ List.replicate 16 1), 32, 11192, 360⟩,
+  ⟨([7, 4, 2, 2, 2, 2] ++ List.replicate 8 1), 16, 11246, 924⟩,
+  ⟨[19, 4, 4, 4, 1, 1], 19, 11338, 1265⟩,
+  ⟨([5, 3, 3, 2, 2] ++ List.replicate 13 1), 20, 11438, 660⟩,
+  ⟨([5, 4, 4, 4] ++ List.replicate 12 1), 18, 11508, 765⟩,
+  ⟨(List.replicate 11 2 ++ List.replicate 22 1), 35, 11663, 342⟩,
+  ⟨([5, 4, 4, 3] ++ List.replicate 13 1), 19, 12720, 792⟩,
+  ⟨[43, 5, 2], 43, 12974, 616⟩,
+  ⟨(List.replicate 6 3 ++ List.replicate 17 1), 25, 13052, 560⟩,
+  ⟨([2, 2] ++ List.replicate 64 1), 68, 13334, 198⟩,
+  ⟨([4, 3, 3, 3, 2, 2, 2] ++ List.replicate 11 1), 20, 13436, 756⟩,
+  ⟨(List.replicate 10 3 ++ [2, 2, 2, 2, 1, 1]), 18, 14248, 880⟩,
+  ⟨([6, 5, 5, 4, 2] ++ List.replicate 7 1), 14, 14543, 1428⟩,
+  ⟨[19, 3, 3, 2, 2, 2, 1, 1, 1], 19, 14816, 1596⟩,
+  ⟨(List.replicate 8 2 ++ List.replicate 34 1), 44, 15137, 351⟩,
+  ⟨(List.replicate 5 2 ++ List.replicate 46 1), 53, 15497, 297⟩,
+  ⟨([4, 4, 2, 2, 2, 2] ++ List.replicate 17 1), 25, 15788, 693⟩,
+  ⟨([2, 2] ++ List.replicate 70 1), 74, 15842, 216⟩,
+  ⟨[14, 10, 8, 5, 2], 14, 18813, 4025⟩,
+  ⟨([47, 2] ++ List.replicate 7 1), 47, 18848, 792⟩,
+  ⟨[16, 12, 4, 4, 1, 1], 16, 19808, 3420⟩,
+  ⟨[56, 15], 56, 20168, 792⟩,
+  ⟨([11, 2] ++ List.replicate 31 1), 35, 20366, 684⟩,
+  ⟨[15, 8, 6, 2, 1, 1, 1, 1], 15, 20423, 3465⟩,
+  ⟨[117, 1, 1], 117, 20827, 352⟩,
+  ⟨[11, 9, 4, 4, 4, 4, 1, 1], 11, 21080, 5544⟩,
+  ⟨[61, 4, 2], 61, 21668, 715⟩,
+  ⟨(List.replicate 6 2 ++ List.replicate 51 1), 59, 22389, 385⟩,
+  ⟨(List.replicate 14 2 ++ List.replicate 28 1), 44, 23264, 540⟩,
+  ⟨[55, 8, 1], 55, 23268, 880⟩,
+  ⟨[31, 7, 2, 1, 1, 1], 31, 24248, 1672⟩,
+  ⟨([7, 4] ++ List.replicate 33 1), 37, 25232, 756⟩,
+  ⟨(List.replicate 32 2 ++ [1, 1, 1, 1]), 38, 25679, 693⟩,
+  ⟨([5, 3] ++ List.replicate 6 2 ++ List.replicate 17 1), 27, 28143, 1155⟩,
+  ⟨[95, 3, 1], 95, 31448, 660⟩,
+  ⟨([7, 3, 3, 2] ++ List.replicate 23 1), 29, 31919, 1260⟩,
+  ⟨(List.replicate 11 2 ++ List.replicate 43 1), 56, 32726, 594⟩,
+  ⟨[27, 9, 3, 2, 2], 27, 33988, 2860⟩,
+  ⟨[35, 5, 3, 2, 2], 35, 34496, 2052⟩,
+  ⟨[25, 7, 5, 5, 1], 25, 37808, 3420⟩,
+  ⟨([9, 6, 4, 4] ++ List.replicate 12 1), 18, 38468, 3080⟩,
+  ⟨(List.replicate 38 2 ++ [1, 1, 1, 1]), 44, 40292, 936⟩,
+  ⟨([7, 4, 4, 4] ++ List.replicate 8 2 ++ [1, 1]), 16, 41093, 3465⟩,
+  ⟨(List.replicate 8 2 ++ List.replicate 61 1), 71, 41651, 594⟩,
+  ⟨[5, 5, 4, 4, 3, 3, 3, 2, 2, 2, 2, 1, 1, 1], 16, 46883, 3705⟩,
+  ⟨([11, 2, 2, 2, 2] ++ List.replicate 28 1), 35, 46916, 1584⟩,
+  ⟨(List.replicate 10 3 ++ [2] ++ List.replicate 17 1), 30, 47128, 1672⟩,
+  ⟨[21, 9, 7, 5, 2], 21, 51538, 6175⟩,
+  ⟨(List.replicate 39 2 ++ List.replicate 7 1), 48, 51748, 1100⟩,
+  ⟨([7, 3, 3] ++ List.replicate 39 1), 44, 55982, 1386⟩,
+  ⟨([55, 4, 2] ++ List.replicate 5 1), 55, 68198, 2508⟩,
+  ⟨(List.replicate 13 3 ++ List.replicate 8 2 ++ [1, 1, 1, 1]), 27, 69668, 2772⟩,
+  ⟨(List.replicate 14 2 ++ List.replicate 58 1), 74, 72344, 990⟩,
+  ⟨([4, 4, 4, 4, 2] ++ List.replicate 35 1), 42, 73958, 1870⟩,
+  ⟨([3, 3, 3, 3] ++ List.replicate 8 2 ++ List.replicate 31 1), 45, 88259, 2040⟩,
+  ⟨(List.replicate 6 3 ++ List.replicate 52 1), 60, 89772, 1540⟩,
+  ⟨(List.replicate 14 2 ++ List.replicate 82 1), 98, 131048, 1350⟩,
+  ⟨[90, 6, 4, 1], 90, 164924, 3744⟩]
+
+set_option maxHeartbeats 2000000 in
+private def quadFactor (m r : ℕ) : ℕ :=
+  match m with
+  | 60 => 3
+  | 180 => 2
+  | 360 => 11
+  | 3960 => 7
+  | _ => match m, r with
+    | 27720, 587 | 27720, 1838 | 27720, 2699 | 27720, 3959 | 27720, 4148 => 2
+    | 27720, 4898 | 27720, 5408 | 27720, 5492 | 27720, 5744 | 27720, 5879 => 2
+    | 27720, 6038 | 27720, 6758 | 27720, 7598 | 27720, 8243 | 27720, 9839 => 2
+    | 27720, 10532 | 27720, 10658 | 27720, 11078 | 27720, 11288 | 27720, 11378 => 2
+    | 27720, 11708 | 27720, 12638 | 27720, 12779 | 27720, 13718 | 27720, 13808 => 2
+    | 27720, 13814 | 27720, 14144 | 27720, 15698 | 27720, 17219 | 27720, 17678 => 2
+    | 27720, 18008 | 27720, 18308 | 27720, 18479 | 27720, 20198 | 27720, 20612 => 2
+    | 27720, 20738 | 27720, 21158 | 27720, 21248 | 27720, 21458 | 27720, 21584 => 2
+    | 27720, 21587 | 27720, 22439 | 27720, 24392 | 27720, 24518 | 27720, 25238 => 2
+    | 27720, 25694 | 27720, 26498 | 27720, 26918 | 27720, 27128 | 27720, 27578 => 2
+    | 27720, 1208 | 27720, 1523 | 27720, 1712 | 27720, 2432 | 27720, 2468 => 3
+    | 27720, 2837 | 27720, 3107 | 27720, 3224 | 27720, 3818 | 27720, 3827 => 3
+    | 27720, 4232 | 27720, 4448 | 27720, 4547 | 27720, 4568 | 27720, 4574 => 3
+    | 27720, 4904 | 27720, 4988 | 27720, 5219 | 27720, 6528 | 27720, 6752 => 3
+    | 27720, 7067 | 27720, 7739 | 27720, 8768 | 27720, 9048 | 27720, 9524 => 3
+    | 27720, 9608 | 27720, 10748 | 27720, 10784 | 27720, 11549 | 27720, 12008 => 3
+    | 27720, 13268 | 27720, 13688 | 27720, 14528 | 27720, 14627 | 27720, 15383 => 3
+    | 27720, 15662 | 27720, 15707 | 27720, 15992 | 27720, 16328 | 27720, 17084 => 3
+    | 27720, 17819 | 27720, 18764 | 27720, 19352 | 27720, 19667 | 27720, 19688 => 3
+    | 27720, 19739 | 27720, 20024 | 27720, 21773 | 27720, 21872 | 27720, 22628 => 3
+    | 27720, 22637 | 27720, 23222 | 27720, 23384 | 27720, 24149 | 27720, 24608 => 3
+    | 27720, 24644 | 27720, 25148 | 27720, 25688 | 27720, 25868 | 27720, 25904 => 3
+    | 27720, 26288 | 27720, 26408 | 27720, 26597 | 27720, 27548 | 27720, 27668 => 3
+    | 27720, 263 | 27720, 9503 | 27720, 14123 | 27720, 20408 | 27720, 22928 => 5
+    | 27720, 23363 | 27720, 25448 | 27720, 25568 => 5
+    | 27720, 1187 | 27720, 3539 | 27720, 4619 | 27720, 8579 | 27720, 10448 => 13
+    | 27720, 16307 | 27720, 21179 | 27720, 22328 | 27720, 23699 | 27720, 25547 => 13
+    | 27720, 26723 => 13
+    | 27720, 2348 | 27720, 6128 | 27720, 14459 | 27720, 16208 | 27720, 25008 => 17
+    | 27720, 27528 => 17
+    | 27720, 10763 | 27720, 24623 => 19
+    | 27720, 7928 => 23
+    | 55440, 5408 | 55440, 11708 | 55440, 12779 | 55440, 21248 | 55440, 35963 => 2
+    | 55440, 44939 | 55440, 45728 | 55440, 46028 => 2
+    | 55440, 13808 | 55440, 45398 | 55440, 54848 => 3
+    | 55440, 2699 => 13
+    | 55440, 13814 | 55440, 53414 => 19
+    | 83160, 4904 | 83160, 13688 | 83160, 16328 | 83160, 17819 | 83160, 30188 => 2
+    | 83160, 41408 | 83160, 60344 | 83160, 60428 | 83160, 71768 | 83160, 73259 => 2
+    | 83160, 83108 => 2
+    | 83160, 51104 | 83160, 66224 => 5
+    | 83160, 4448 | 83160, 7739 | 83160, 40988 | 83160, 45539 | 83160, 59888 => 13
+    | 83160, 75107 => 13
+    | 83160, 6752 | 83160, 74792 => 23
+    | 110880, 45728 => 2
+    | 110880, 11708 => 13
+    | 110880, 5408 | 110880, 21248 => 23
+    | 138600, 136448 => 3
+    | 138600, 53288 | 138600, 81008 | 138600, 108728 => 19
+    | 166320, 30188 | 166320, 41408 | 166320, 60428 | 166320, 69248 | 166320, 88064 => 2
+    | 166320, 96848 | 166320, 99488 | 166320, 124688 | 166320, 143504 | 166320, 143588 => 2
+    | 166320, 154928 | 166320, 166268 => 2
+    | 166320, 17819 | 166320, 73259 => 17
+    | 332640, 143588 => 2
+    | 332640, 41408 | 332640, 69248 | 332640, 99488 | 332640, 263168 | 332640, 291008 => 23
+    | 332640, 321248 => 23
+    | 360360, 259928 => 2
+    | 360360, 204488 | 360360, 343088 => 3
+    | 471240, 108168 | 471240, 274488 => 5
+    | 720720, 612539 | 720720, 620288 => 2
+    | 1053360, 108854 | 1053360, 1011734 => 2
+    | 1053360, 900854 | 1053360, 1051334 => 17
+    | 1081080, 204488 | 1081080, 337088 | 1081080, 710819 | 1081080, 925208 | 1081080, 1057808 => 17
+    | 1441440, 612539 => 3
+    | 2633400, 607688 => 3
+    | 2633400, 1162088 => 13
+    | 2633400, 1439288 | 2633400, 2548088 => 23
+    | _, _ => 0
+
+private def quadCoverageBlock (start : ℕ) : Bool :=
+  (List.range' start 10).all (fun r => checkCover quadCertificate 4 quadFactor 8 60 r)
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 8000000 in
+private theorem quad_coverage_block {j : ℕ} (hj : j < 6) :
+    quadCoverageBlock (10 * j) = true := by
+  have h : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 := by omega
+  rcases h with rfl | rfl | rfl | rfl | rfl | rfl <;> decide +kernel
+
+private theorem quad_coverage (n : ℕ) :
+    4 ≤ (quadCertificate.filter (·.matches n)).length := by
+  let r := n % 60
+  have hr : r < 60 := Nat.mod_lt _ (by decide)
+  have hj : r / 10 < 6 := by omega
+  have hm : r ∈ List.range' (10 * (r / 10)) 10 := by
+    rw [List.mem_range'_1]
+    omega
+  apply checkCover_sound quadCertificate 4 quadFactor n 8 60 (by decide)
+  exact List.all_eq_true.mp (quad_coverage_block hj) r hm
+
+private def quadValidityBlock (start : ℕ) : Bool :=
+  (((seed :: quadCertificate).drop start).take 55).all (fun f => decide (f.Valid 164924))
+
+set_option maxRecDepth 15000 in
+set_option maxHeartbeats 8000000 in
+private theorem quad_valid_block {j : ℕ} (hj : j < 8) :
+    quadValidityBlock (55 * j) = true := by
+  have h : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 := by omega
+  rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide +kernel
+
+private theorem quad_valid {f : Family} (hf : f ∈ seed :: quadCertificate) : f.Valid 164924 := by
+  let fs := seed :: quadCertificate
+  have hsize : fs.length = 440 := by decide +kernel
+  obtain ⟨i, hi, he⟩ := List.mem_iff_getElem.mp hf
+  change i < fs.length at hi
+  let j := i / 55
+  let start := 55 * j
+  have hj : j < 8 := by omega
+  have hs : start ≤ i := by omega
+  have hm : f ∈ (fs.drop start).take 55 := by
+    apply List.mem_iff_getElem.mpr
+    have ht : i - start < ((fs.drop start).take 55).length := by
+      rw [List.length_take, List.length_drop]
+      omega
+    refine ⟨i - start, ht, ?_⟩
+    rw [List.getElem_take, List.getElem_drop]
+    have hi' : start + (i - start) = i := by omega
+    simpa only [hi'] using he
+  exact of_decide_eq_true (List.all_eq_true.mp (quad_valid_block hj) f hm)
+
+set_option maxRecDepth 15000 in
+set_option maxHeartbeats 4000000 in
+private theorem quad_distinct :
+    ((seed :: quadCertificate).map (fun f => (fromRows f.rows).cells)).Nodup := by
+  apply distinct_of_canonical
+  · have hc : (seed :: quadCertificate).all (fun f => decide (CanonicalRows f.rows)) = true := by
+      decide +kernel
+    exact fun f hf => of_decide_eq_true (List.all_eq_true.mp hc f hf)
+  · decide +kernel
+
+/-- Every `n ≥ 164924` is the subdiagram count of at least ten different Young diagrams. -/
+theorem ten_le_subdiagramCount_fiber {n : ℕ} (hn : 164924 ≤ n) :
+    10 ≤ Set.ncard {μ : YoungDiagram | subdiagramCount μ = n} := by
+  have hcard := count_le_subdiagramCount_fiber hn (fun _ => quad_valid) quad_distinct
+  have hcov := quad_coverage n
+  omega
+
 
 end A116473FirstRow
