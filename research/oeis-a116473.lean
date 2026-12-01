@@ -362,13 +362,13 @@ private structure Family where
   step : ℕ
   deriving DecidableEq
 
-private def Family.Valid (f : Family) : Prop :=
+private def Family.Valid (threshold : ℕ) (f : Family) : Prop :=
   f.rows.headD 0 ≤ f.width ∧ f.rows.length + 1 < f.width ∧
   countRows (f.rows.headD 0) f.rows = f.step ∧
   countRows f.width (f.width :: f.rows) = f.base ∧
-  f.base ≤ 2480 ∧ f.step ∣ 3960
+  f.base ≤ threshold
 
-private instance (f : Family) : Decidable f.Valid := by
+private instance (threshold : ℕ) (f : Family) : Decidable (f.Valid threshold) := by
   unfold Family.Valid
   infer_instance
 
@@ -395,9 +395,9 @@ private def Family.matches (f : Family) (n : ℕ) : Bool :=
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 4000000 in
 private theorem certificate_valid_check :
-    (seed :: certificate).all (fun f => decide f.Valid) = true := by decide +kernel
+    (seed :: certificate).all (fun f => decide (f.Valid 2480)) = true := by decide +kernel
 
-private theorem certificate_valid {f : Family} (hf : f ∈ seed :: certificate) : f.Valid := by
+private theorem certificate_valid {f : Family} (hf : f ∈ seed :: certificate) : f.Valid 2480 := by
   have h := List.all_eq_true.mp certificate_valid_check f hf
   exact of_decide_eq_true h
 
@@ -405,6 +405,10 @@ set_option maxRecDepth 20000 in
 set_option maxHeartbeats 4000000 in
 private theorem certificate_distinct :
     ((seed :: certificate).map (fun f => (fromRows f.rows).cells)).Nodup := by decide +kernel
+
+private theorem certificate_period {f : Family} (hf : f ∈ certificate) : f.step ∣ 3960 := by
+  have h : certificate.all (fun f => decide (f.step ∣ 3960)) = true := by decide +kernel
+  exact of_decide_eq_true (List.all_eq_true.mp h f hf)
 
 private def exceptions : List ℕ := [8, 38, 56, 128, 200, 218, 248, 272, 308, 344]
 
@@ -438,8 +442,7 @@ private theorem coverage (n : ℕ) : 2 ≤ (certificate.filter (·.matches n)).l
     have hm : certificate.filter (·.matches (n % 3960)) = certificate.filter (·.matches n) := by
       apply List.filter_congr
       intro f hf
-      rw [Family.matches, Family.matches,
-        Nat.mod_mod_of_dvd _ (certificate_valid (List.mem_cons_of_mem _ hf)).2.2.2.2.2]
+      rw [Family.matches, Family.matches, Nat.mod_mod_of_dvd _ (certificate_period hf)]
     rw [hm] at he
     exact of_decide_eq_true he
   · have hc := List.all_eq_true.mp coarse_check r hr
@@ -454,21 +457,23 @@ private theorem coverage (n : ℕ) : 2 ≤ (certificate.filter (·.matches n)).l
     have hsub : List.Sublist coarse certificate := List.filter_sublist
     exact (of_decide_eq_true hc).trans (hsub.filter _).length_le
 
-private def selected (n : ℕ) : List Family := seed :: certificate.filter (·.matches n)
+private def selected (families : List Family) (n : ℕ) : List Family := seed :: families.filter (·.matches n)
 
-private theorem selected_sublist (n : ℕ) : List.Sublist (selected n) (seed :: certificate) :=
+private theorem selected_sublist (families : List Family) (n : ℕ) :
+    List.Sublist (selected families n) (seed :: families) :=
   List.filter_sublist.cons_cons _
 
-private theorem selected_matches {n : ℕ} {f : Family} (hf : f ∈ selected n) : f.matches n = true := by
+private theorem selected_matches {families : List Family} {n : ℕ} {f : Family}
+    (hf : f ∈ selected families n) : f.matches n = true := by
   rcases List.mem_cons.mp hf with rfl | hf
   · simp [Family.matches, seed, Nat.mod_one]
   · exact (List.mem_filter.mp hf).2
 
-private def Family.diagram (n : ℕ) (f : Family) (hf : f.Valid) : YoungDiagram :=
+private def Family.diagram (n : ℕ) (f : Family) {threshold : ℕ} (hf : f.Valid threshold) : YoungDiagram :=
   prependRow (f.width + (n - f.base) / f.step) (fromRows f.rows)
     ((rowLen_fromRows _).le.trans (hf.1.trans (Nat.le_add_right _ _)))
 
-private theorem Family.diagram_count {n : ℕ} {f : Family} (hf : f.Valid) (hn : 2480 ≤ n)
+private theorem Family.diagram_count {n threshold : ℕ} {f : Family} (hf : f.Valid threshold) (hn : threshold ≤ n)
     (hm : f.matches n = true) : subdiagramCount (f.diagram n hf) = n := by
   have hw : (fromRows f.rows).rowLen 0 ≤ f.width := (rowLen_fromRows _).le.trans hf.1
   have hbase : subdiagramCount (prependRow f.width (fromRows f.rows) hw) = f.base := by
@@ -477,7 +482,7 @@ private theorem Family.diagram_count {n : ℕ} {f : Family} (hf : f.Valid) (hn :
       congr 1
       exact capWidth_eq_self hw
     rw [← hd, subdiagramCount_fromRows_cons, hf.2.2.2.1]
-  have hb : f.base ≤ n := hf.2.2.2.2.1.trans hn
+  have hb : f.base ≤ n := hf.2.2.2.2.trans hn
   have hmod : f.base ≡ n [MOD f.step] :=
     (beq_iff_eq.mp hm : n % f.step = f.base % f.step).symm
   have hdvd := (Nat.modEq_iff_dvd' hb).mp hmod
@@ -485,7 +490,7 @@ private theorem Family.diagram_count {n : ℕ} {f : Family} (hf : f.Valid) (hn :
   rw [subdiagramCount_prependRow_add _ hw, hbase, subdiagramCount_fromRows, hf.2.2.1,
     Nat.div_mul_cancel hdvd, Nat.add_sub_of_le hb]
 
-private theorem Family.diagram_wide {n : ℕ} {f : Family} (hf : f.Valid) :
+private theorem Family.diagram_wide {n threshold : ℕ} {f : Family} (hf : f.Valid threshold) :
     (f.diagram n hf).colLen 0 < (f.diagram n hf).rowLen 0 := by
   unfold Family.diagram
   rw [rowLen_prependRow]
@@ -545,13 +550,15 @@ theorem subdiagramCount_fiber_finite (n : ℕ) :
       Finset.mem_range.mpr (((YoungDiagram.mem_iff_lt_rowLen.mp hp).trans_le
         (μ.rowLen_anti 0 i (Nat.zero_le _))).trans hw)⟩
 
-/-- Every `n ≥ 2480` is the subdiagram count of at least six different Young diagrams. -/
-theorem six_le_subdiagramCount_fiber {n : ℕ} (hn : 2480 ≤ n) :
-    6 ≤ Set.ncard {μ : YoungDiagram | subdiagramCount μ = n} := by
-  let choices : Set Family := {f | f ∈ selected n}
+private theorem count_le_subdiagramCount_fiber {n threshold : ℕ} {families : List Family}
+    (hn : threshold ≤ n) (hvalid : ∀ f ∈ seed :: families, Family.Valid threshold f)
+    (hdistinct : ((seed :: families).map (fun f => (fromRows f.rows).cells)).Nodup) :
+    2 * ((families.filter (·.matches n)).length + 1) ≤
+      Set.ncard {μ : YoungDiagram | subdiagramCount μ = n} := by
+  let choices : Set Family := {f | f ∈ selected families n}
   let : Finite {μ : YoungDiagram | subdiagramCount μ = n} :=
     (subdiagramCount_fiber_finite n).to_subtype
-  let valid (f : choices) := certificate_valid ((selected_sublist n).subset f.2)
+  let valid (f : choices) := hvalid f ((selected_sublist families n).subset f.2)
   let wide (f : choices) := f.1.diagram n (valid f)
   let emit (p : Bool × choices) : {μ : YoungDiagram | subdiagramCount μ = n} :=
     ⟨if p.1 then (wide p.2).transpose else wide p.2, by
@@ -562,8 +569,8 @@ theorem six_le_subdiagramCount_fiber {n : ℕ} (hn : 2480 ≤ n) :
   have hinj : Function.Injective wide := by
     intro f g h
     apply Subtype.ext
-    apply List.inj_on_of_nodup_map certificate_distinct
-      ((selected_sublist n).subset f.2) ((selected_sublist n).subset g.2)
+    apply List.inj_on_of_nodup_map hdistinct
+      ((selected_sublist families n).subset f.2) ((selected_sublist families n).subset g.2)
     simpa [wide, Family.diagram] using
       congrArg (fun μ => (dropFirstRow μ).cells) h
   have hem : Function.Injective emit := by
@@ -582,16 +589,304 @@ theorem six_le_subdiagramCount_fiber {n : ℕ} (hn : 2480 ≤ n) :
     · change (wide f).transpose = (wide g).transpose at he
       exact congrArg (Prod.mk true) (hinj (by
         simpa only [YoungDiagram.transpose_transpose] using congrArg YoungDiagram.transpose he))
-  have hlist : (selected n).Nodup := (selected_sublist n).nodup
-    (certificate_distinct.of_map (fun f => (fromRows f.rows).cells))
-  have hchoices : Nat.card choices = (selected n).length := by
-    have hs : choices = ((selected n).toFinset : Set Family) := by ext f; simp [choices]
+  have hlist : (selected families n).Nodup := (selected_sublist families n).nodup
+    (hdistinct.of_map (fun f => (fromRows f.rows).cells))
+  have hchoices : Nat.card choices = (selected families n).length := by
+    have hs : choices = ((selected families n).toFinset : Set Family) := by ext f; simp [choices]
     rw [Nat.card_coe_set_eq, hs, Set.ncard_coe_finset, List.toFinset_card_of_nodup hlist]
   have hcard := Nat.card_le_card_of_injective emit hem
   rw [Nat.card_prod, hchoices, Nat.card_eq_fintype_card (α := Bool), Fintype.card_bool,
     Nat.card_coe_set_eq] at hcard
+  simpa only [selected, List.length_cons] using hcard
+
+/-- Every `n ≥ 2480` is the subdiagram count of at least six different Young diagrams. -/
+theorem six_le_subdiagramCount_fiber {n : ℕ} (hn : 2480 ≤ n) :
+    6 ≤ Set.ncard {μ : YoungDiagram | subdiagramCount μ = n} := by
+  have hcard := count_le_subdiagramCount_fiber hn (fun _ => certificate_valid) certificate_distinct
   have hcov := coverage n
-  simp only [selected, List.length_cons] at hcard
+  omega
+
+private def matchAt (families : List Family) (m r : ℕ) : List Family :=
+  (families.filter (fun f => decide (f.step ∣ m))).filter (·.matches r)
+
+private theorem matchAt_le (families : List Family) (m n : ℕ) :
+    (matchAt families m (n % m)).length ≤ (families.filter (·.matches n)).length := by
+  unfold matchAt
+  let divisors := families.filter (fun f => decide (f.step ∣ m))
+  change (divisors.filter (·.matches (n % m))).length ≤ _
+  have he : divisors.filter (·.matches (n % m)) = divisors.filter (·.matches n) := by
+    apply List.filter_congr
+    intro f hf
+    have hd : f.step ∣ m := of_decide_eq_true (List.mem_filter.mp hf).2
+    simp only [Family.matches, Nat.mod_mod_of_dvd _ hd]
+  rw [he]
+  exact ((List.filter_sublist : List.Sublist divisors families).filter _).length_le
+
+/-- A node either has enough matches or splits its congruence class into finer classes. -/
+private def checkCover (families : List Family) (target : ℕ) (factor : ℕ → ℕ → ℕ) :
+    ℕ → ℕ → ℕ → Bool
+  | 0, m, r => decide (target ≤ (matchAt families m r).length)
+  | fuel + 1, m, r =>
+    decide (target ≤ (matchAt families m r).length) ||
+      let d := factor m r
+      decide (0 < d) && (List.range d).all (fun j =>
+        checkCover families target factor fuel (m * d) (r + m * j))
+
+private theorem checkCover_sound (families : List Family) (target : ℕ) (factor : ℕ → ℕ → ℕ)
+    (n fuel m : ℕ) (hm : 0 < m) (h : checkCover families target factor fuel m (n % m) = true) :
+    target ≤ (families.filter (·.matches n)).length := by
+  induction fuel generalizing m with
+  | zero => exact (of_decide_eq_true h).trans (matchAt_le families m n)
+  | succ fuel ih =>
+    simp only [checkCover, Bool.or_eq_true, Bool.and_eq_true] at h
+    rcases h with h | ⟨hpos, hall⟩
+    · exact (of_decide_eq_true h).trans (matchAt_le families m n)
+    · let d := factor m (n % m)
+      have hmd : 0 < m * d := Nat.mul_pos hm (of_decide_eq_true hpos)
+      have hj : (n % (m * d)) / m ∈ List.range d :=
+        List.mem_range.mpr ((Nat.div_lt_iff_lt_mul hm).mpr (by
+          simpa only [Nat.mul_comm d m] using Nat.mod_lt n hmd))
+      have hr : n % m + m * ((n % (m * d)) / m) = n % (m * d) := by
+        simpa only [Nat.mod_mod_of_dvd _ (dvd_mul_right m d)] using Nat.mod_add_div (n % (m * d)) m
+      have hs := List.all_eq_true.mp hall _ hj
+      rw [hr] at hs
+      exact ih (m * d) hmd hs
+
+/-! The threefold cover uses the same counting argument with a finer certificate. -/
+
+private def tripleCertificate : List Family := [
+  ⟨[1], 3, 7, 2⟩,
+  ⟨[2], 3, 9, 3⟩,
+  ⟨[1, 1], 4, 13, 3⟩,
+  ⟨[1, 1, 1], 5, 21, 4⟩,
+  ⟨[3], 3, 10, 4⟩,
+  ⟨[4], 4, 15, 5⟩,
+  ⟨[1, 1, 1, 1], 6, 31, 5⟩,
+  ⟨[2, 1], 4, 19, 5⟩,
+  ⟨[7], 7, 36, 8⟩,
+  ⟨[3, 1, 1], 5, 42, 10⟩,
+  ⟨[2, 2, 1], 5, 41, 9⟩,
+  ⟨[2, 2], 4, 22, 6⟩,
+  ⟨[2, 2, 1, 1, 1, 1], 8, 134, 18⟩,
+  ⟨[2, 2, 2, 2, 1], 7, 127, 20⟩,
+  ⟨(List.replicate 6 1), 8, 57, 7⟩,
+  ⟨[6], 6, 28, 7⟩,
+  ⟨[3, 1], 4, 23, 7⟩,
+  ⟨[2, 1, 1], 5, 33, 7⟩,
+  ⟨[4, 3], 4, 34, 14⟩,
+  ⟨[5, 3, 1], 5, 83, 30⟩,
+  ⟨[5, 1, 1, 1], 6, 87, 21⟩,
+  ⟨[4, 4], 4, 35, 15⟩,
+  ⟨[5, 1], 5, 36, 11⟩,
+  ⟨[10], 10, 66, 11⟩,
+  ⟨(List.replicate 10 1), 12, 133, 11⟩,
+  ⟨[2, 1, 1, 1, 1], 7, 73, 11⟩,
+  ⟨[7, 1, 1], 7, 92, 22⟩,
+  ⟨([3] ++ List.replicate 6 1), 9, 178, 22⟩,
+  ⟨[7, 5], 7, 116, 33⟩,
+  ⟨[6, 3], 6, 74, 22⟩,
+  ⟨[6, 4, 2], 6, 163, 55⟩,
+  ⟨[7, 3, 1], 7, 164, 44⟩,
+  ⟨[5, 2, 1], 5, 71, 24⟩,
+  ⟨(List.replicate 5 1), 7, 43, 6⟩,
+  ⟨[6, 5, 4, 4, 1, 1], 8, 1568, 360⟩,
+  ⟨(List.replicate 5 2 ++ List.replicate 13 1), 20, 1901, 99⟩,
+  ⟨[2, 1, 1, 1], 6, 51, 9⟩,
+  ⟨([2, 2] ++ List.replicate 13 1), 17, 737, 45⟩,
+  ⟨[8], 8, 45, 9⟩,
+  ⟨[23, 15], 23, 2480, 264⟩,
+  ⟨(List.replicate 5 2 ++ [1, 1, 1, 1]), 11, 461, 45⟩,
+  ⟨[7, 7], 7, 120, 36⟩,
+  ⟨([5] ++ List.replicate 10 1), 13, 619, 56⟩,
+  ⟨([3, 2] ++ List.replicate 7 1), 11, 434, 44⟩,
+  ⟨(List.replicate 7 2 ++ [1]), 10, 406, 44⟩,
+  ⟨[3, 3, 3, 3, 2], 7, 303, 55⟩,
+  ⟨([2, 2] ++ List.replicate 7 1), 11, 281, 27⟩,
+  ⟨[4, 3, 3, 2, 2, 2, 1, 1, 1], 11, 2048, 231⟩,
+  ⟨[5], 5, 21, 6⟩,
+  ⟨([3] ++ List.replicate 5 2 ++ [1, 1, 1]), 11, 852, 88⟩,
+  ⟨(List.replicate 7 1), 9, 73, 8⟩,
+  ⟨[5, 3, 1, 1, 1, 1], 8, 374, 66⟩,
+  ⟨[6, 5], 6, 83, 27⟩,
+  ⟨[4, 4, 2, 1, 1], 7, 314, 63⟩,
+  ⟨[3, 3, 1, 1], 6, 106, 22⟩,
+  ⟨[8, 7], 8, 164, 44⟩,
+  ⟨([2, 2] ++ List.replicate 16 1), 20, 1046, 54⟩,
+  ⟨[2, 2, 2, 1, 1, 1], 8, 162, 22⟩,
+  ⟨[7, 3, 3, 2, 2, 1, 1], 9, 1648, 308⟩,
+  ⟨([7, 4, 2] ++ List.replicate 5 1), 10, 1586, 252⟩,
+  ⟨[3, 3, 3, 3, 2, 2, 1, 1, 1, 1], 12, 1868, 180⟩,
+  ⟨([5, 2] ++ List.replicate 13 1), 17, 1955, 132⟩,
+  ⟨(List.replicate 32 2 ++ [1, 1, 1, 1]), 38, 25679, 693⟩,
+  ⟨[18, 1, 1], 18, 532, 55⟩,
+  ⟨([4, 4, 2, 2, 2, 2] ++ List.replicate 17 1), 25, 15788, 693⟩,
+  ⟨[4, 2, 2, 2], 6, 151, 35⟩,
+  ⟨([4, 3] ++ List.replicate 7 1), 11, 706, 77⟩,
+  ⟨[4, 3, 3, 3, 2, 2], 8, 776, 132⟩,
+  ⟨[5, 2, 2], 5, 81, 28⟩,
+  ⟨[15], 15, 136, 16⟩,
+  ⟨([2, 2, 2, 2] ++ List.replicate 11 1), 17, 1137, 70⟩,
+  ⟨(List.replicate 6 2 ++ List.replicate 16 1), 24, 3244, 140⟩,
+  ⟨([47, 2] ++ List.replicate 7 1), 47, 18848, 792⟩,
+  ⟨[4, 1, 1], 5, 48, 13⟩,
+  ⟨[6, 1], 6, 49, 13⟩,
+  ⟨[5, 1, 1], 5, 51, 16⟩,
+  ⟨[3, 3, 1], 5, 62, 16⟩,
+  ⟨[8, 2, 1], 8, 173, 39⟩,
+  ⟨(List.replicate 5 2 ++ [1]), 8, 197, 27⟩,
+  ⟨[12], 12, 91, 13⟩,
+  ⟨([4, 2, 2] ++ List.replicate 9 1), 14, 1371, 112⟩,
+  ⟨[4, 4, 4, 4, 2], 7, 563, 120⟩,
+  ⟨[7, 4, 3, 2, 2], 7, 758, 240⟩,
+  ⟨([5, 5] ++ List.replicate 9 1), 13, 1619, 156⟩,
+  ⟨(List.replicate 6 3 ++ [1, 1]), 10, 1172, 140⟩,
+  ⟨[11, 5, 2, 2, 2], 11, 1982, 396⟩,
+  ⟨([8, 3, 2, 2] ++ List.replicate 7 1), 13, 3928, 440⟩,
+  ⟨[10, 8, 3, 2, 1], 10, 2315, 594⟩,
+  ⟨[31], 31, 528, 32⟩,
+  ⟨[4, 1], 4, 25, 9⟩,
+  ⟨[3, 2], 4, 28, 9⟩,
+  ⟨[3, 1, 1, 1], 6, 67, 13⟩,
+  ⟨[4, 1, 1, 1], 6, 79, 17⟩,
+  ⟨[3, 1, 1, 1, 1], 7, 98, 16⟩,
+  ⟨([2] ++ List.replicate 5 1), 8, 99, 13⟩,
+  ⟨[4, 2, 2], 5, 75, 22⟩,
+  ⟨[4, 3, 1], 5, 76, 23⟩,
+  ⟨[3, 2, 2, 1], 6, 112, 23⟩,
+  ⟨[4, 2, 1, 1], 6, 115, 26⟩,
+  ⟨[8, 1], 8, 81, 17⟩,
+  ⟨[5, 1, 1, 1, 1], 7, 133, 26⟩,
+  ⟨[4, 2, 2, 1], 6, 139, 32⟩,
+  ⟨([2] ++ List.replicate 7 1), 10, 163, 17⟩,
+  ⟨[5, 4, 1], 5, 89, 34⟩,
+  ⟨[2, 2, 2, 2, 1, 1], 8, 183, 25⟩,
+  ⟨[4, 4, 3], 5, 103, 34⟩,
+  ⟨[7, 1, 1, 1, 1], 7, 148, 36⟩,
+  ⟨[4, 3, 3, 1], 6, 188, 46⟩,
+  ⟨[11, 1], 11, 144, 23⟩,
+  ⟨(List.replicate 12 1), 14, 183, 13⟩,
+  ⟨[9, 2, 1], 9, 217, 44⟩,
+  ⟨[3, 3, 2, 2, 2], 7, 258, 46⟩,
+  ⟨([2] ++ List.replicate 10 1), 13, 289, 23⟩,
+  ⟨([3, 3] ++ List.replicate 6 1), 10, 402, 46⟩,
+  ⟨[8, 5], 8, 155, 39⟩,
+  ⟨[6, 4, 3, 1], 6, 278, 99⟩,
+  ⟨[4, 3, 3, 3, 1], 7, 397, 80⟩,
+  ⟨[5, 3, 2, 2, 1, 1], 8, 633, 115⟩,
+  ⟨([4, 2] ++ List.replicate 8 1), 12, 703, 68⟩,
+  ⟨[4, 4, 4, 3], 6, 263, 69⟩,
+  ⟨[12, 3], 12, 290, 46⟩,
+  ⟨[7, 4, 2, 2], 7, 396, 119⟩,
+  ⟨([5, 3] ++ List.replicate 7 1), 11, 881, 102⟩,
+  ⟨[16], 16, 153, 17⟩,
+  ⟨[5, 5, 4, 2], 6, 336, 108⟩,
+  ⟨([2, 2, 2, 2] ++ List.replicate 8 1), 14, 729, 55⟩,
+  ⟨([5, 2, 2] ++ List.replicate 7 1), 12, 1159, 119⟩,
+  ⟨[15, 1, 1], 15, 376, 46⟩,
+  ⟨[4, 4, 4, 3, 2], 7, 551, 117⟩,
+  ⟨([3] ++ List.replicate 14 1), 17, 738, 46⟩,
+  ⟨([3, 3, 2, 2] ++ List.replicate 7 1), 13, 1328, 115⟩,
+  ⟨[13, 5], 13, 440, 69⟩,
+  ⟨([12] ++ List.replicate 6 1), 12, 559, 85⟩,
+  ⟨[10, 6, 2], 10, 611, 136⟩,
+  ⟨[5, 3, 3, 3, 2, 2], 8, 984, 184⟩,
+  ⟨[10, 8, 1], 10, 498, 115⟩,
+  ⟨[8, 7, 1, 1, 1, 1], 8, 640, 184⟩,
+  ⟨[15, 3, 1], 15, 768, 100⟩,
+  ⟨[7, 4, 4, 2, 2], 7, 818, 264⟩,
+  ⟨[6, 5, 4, 3, 1], 7, 869, 255⟩,
+  ⟨[4, 4, 4, 4, 2, 1, 1], 9, 1457, 220⟩,
+  ⟨[14, 7], 14, 596, 92⟩,
+  ⟨(List.replicate 7 2 ++ List.replicate 7 1), 16, 1396, 92⟩,
+  ⟨[11, 6, 2, 1, 1], 11, 1637, 336⟩,
+  ⟨([5, 4, 4, 3] ++ List.replicate 5 1), 11, 2976, 368⟩,
+  ⟨[22], 22, 276, 23⟩,
+  ⟨(List.replicate 22 1), 24, 553, 23⟩,
+  ⟨[19, 1, 1, 1], 19, 780, 77⟩,
+  ⟨[9, 8, 4, 1], 9, 1061, 306⟩,
+  ⟨[6, 6, 5, 3, 2], 7, 1120, 352⟩,
+  ⟨[10, 3, 3, 2, 2, 2], 10, 1916, 396⟩,
+  ⟨[11, 11, 1], 11, 650, 144⟩,
+  ⟨[15, 8], 15, 732, 108⟩,
+  ⟨[16, 7], 16, 804, 108⟩,
+  ⟨(List.replicate 11 2 ++ [1]), 14, 1184, 90⟩,
+  ⟨([7, 3, 3, 2] ++ List.replicate 8 1), 14, 5279, 510⟩,
+  ⟨[15, 8, 1], 15, 1328, 200⟩,
+  ⟨([12, 2, 2, 2] ++ List.replicate 6 1), 12, 2377, 385⟩,
+  ⟨([8, 3] ++ List.replicate 6 2 ++ [1]), 11, 3632, 528⟩,
+  ⟨[9, 3, 3, 3, 2, 2, 2, 2, 1], 11, 5843, 936⟩,
+  ⟨[13, 5, 5, 3, 2], 13, 5708, 1008⟩,
+  ⟨([7, 3, 3] ++ List.replicate 6 2 ++ [1, 1, 1]), 14, 10169, 990⟩,
+  ⟨[6, 6, 6, 5, 4, 1, 1], 9, 4619, 935⟩,
+  ⟨[7, 4, 4, 4, 3, 3, 3, 1], 10, 7220, 1232⟩,
+  ⟨([3, 3, 3, 3, 2, 2, 2] ++ List.replicate 11 1), 20, 8064, 440⟩,
+  ⟨([4, 3, 3, 3, 2, 2, 2] ++ List.replicate 11 1), 20, 13436, 756⟩,
+  ⟨[7, 7, 7, 7, 3], 7, 1632, 736⟩,
+  ⟨(List.replicate 6 3 ++ [2] ++ List.replicate 11 1), 20, 9216, 504⟩,
+  ⟨([2, 2] ++ List.replicate 28 1), 32, 2822, 90⟩,
+  ⟨([4, 2, 2] ++ List.replicate 25 1), 30, 7675, 272⟩,
+  ⟨(List.replicate 17 2 ++ List.replicate 7 1), 26, 7451, 297⟩,
+  ⟨([2, 2] ++ List.replicate 43 1), 47, 6257, 135⟩,
+  ⟨(List.replicate 19 2 ++ List.replicate 17 1), 38, 20388, 550⟩,
+  ⟨(List.replicate 5 2 ++ List.replicate 46 1), 53, 15497, 297⟩,
+  ⟨(List.replicate 14 2 ++ List.replicate 28 1), 44, 23264, 540⟩,
+  ⟨(List.replicate 14 2 ++ List.replicate 32 1), 48, 28248, 600⟩,
+  ⟨[56, 15], 56, 20168, 792⟩,
+  ⟨[117, 1, 1], 117, 20827, 352⟩]
+
+private def tripleFactor (m r : ℕ) : ℕ :=
+  match m with
+  | 60 => 3
+  | 180 => 2
+  | 360 => 11
+  | 3960 => 7
+  | _ => match m, r with
+    | 27720, 2699 | 27720, 3107 | 27720, 3818 | 27720, 4619 | 27720, 10448 => 2
+    | 27720, 15707 | 27720, 17219 | 27720, 17678 | 27720, 17819 | 27720, 18308 => 2
+    | 27720, 19739 | 27720, 22637 | 27720, 25238 | 27720, 25568 | 27720, 27128 => 2
+    | 27720, 2468 | 27720, 4448 | 27720, 4904 | 27720, 4988 | 27720, 6528 => 3
+    | 27720, 6752 | 27720, 7067 | 27720, 10748 | 27720, 10784 | 27720, 13268 => 3
+    | 27720, 13688 | 27720, 13808 | 27720, 16328 | 27720, 19352 | 27720, 19667 => 3
+    | 27720, 22628 | 27720, 23384 | 27720, 23699 | 27720, 27668 => 3
+    | 27720, 25008 => 5
+    | 27720, 8579 | 27720, 21179 => 13
+    | 55440, 2699 | 55440, 10448 | 55440, 25568 => 2
+    | 55440, 17819 => 17
+    | 110880, 25568 => 23
+    | _, _ => 0
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 4000000 in
+private theorem triple_coverage_check :
+    (List.range 60).all (fun r => checkCover tripleCertificate 3 tripleFactor 8 60 r) = true := by
+  decide +kernel
+
+private theorem triple_coverage (n : ℕ) :
+    3 ≤ (tripleCertificate.filter (·.matches n)).length := by
+  apply checkCover_sound tripleCertificate 3 tripleFactor n 8 60 (by decide)
+  exact List.all_eq_true.mp triple_coverage_check _ (List.mem_range.mpr (Nat.mod_lt _ (by decide)))
+
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 4000000 in
+private theorem triple_valid_check :
+    (seed :: tripleCertificate).all (fun f => decide (f.Valid 28248)) = true := by
+  decide +kernel
+
+private theorem triple_valid {f : Family} (hf : f ∈ seed :: tripleCertificate) : f.Valid 28248 :=
+  of_decide_eq_true (List.all_eq_true.mp triple_valid_check f hf)
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 4000000 in
+private theorem triple_distinct :
+    ((seed :: tripleCertificate).map (fun f => (fromRows f.rows).cells)).Nodup := by
+  decide +kernel
+
+/-- Every `n ≥ 28248` is the subdiagram count of at least eight different Young diagrams. -/
+theorem eight_le_subdiagramCount_fiber {n : ℕ} (hn : 28248 ≤ n) :
+    8 ≤ Set.ncard {μ : YoungDiagram | subdiagramCount μ = n} := by
+  have hcard := count_le_subdiagramCount_fiber hn (fun _ => triple_valid) triple_distinct
+  have hcov := triple_coverage n
   omega
 
 end A116473FirstRow
