@@ -5,9 +5,13 @@ import Mathlib.Algebra.BigOperators.GroupWithZero.Finset
 import Mathlib.Combinatorics.SetFamily.FourFunctions
 import Mathlib.Data.Nat.ModEq
 import Mathlib.Data.Finset.Lattice.Fold
+import Mathlib.Data.Fintype.Pigeonhole
+import Mathlib.Data.ZMod.Basic
+import Mathlib.NumberTheory.Pell
 import Mathlib.Order.Filter.AtTopBot.Basic
 import Mathlib.Order.Filter.Ultrafilter.Basic
 import Mathlib.Order.WellFoundedSet
+import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
 
 /-! First-row extensions and pointwise lower bounds for OEIS A116473. -/
@@ -238,12 +242,10 @@ theorem capWidth_prepend {μ : YoungDiagram} {w : ℕ} (hw : μ.rowLen 0 ≤ w) 
   rintro ⟨i, j⟩
   simp [and_assoc, and_comm]
 
-/-- Count by the possible first-row widths, including the empty first row. -/
-theorem subdiagramCount_prependRow_sum (μ : YoungDiagram) {w : ℕ} (hw : μ.rowLen 0 ≤ w) :
-    subdiagramCount (prependRow w μ hw) =
-      ∑ k ∈ Finset.range (w + 1), subdiagramCount (capWidth k μ) := by
+private noncomputable def subdiagrams_prependRow_equiv (μ : YoungDiagram) {w : ℕ}
+    (hw : μ.rowLen 0 ≤ w) :
+    Set.Iic (prependRow w μ hw) ≃ Σ k : Fin (w + 1), Set.Iic (capWidth k.val μ) := by
   let capSub (k : Fin (w + 1)) := Set.Iic (capWidth k.val μ)
-  let (k : Fin (w + 1)) : Finite (capSub k) := (subdiagrams_finite _).to_subtype
   have tail_under (ν : Set.Iic (prependRow w μ hw)) :
       dropFirstRow ν.1 ≤ capWidth (ν.1.rowLen 0) μ := by
     apply le_capWidth_iff.mpr
@@ -256,7 +258,7 @@ theorem subdiagramCount_prependRow_sum (μ : YoungDiagram) {w : ℕ} (hw : μ.ro
     exact (lt_irrefl _) (YoungDiagram.mem_iff_lt_rowLen.mp top)
   have fit (p : Σ k, capSub k) : p.2.1.rowLen 0 ≤ p.1.val :=
     (le_capWidth_iff.mp p.2.2).2
-  let equiv : Set.Iic (prependRow w μ hw) ≃ Σ k, capSub k :=
+  exact
     { toFun := fun ν => ⟨⟨ν.1.rowLen 0, Nat.lt_succ_of_le (le_prependRow_iff.mp ν.2).1⟩,
         ⟨dropFirstRow ν.1, tail_under ν⟩⟩
       invFun := fun p => ⟨prependRow p.1.val p.2.1 (fit p), le_prependRow_iff.mpr
@@ -274,6 +276,13 @@ theorem subdiagramCount_prependRow_sum (μ : YoungDiagram) {w : ℕ} (hw : μ.ro
             x ≤ capWidth k.val μ
           rw [hwidth]
         · exact dropFirstRow_prependRow _ (fit ⟨k, τ⟩) }
+
+/-- Count by the possible first-row widths, including the empty first row. -/
+theorem subdiagramCount_prependRow_sum (μ : YoungDiagram) {w : ℕ} (hw : μ.rowLen 0 ≤ w) :
+    subdiagramCount (prependRow w μ hw) =
+      ∑ k ∈ Finset.range (w + 1), subdiagramCount (capWidth k μ) := by
+  let (k : Fin (w + 1)) : Finite (Set.Iic (capWidth k.val μ)) := (subdiagrams_finite _).to_subtype
+  let equiv := subdiagrams_prependRow_equiv μ hw
   change Nat.card (Set.Iic (prependRow w μ hw)) = _
   rw [Nat.card_congr equiv, Nat.card_sigma, ← Fin.sum_univ_eq_sum_range
     (fun k => subdiagramCount (capWidth k μ))]
@@ -2196,5 +2205,455 @@ theorem exists_arm_extensions_iff (μ : YoungDiagram) (hμ : 0 < μ.colLen 0) (n
     exact ⟨a, b, Nat.eq_of_mul_eq_mul_left hpos hc⟩
 
 end RowAndColumnExtensions
+
+section IntegralResidues
+
+open Pell
+
+private theorem pell_pow_growth {D : ℤ} (hD : 0 < D) {s : Solution₁ D}
+    (hx : 1 < s.x) (hy : 0 < s.y) (n : ℕ) :
+    (n : ℤ) + 1 ≤ (s ^ n).x ∧ 0 ≤ (s ^ n).y := by
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    rw [pow_succ, Solution₁.x_mul, Solution₁.y_mul, Nat.cast_succ]
+    have ha : 1 ≤ (s ^ n).x := by have := ih.1; omega
+    have hp := mul_pos (show 0 < (s ^ n).x by omega) (show 0 < s.x - 1 by omega)
+    have hn := mul_nonneg hD.le (mul_nonneg ih.2 hy.le)
+    have hs := add_nonneg (mul_nonneg (show 0 ≤ (s ^ n).x by omega) hy.le)
+      (mul_nonneg ih.2 (show 0 ≤ s.x by omega))
+    constructor
+    · nlinarith [show 1 ≤ (s ^ n).x * (s.x - 1) by omega]
+    · exact hs
+
+private theorem exists_pell_congruent_one {D : ℤ} (hD : 0 < D) (hDsq : ¬IsSquare D)
+    (L : ℕ) [NeZero L] :
+    ∃ s : Solution₁ D, 1 < s.x ∧ 0 < s.y ∧ s.x ≡ 1 [ZMOD (L : ℤ)] ∧
+      s.y ≡ 0 [ZMOD (L : ℤ)] := by
+  obtain ⟨g, hgx, hgy⟩ := Solution₁.exists_pos_of_not_isSquare hD hDsq
+  let f (n : ℕ) : ZMod L × ZMod L := (((g ^ n).x : ZMod L), ((g ^ n).y : ZMod L))
+  obtain ⟨m, n, hmn, heq⟩ :=
+    Set.finite_univ.exists_lt_map_eq_of_forall_mem (f := f) (fun _ => Set.mem_univ _)
+  have hx : (g ^ n).x ≡ (g ^ m).x [ZMOD (L : ℤ)] :=
+    (ZMod.intCast_eq_intCast_iff _ _ L).mp (congrArg Prod.fst heq.symm)
+  have hy : (g ^ n).y ≡ (g ^ m).y [ZMOD (L : ℤ)] :=
+    (ZMod.intCast_eq_intCast_iff _ _ L).mp (congrArg Prod.snd heq.symm)
+  have hp : g ^ n * (g ^ m)⁻¹ = g ^ (n - m) := by
+    conv_lhs => rw [← Nat.sub_add_cancel hmn.le, pow_add, mul_inv_cancel_right]
+  have hx' : ((g ^ n) * (g ^ m)⁻¹).x ≡ ((g ^ m) * (g ^ m)⁻¹).x [ZMOD (L : ℤ)] := by
+    simp only [Solution₁.x_mul]
+    exact (hx.mul_right _).add ((hy.mul_right _).mul_left _)
+  have hy' : ((g ^ n) * (g ^ m)⁻¹).y ≡ ((g ^ m) * (g ^ m)⁻¹).y [ZMOD (L : ℤ)] := by
+    simp only [Solution₁.y_mul]
+    exact (hx.mul_right _).add (hy.mul_right _)
+  rw [hp, mul_inv_cancel, Solution₁.x_one] at hx'
+  rw [hp, mul_inv_cancel, Solution₁.y_one] at hy'
+  have hδ : 0 < n - m := Nat.sub_pos_of_lt hmn
+  have hlarge := (pell_pow_growth hD hgx hgy (n - m)).1
+  have hxpos : 1 < (g ^ (n - m)).x := by omega
+  have hypos : 0 < (g ^ (n - m)).y := by
+    have hy₀ := (pell_pow_growth hD hgx hgy (n - m)).2
+    by_contra! hz
+    have he : (g ^ (n - m)).y = 0 := le_antisymm hz hy₀
+    have hh := (g ^ (n - m)).prop
+    rw [he] at hh
+    nlinarith
+  exact ⟨g ^ (n - m), hxpos, hypos, hx', hy'⟩
+
+/-- A positive Pell-type solution can be made arbitrarily large in the same congruence class. -/
+private theorem pell_orbit {D : ℤ} (hD : 0 < D) (hDsq : ¬IsSquare D)
+    (L : ℕ) [NeZero L] (u₀ z₀ : ℤ) (hu₀ : 0 < u₀) (hz₀ : 0 < z₀) (N : ℕ) :
+    ∃ u z : ℤ, u₀ + (N : ℤ) ≤ u ∧ z₀ ≤ z ∧ u ≡ u₀ [ZMOD (L : ℤ)] ∧
+      z ≡ z₀ [ZMOD (L : ℤ)] ∧ u ^ 2 - D * z ^ 2 = u₀ ^ 2 - D * z₀ ^ 2 := by
+  obtain ⟨s, hx, hy, hxm, hym⟩ := exists_pell_congruent_one hD hDsq L
+  have hs (n : ℕ) :
+      (s ^ n).x ≡ 1 [ZMOD (L : ℤ)] ∧ (s ^ n).y ≡ 0 [ZMOD (L : ℤ)] := by
+    induction n with
+    | zero => simp [Int.ModEq.refl]
+    | succ n ih =>
+      rw [pow_succ, Solution₁.x_mul, Solution₁.y_mul]
+      constructor
+      · simpa using (ih.1.mul hxm).add (((ih.2.mul hym)).mul_left D)
+      · simpa using (ih.1.mul hym).add (ih.2.mul hxm)
+  let x := (s ^ N).x
+  let y := (s ^ N).y
+  have hxy := pell_pow_growth hD hx hy N
+  have hm := hs N
+  have hx' : (N : ℤ) + 1 ≤ x := hxy.1
+  have hy' : 0 ≤ y := hxy.2
+  have hu : u₀ + (N : ℤ) ≤ u₀ * x + D * (z₀ * y) := by
+    have ha := mul_le_mul_of_nonneg_left hx' hu₀.le
+    have hb := mul_le_mul_of_nonneg_right (show (1 : ℤ) ≤ u₀ by omega)
+      (show 0 ≤ (N : ℤ) by positivity)
+    nlinarith [mul_nonneg hD.le (mul_nonneg hz₀.le hy')]
+  have hz : z₀ ≤ u₀ * y + z₀ * x := by
+    have hb : 1 ≤ x := by omega
+    simpa only [zero_add, mul_one] using
+      add_le_add (mul_nonneg hu₀.le hy') (mul_le_mul_of_nonneg_left hb hz₀.le)
+  refine ⟨u₀ * x + D * (z₀ * y), u₀ * y + z₀ * x, hu, hz, ?_, ?_, ?_⟩
+  · simpa using (hm.1.mul_left u₀).add ((hm.2.mul_left z₀).mul_left D)
+  · simpa using (hm.2.mul_left u₀).add (hm.1.mul_left z₀)
+  · calc
+      _ = (u₀ ^ 2 - D * z₀ ^ 2) * (x ^ 2 - D * y ^ 2) := by ring
+      _ = _ := by rw [show x ^ 2 - D * y ^ 2 = 1 from (s ^ N).prop, mul_one]
+
+/-- The quadratic obtained by clearing the denominator in the three-row count congruence. -/
+private def negativeResidueQuadratic (r a b : ℤ) : ℤ :=
+  3 * (a + 1) * (a - 2 * (r * (2 * b - 3) + b)) +
+    6 * r * (b ^ 2 - b - 1) + 2 * b * (b + 1)
+
+/-- The three-row quadratic has solutions with an arbitrarily large middle row. -/
+private theorem unbounded_negativeResidueQuadratic (r : ℕ) (hr : 0 < r) (N : ℕ) :
+    ∃ a b : ℕ, N ≤ b ∧ 2 ≤ b ∧ b ≤ a ∧ negativeResidueQuadratic r a b = 0 := by
+  let R : ℤ := r
+  have hR : 1 ≤ R := by dsimp [R]; omega
+  let ℓ := 24 * R + 6
+  let D := ℓ ^ 2 + 12
+  let B := 96 * R * ℓ
+  let C := (96 * R) ^ 2 + 12 * (ℓ + 2)
+  let x₀ := 8 * R + 11
+  let u₀ := 5 * D - B
+  let z₀ := 6 * x₀ + 96 * R - 5 * ℓ
+  have hℓ : 30 ≤ ℓ := by dsimp [ℓ]; omega
+  have hD : 0 < D := by dsimp [D]; positivity
+  have hDsq : ¬IsSquare D := by
+    rintro ⟨t, ht⟩
+    have he : |t| ^ 2 = D := by rw [sq_abs, sq, ← ht]
+    have hl : ℓ < |t| := by
+      by_contra! h
+      have h' := pow_le_pow_left₀ (abs_nonneg t) h 2
+      rw [he] at h'
+      dsimp [D] at h'
+      omega
+    have h' := pow_le_pow_left₀ (show 0 ≤ ℓ + 1 by omega) (show ℓ + 1 ≤ |t| by omega) 2
+    rw [he] at h'
+    dsimp [D] at h'
+    nlinarith
+  have hu₀ : 0 < u₀ := by
+    dsimp [u₀, D, B, ℓ]
+    nlinarith [mul_pos (show 0 < R by omega) (show 0 < R by omega)]
+  have hz₀ : 0 < z₀ := by dsimp [z₀, x₀, ℓ]; omega
+  let L := 24 * D.natAbs
+  have hcastL : (L : ℤ) = 24 * D := by dsimp [L]; push_cast; rw [abs_of_nonneg hD.le]
+  have : NeZero L := ⟨by intro h; rw [h] at hcastL; norm_num at hcastL; omega⟩
+  obtain ⟨u, z, hu, hz, hum, hzm, hnorm⟩ :=
+    pell_orbit hD hDsq L u₀ z₀ hu₀ hz₀ (D.natAbs * (2 * N))
+  obtain ⟨j, hj⟩ := hum.symm.dvd
+  obtain ⟨k, hk⟩ := hzm.symm.dvd
+  rw [hcastL] at hj hk
+  let q := 5 + 24 * j
+  let x := x₀ + 4 * (D * k + ℓ * j)
+  let y := 3 * x + 96 * R - ℓ * q
+  have huq : u = D * q - B := by
+    dsimp [u₀] at hj
+    dsimp [q]
+    linear_combination hj
+  have hzq : z = 6 * x + 96 * R - ℓ * q := by
+    dsimp [z₀] at hk
+    dsimp [x, q]
+    linear_combination hk
+  have hqbound : 5 + 2 * (N : ℤ) ≤ q := by
+    rw [huq] at hu
+    dsimp only [u₀] at hu
+    push_cast at hu
+    rw [abs_of_nonneg hD.le] at hu
+    apply (mul_le_mul_iff_right₀ hD).mp
+    nlinarith
+  have hseed : u₀ ^ 2 - D * z₀ ^ 2 = B ^ 2 - D * C := by
+    dsimp [u₀, z₀, x₀, B, C, D, ℓ]
+    ring
+  have hzsq : z ^ 2 = D * q ^ 2 - 2 * B * q + C := by
+    rw [huq, hseed] at hnorm
+    have he : D * (z ^ 2 - (D * q ^ 2 - 2 * B * q + C)) = 0 := by
+      linear_combination -hnorm
+    exact sub_eq_zero.mp ((mul_eq_zero.mp he).resolve_left hD.ne')
+  have hxy : x * y = q ^ 2 + ℓ + 2 := by
+    rw [hzq] at hzsq
+    dsimp only [D, B, C] at hzsq
+    have he : 12 * (x * y - (q ^ 2 + ℓ + 2)) = 0 := by
+      dsimp only [y]
+      linear_combination hzsq
+    omega
+  have hxq : q + 2 ≤ x := by
+    have hmul := mul_le_mul_of_nonneg_left (show 5 ≤ q by omega) (show 0 ≤ ℓ - 6 by omega)
+    have he : 5 * (ℓ - 6) ≥ 96 * R + 12 := by dsimp [ℓ]; omega
+    linarith
+  let b := 2 + 12 * j
+  let a := 2 * R + 3 + D * k + ℓ * j + 6 * j
+  have hqb : q = 2 * b + 1 := by dsimp [q, b]; ring
+  have hxa : x = 4 * (a + 1) - q := by dsimp [x, x₀, a, q]; ring
+  have hb : (N : ℤ) + 2 ≤ b := by omega
+  have ha : b ≤ a := by omega
+  have hquad : negativeResidueQuadratic R a b = 0 := by
+    have he : 16 * negativeResidueQuadratic R a b = 0 := by
+      dsimp only [y] at hxy
+      rw [hxa, hqb] at hxy
+      dsimp only [ℓ] at hxy
+      unfold negativeResidueQuadratic
+      linear_combination hxy
+    omega
+  refine ⟨a.toNat, b.toNat, ?_, ?_, ?_, ?_⟩
+  · exact_mod_cast (show (N : ℤ) ≤ (b.toNat : ℤ) by rw [Int.toNat_of_nonneg (by omega)]; omega)
+  · exact_mod_cast (show (2 : ℤ) ≤ (b.toNat : ℤ) by rw [Int.toNat_of_nonneg (by omega)]; omega)
+  · exact_mod_cast (show (b.toNat : ℤ) ≤ (a.toNat : ℤ) by
+      rw [Int.toNat_of_nonneg (by omega), Int.toNat_of_nonneg (by omega)]
+      exact ha)
+  · rwa [Int.toNat_of_nonneg (by omega), Int.toNat_of_nonneg (by omega)]
+
+private theorem firstRowSum_prependRow (μ : YoungDiagram) {w : ℕ} (hw : μ.rowLen 0 ≤ w) :
+    firstRowSum (prependRow w μ hw) =
+      ∑ k ∈ Finset.range (w + 1), k * subdiagramCount (capWidth k μ) := by
+  classical
+  let capSub (k : Fin (w + 1)) := Set.Iic (capWidth k.val μ)
+  let : Fintype (Set.Iic (prependRow w μ hw)) := (subdiagrams_finite _).fintype
+  let (k : Fin (w + 1)) : Fintype (capSub k) := (subdiagrams_finite _).fintype
+  let f (ν : Set.Iic (prependRow w μ hw)) := ν.val.rowLen 0
+  let g (p : Σ k, capSub k) := p.1.val
+  calc
+    _ = ∑ ν, f ν :=
+      Finset.sum_subtype _ (fun _ => mem_subdiagramFinset) _
+    _ = ∑ p, g p :=
+      Fintype.sum_equiv (subdiagrams_prependRow_equiv μ hw) f g fun _ => rfl
+    _ = ∑ k : Fin (w + 1), ∑ _ : capSub k, k.val := Fintype.sum_sigma g
+    _ = _ := by
+      rw [← Fin.sum_univ_eq_sum_range]
+      apply Finset.sum_congr rfl
+      intro k _
+      rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_comm]
+      congr 1
+      exact Nat.card_eq_fintype_card.symm
+
+private theorem subdiagramCount_capWidth_two_rows (b k : ℕ) :
+    subdiagramCount (capWidth k (fromRows [b, 1])) = 2 * min k b + 1 := by
+  rw [subdiagramCount_capWidth_fromRows]
+  simp only [countRows]
+  generalize min k b = n
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    rw [show n.succ + 1 = (n + 1) + 1 by omega, Finset.sum_range_succ, ih]
+    simp
+    omega
+
+private theorem count_width_capped_sum {a b : ℕ} (h : b ≤ a) :
+    (∑ k ∈ Finset.range (a + 1), (2 * min k b + 1)) + b * (b + 1) =
+      (a + 1) * (2 * b + 1) := by
+  induction a, h using Nat.le_induction with
+  | base =>
+    have hh : (∑ k ∈ Finset.range (b + 1), (2 * min k b + 1)) =
+        ∑ k ∈ Finset.range (b + 1), (2 * k + 1) := by
+      apply Finset.sum_congr rfl
+      intro k hk
+      rw [min_eq_left (Nat.le_of_lt_succ (Finset.mem_range.mp hk))]
+    rw [hh]
+    clear hh
+    have he : (∑ k ∈ Finset.range (b + 1), (2 * k + 1)) = (b + 1) ^ 2 := by
+      induction b with
+      | zero => decide
+      | succ n ih =>
+        rw [show n.succ + 1 = (n + 1) + 1 by omega, Finset.sum_range_succ, ih]
+        ring
+    rw [he]
+    ring
+  | succ n hn ih =>
+    rw [show n.succ + 1 = (n + 1) + 1 by omega, Finset.sum_range_succ,
+      min_eq_right (hn.trans (Nat.le_succ n)), add_right_comm, ih]
+    ring
+
+private theorem firstRowSum_width_capped_sum {a b : ℕ} (h : b ≤ a) :
+    6 * (∑ k ∈ Finset.range (a + 1), k * (2 * min k b + 1)) + 2 * b ^ 3 =
+      3 * (2 * b + 1) * a * (a + 1) + 2 * b := by
+  induction a, h using Nat.le_induction with
+  | base =>
+    have hh : (∑ k ∈ Finset.range (b + 1), k * (2 * min k b + 1)) =
+        ∑ k ∈ Finset.range (b + 1), k * (2 * k + 1) := by
+      apply Finset.sum_congr rfl
+      intro k hk
+      rw [min_eq_left (Nat.le_of_lt_succ (Finset.mem_range.mp hk))]
+    rw [hh]
+    clear hh
+    have he : 6 * (∑ k ∈ Finset.range (b + 1), k * (2 * k + 1)) =
+        b * (b + 1) * (4 * b + 5) := by
+      induction b with
+      | zero => decide
+      | succ n ih =>
+        rw [show n.succ + 1 = (n + 1) + 1 by omega, Finset.sum_range_succ, mul_add, ih]
+        ring
+    rw [he]
+    ring
+  | succ n hn ih =>
+    rw [show n.succ + 1 = (n + 1) + 1 by omega, Finset.sum_range_succ,
+      min_eq_right (hn.trans (Nat.le_succ n)), mul_add, add_right_comm, ih]
+    ring
+
+private theorem three_rows_moments (a b : ℕ) (hab : b ≤ a) :
+    subdiagramCount (fromRows [a, b, 1]) + b * (b + 1) = (a + 1) * (2 * b + 1) ∧
+    6 * firstRowSum (fromRows [a, b, 1]) + 2 * b ^ 3 = 3 * (2 * b + 1) * a * (a + 1) + 2 * b := by
+  have hw : (fromRows [b, 1]).rowLen 0 ≤ a := by simpa only [rowLen_fromRows_cons] using hab
+  have he : fromRows [a, b, 1] = prependRow a (fromRows [b, 1]) hw := by
+    change prependRow a (capWidth a (fromRows [b, 1])) _ = _
+    congr 1
+    exact capWidth_eq_self hw
+  rw [he, subdiagramCount_prependRow_sum, firstRowSum_prependRow]
+  simp_rw [subdiagramCount_capWidth_two_rows]
+  exact ⟨count_width_capped_sum hab, firstRowSum_width_capped_sum hab⟩
+
+/-- Every fixed negative integer is matched by infinitely many distinct three-row tails. -/
+theorem infinite_negative_residue_matches (r : ℕ) (hr : 0 < r) :
+    {μ : YoungDiagram | subdiagramCount μ ∣ tailBase μ + r}.Infinite := by
+  let s : Set YoungDiagram := {μ | subdiagramCount μ ∣ tailBase μ + r}
+  intro hf
+  obtain ⟨B, hB⟩ := (hf.image fun μ => μ.rowLen 0).bddAbove
+  obtain ⟨a, b, hb, _, hab, hquad⟩ := unbounded_negativeResidueQuadratic r hr (B + 1)
+  let μ := fromRows [a, b, 1]
+  have hC : (subdiagramCount μ : ℤ) + (b : ℤ) * (b + 1) =
+      ((a : ℤ) + 1) * (2 * (b : ℤ) + 1) := by
+    exact_mod_cast (three_rows_moments a b hab).1
+  have hS : 6 * (firstRowSum μ : ℤ) + 2 * (b : ℤ) ^ 3 =
+      3 * (2 * (b : ℤ) + 1) * (a : ℤ) * ((a : ℤ) + 1) + 2 * (b : ℤ) := by
+    exact_mod_cast (three_rows_moments a b hab).2
+  let K : ℤ := (r : ℤ) * (2 * (b : ℤ) - 3) + (b : ℤ)
+  have he : 6 * ((firstRowSum μ : ℤ) - r - (subdiagramCount μ : ℤ) * K) = 0 := by
+    dsimp only [K]
+    unfold negativeResidueQuadratic at hquad
+    linear_combination hS - 6 * ((r : ℤ) * (2 * (b : ℤ) - 3) + (b : ℤ)) * hC +
+      (2 * (b : ℤ) + 1) * hquad
+  have hm : μ ∈ s := by
+    apply (dvd_tailBase_add_iff μ r).mpr
+    apply Int.natCast_modEq_iff.mp
+    apply Int.modEq_iff_dvd.mpr
+    exact ⟨-K, by rw [mul_neg]; omega⟩
+  have hle : a ≤ B := by
+    have h := hB (Set.mem_image_of_mem (fun μ : YoungDiagram => μ.rowLen 0) hm)
+    simpa [μ] using h
+  exact (Nat.not_succ_le_self B) (hb.trans (hab.trans hle))
+
+private theorem tailMatches_iff_dvd_add_firstRowSum (μ : YoungDiagram) (n : ℕ) :
+    tailMatches μ n ↔ subdiagramCount μ ∣ n + firstRowSum μ := by
+  have hh := subdiagramCount_prependRow_add_firstRowSum μ (tailWidth_le μ)
+  change tailBase μ + firstRowSum μ = _ at hh
+  have hm : (tailBase μ + firstRowSum μ) ≡ 0 [MOD subdiagramCount μ] := by
+    rw [Nat.modEq_zero_iff_dvd, hh]
+    exact dvd_mul_left _ _
+  constructor
+  · intro h
+    exact Nat.modEq_zero_iff_dvd.mp (((show tailBase μ ≡ n [MOD subdiagramCount μ] from h).add_right _).symm.trans hm)
+  · intro h
+    exact Nat.ModEq.add_right_cancel' _ (hm.trans (Nat.modEq_zero_iff_dvd.mpr h).symm)
+
+private def oneColumn (h : ℕ) : YoungDiagram := (fromRows [h]).transpose
+
+private theorem oneColumn_width_le (h : ℕ) : (oneColumn h).rowLen 0 ≤ 1 := by
+  apply Nat.le_of_not_gt
+  intro hw
+  have hp : (0, 1) ∈ oneColumn h := YoungDiagram.mem_iff_lt_rowLen.mpr hw
+  have ht : (1, 0) ∈ fromRows [h] := YoungDiagram.mem_transpose.mp hp
+  have he := rowIndex_lt_length ht
+  simp at he
+
+private theorem oneColumn_count (h : ℕ) : subdiagramCount (oneColumn h) = h + 1 := by
+  simp [oneColumn, subdiagramCount_fromRows_cons, countRows]
+
+private theorem cap_oneColumn_at_zero (h : ℕ) : capWidth 0 (oneColumn h) = ⊥ := by
+  apply SetLike.ext
+  rintro ⟨i, j⟩
+  simp
+
+private def hookDiagram (w h : ℕ) (hw : 1 ≤ w) : YoungDiagram :=
+  prependRow w (oneColumn h) ((oneColumn_width_le h).trans hw)
+
+private theorem hookDiagram_moments (w h : ℕ) (hw : 1 ≤ w) :
+    subdiagramCount (hookDiagram w h hw) = 1 + w * (h + 1) ∧
+    2 * firstRowSum (hookDiagram w h hw) = (h + 1) * w * (w + 1) := by
+  have hcap (k : ℕ) : subdiagramCount (capWidth (k + 1) (oneColumn h)) = h + 1 := by
+    rw [capWidth_eq_self ((oneColumn_width_le h).trans (Nat.succ_le_succ (Nat.zero_le _))),
+      oneColumn_count]
+  unfold hookDiagram
+  rw [subdiagramCount_prependRow_sum, firstRowSum_prependRow]
+  clear hw
+  induction w with
+  | zero => simp [cap_oneColumn_at_zero]
+  | succ w ih =>
+    obtain ⟨ih₁, ih₂⟩ := ih
+    constructor
+    · rw [show w.succ + 1 = (w + 1) + 1 by omega, Finset.sum_range_succ, hcap, ih₁]
+      ring
+    · rw [show w.succ + 1 = (w + 1) + 1 by omega, Finset.sum_range_succ, hcap, mul_add, ih₂]
+      ring
+
+/-- Every fixed nonnegative integer is matched by infinitely many distinct hooks. -/
+theorem infinite_nonnegative_residue_matches (n : ℕ) :
+    {μ : YoungDiagram | tailMatches μ n}.Infinite := by
+  let s : Set YoungDiagram := {μ | tailMatches μ n}
+  intro hf
+  obtain ⟨B, hB⟩ := (hf.image subdiagramCount).bddAbove
+  cases n with
+  | zero =>
+    let w := 2 * (B + 1)
+    have hw : 1 ≤ w := by dsimp [w]; omega
+    let μ := hookDiagram w 0 hw
+    obtain ⟨hc, hs⟩ := hookDiagram_moments w 0 hw
+    have hc' : subdiagramCount μ = 1 + 2 * (B + 1) := by
+      change subdiagramCount (hookDiagram w 0 hw) = _
+      simpa [w] using hc
+    have h2 : 2 * firstRowSum μ = 2 * (subdiagramCount μ * (B + 1)) := by
+      change 2 * firstRowSum (hookDiagram w 0 hw) = _
+      rw [hs, hc']
+      dsimp only [w]
+      ring
+    have hh : μ ∈ s := by
+      apply (tailMatches_iff_dvd_add_firstRowSum _ _).mpr
+      exact ⟨B + 1, by simp only [zero_add]; omega⟩
+    have hle := hB (Set.mem_image_of_mem subdiagramCount hh)
+    change subdiagramCount μ ≤ B at hle
+    omega
+  | succ n =>
+    let w := 2 * n + 1
+    have hw : 1 ≤ w := by dsimp [w]; omega
+    let μ := hookDiagram w B hw
+    obtain ⟨hc, hs⟩ := hookDiagram_moments w B hw
+    have hc' : subdiagramCount μ = 1 + w * (B + 1) := hc
+    have hq : w + 1 = 2 * (n + 1) := by dsimp [w]; omega
+    have h2 : 2 * firstRowSum μ = 2 * (w * (B + 1) * (n + 1)) := by
+      change 2 * firstRowSum (hookDiagram w B hw) = _
+      rw [hs, hq]
+      ring
+    have hsum : n + 1 + firstRowSum μ = subdiagramCount μ * (n + 1) := by
+      rw [show firstRowSum μ = w * (B + 1) * (n + 1) by omega, hc']
+      ring
+    have hh : μ ∈ s := (tailMatches_iff_dvd_add_firstRowSum _ _).mpr ⟨n + 1, hsum⟩
+    have hle := hB (Set.mem_image_of_mem subdiagramCount hh)
+    change subdiagramCount μ ≤ B at hle
+    have hb : B + 1 ≤ w * (B + 1) := by
+      simpa only [one_mul] using Nat.mul_le_mul_right (B + 1) hw
+    omega
+
+/-- Every profile arising from an ordinary integer has infinitely many matching tails. -/
+theorem infinite_integer_profile_matches (z : ℤ) :
+    {μ | profileMatches (integerResidueProfile z) μ}.Infinite := by
+  by_cases hz : 0 ≤ z
+  · have he (μ : YoungDiagram) : tailMatches μ z.toNat ↔ profileMatches (integerResidueProfile z) μ := by
+      rw [profileMatches_integer_iff, ← Int.toNat_of_nonneg hz, Int.natCast_modEq_iff]
+      rfl
+    exact (infinite_nonnegative_residue_matches z.toNat).mono fun μ hμ => (he μ).mp hμ
+  · let r := (-z).toNat
+    have hr : 0 < r := by dsimp [r]; omega
+    have hz' : z = -(r : ℤ) := by dsimp [r]; omega
+    have he (μ : YoungDiagram) :
+        subdiagramCount μ ∣ tailBase μ + r ↔ profileMatches (integerResidueProfile z) μ := by
+      rw [profileMatches_integer_iff, hz', Int.modEq_iff_dvd,
+        show -(r : ℤ) - (tailBase μ : ℤ) = -((tailBase μ : ℤ) + r) by ring,
+        Int.dvd_neg, ← Int.natCast_add, Int.natCast_dvd_natCast]
+    exact (infinite_negative_residue_matches r hr).mono fun μ hμ => (he μ).mp hμ
+
+/-- In particular, the fibers grow along every sequence tending to infinity whose residue
+modulo each positive integer is eventually that of the fixed integer `z`. -/
+theorem tendsto_fiber_along_integer_profile {ι : Type*} {l : Filter ι} {f : ι → ℕ}
+    (z : ℤ) (hg : Filter.Tendsto f l Filter.atTop)
+    (hr : ∀ m : ℕ, 0 < m → ∀ᶠ i in l, f i % m = (integerResidueProfile z).value m) :
+    Filter.Tendsto (fun i => Set.ncard {μ : YoungDiagram | subdiagramCount μ = f i}) l Filter.atTop :=
+  tendsto_fiber_along_profile _ (infinite_integer_profile_matches z) hg hr
+
+end IntegralResidues
 
 end A116473FirstRow
