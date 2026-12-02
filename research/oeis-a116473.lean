@@ -17,6 +17,7 @@ import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
 import Mathlib.Analysis.Normed.Group.InfiniteSum
 import Mathlib.Analysis.SpecificLimits.Basic
+import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Data.Nat.ChineseRemainder
 import Mathlib.Topology.Algebra.InfiniteSum.Real
 import Mathlib.Algebra.GCDMonoid.Finset
@@ -9952,4 +9953,469 @@ theorem infinite_local_tail_residues_square_period_class (m r u : ℕ) (hm : 0 <
 
 end HookLocalResidues
 
+
+section SummableTailPeriods
+
+private theorem tailFamily_period_finite (S : Set YoungDiagram) (m : ℕ) :
+    {μ | μ ∈ S ∧ subdiagramCount μ = m}.Finite :=
+  (subdiagramCount_fiber_finite m).subset fun _ h => h.2
+
+private noncomputable def tailFamily_periodWeight (S : Set YoungDiagram) (m : ℕ) : ℝ :=
+  (Set.ncard {μ | μ ∈ S ∧ subdiagramCount μ = m} : ℝ) / (m : ℝ)
+
+private theorem exists_avoiding_periods_of_small_weight (S : Set YoungDiagram) (B : Finset ℕ)
+    (hB : ∀ m ∈ B, 0 < m) (hweight : ∑ m ∈ B, tailFamily_periodWeight S m < 1) :
+    ∃ n : ℕ, ∀ μ ∈ S, subdiagramCount μ ∈ B → ¬ tailMatches μ n := by
+  classical
+  let L := ∏ m ∈ B, m
+  have hL : 0 < L := Finset.prod_pos hB
+  let bad (m : ℕ) := (tailFamily_period_finite S m).toFinset.biUnion fun μ =>
+    (Finset.range L).filter fun n => n % m = tailBase μ % m
+  have hb (m : ℕ) (hm : m ∈ B) :
+      ((bad m).card : ℝ) ≤ (L : ℝ) * tailFamily_periodWeight S m := by
+    have hdiv : m ∣ L := Finset.dvd_prod_of_mem id hm
+    let Sₘ := (tailFamily_period_finite S m).toFinset
+    have hcard : (bad m).card ≤ Sₘ.card * (L / m) :=
+      Finset.card_biUnion_le_card_mul _ _ _ (fun μ _ => card_range_filtered_residue L m _ (hB m hm) hdiv)
+    have hmp : (m : ℝ) ≠ 0 := by exact_mod_cast (hB m hm).ne'
+    calc
+      _ ≤ ((Sₘ.card * (L / m) : ℕ) : ℝ) := by exact_mod_cast hcard
+      _ = _ := by
+        rw [Nat.cast_mul, Nat.cast_div hdiv hmp, tailFamily_periodWeight,
+          Set.ncard_eq_toFinset_card _ (tailFamily_period_finite S m)]
+        change (Sₘ.card : ℝ) * ((L : ℝ) / (m : ℝ)) = (L : ℝ) * ((Sₘ.card : ℝ) / (m : ℝ))
+        ring
+  have hlt : ((B.biUnion bad).card : ℝ) < (L : ℝ) := calc
+    _ ≤ ∑ m ∈ B, ((bad m).card : ℝ) := by exact_mod_cast Finset.card_biUnion_le
+    _ ≤ ∑ m ∈ B, (L : ℝ) * tailFamily_periodWeight S m := Finset.sum_le_sum hb
+    _ < _ := by
+      rw [← Finset.mul_sum]
+      simpa only [mul_one] using mul_lt_mul_of_pos_left hweight
+        (show 0 < (L : ℝ) by exact_mod_cast hL)
+  have hlt' : (B.biUnion bad).card < (Finset.range L).card := by
+    rw [Finset.card_range]
+    exact_mod_cast hlt
+  obtain ⟨n, hn, havoid⟩ := Finset.exists_mem_notMem_of_card_lt_card hlt'
+  refine ⟨n, fun μ hμ hm he => havoid (Finset.mem_biUnion.mpr ⟨_, hm, ?_⟩)⟩
+  exact Finset.mem_biUnion.mpr ⟨μ, (tailFamily_period_finite S _).mem_toFinset.mpr ⟨hμ, rfl⟩,
+    Finset.mem_filter.mpr ⟨hn, he.symm⟩⟩
+
+open Filter in
+/-- If the total reciprocal-period weight of a family is summable, some
+compatible profile has only finitely many full-period matches in that family. -/
+theorem exists_profile_finitely_many_matches_of_summable_periods (S : Set YoungDiagram)
+    (hs : Summable fun m : ℕ => (Set.ncard {μ | μ ∈ S ∧ subdiagramCount μ = m} : ℝ) / (m : ℝ)) :
+    ∃ R : ResidueProfile, {μ | μ ∈ S ∧ profileMatches R μ}.Finite := by
+  classical
+  obtain ⟨A, hA⟩ := summable_iff_vanishing_norm.mp
+    (show Summable (tailFamily_periodWeight S) from hs) 1 one_pos
+  let avoid (B : Finset ℕ) : Set ℕ :=
+    {n | ∀ μ ∈ S, subdiagramCount μ ∈ B → subdiagramCount μ ∉ A → ¬ tailMatches μ n}
+  let f (B : Finset ℕ) : Filter ℕ := Filter.principal (avoid B)
+  have hfinite (B : Finset ℕ) : (avoid B).Nonempty := by
+    let B' := B.filter fun m => 0 < m ∧ m ∉ A
+    have hB' (m : ℕ) (hm : m ∈ B') : 0 < m := (Finset.mem_filter.mp hm).2.1
+    have hdis : Disjoint B' A := Finset.disjoint_left.mpr fun m hm => (Finset.mem_filter.mp hm).2.2
+    have hw : ∑ m ∈ B', tailFamily_periodWeight S m < 1 := by
+      have hu := hA B' hdis
+      rwa [Real.norm_of_nonneg (Finset.sum_nonneg fun m _ => by
+        unfold tailFamily_periodWeight; positivity)] at hu
+    obtain ⟨n, hn⟩ := exists_avoiding_periods_of_small_weight S B' hB' hw
+    exact ⟨n, fun μ hμ hB hA => hn μ hμ (Finset.mem_filter.mpr ⟨hB, count_pos μ, hA⟩)⟩
+  have hm {B B' : Finset ℕ} (hsub : B ⊆ B') : f B' ≤ f B :=
+    Filter.principal_mono.mpr fun _ hn μ hμ hb ha => hn μ hμ (hsub hb) ha
+  have hdir : Directed (· ≥ ·) f := fun B B' => ⟨B ∪ B', hm Finset.subset_union_left,
+    hm Finset.subset_union_right⟩
+  have : NeBot (⨅ B, f B) := Filter.iInf_neBot_of_directed' hdir
+    (fun B => Filter.principal_neBot_iff.mpr (hfinite B))
+  obtain ⟨U, hU⟩ := Filter.exists_ultrafilter_le (⨅ B, f B)
+  obtain ⟨R, hR⟩ := exists_profile_eventually U
+  refine ⟨R, (A.finite_toSet.biUnion (fun m _ => subdiagramCount_fiber_finite m)).subset ?_⟩
+  rintro μ ⟨hμ, hmatch⟩
+  refine Set.mem_iUnion₂.mpr ⟨subdiagramCount μ, ?_, rfl⟩
+  by_contra ha
+  have hev : ∀ᶠ n in (U : Filter ℕ), n ∈ avoid {subdiagramCount μ} :=
+    Filter.le_principal_iff.mp (hU.trans (iInf_le f {subdiagramCount μ}))
+  obtain ⟨n, hno, hval⟩ := (hev.and (hR _ (count_pos μ))).exists
+  exact hno μ hμ (Finset.mem_singleton_self _) ha (hmatch.trans hval.symm)
+
+end SummableTailPeriods
+
+@[ext] private structure HookFactorPair (m : ℕ) where
+  b : ℕ
+  x : ℕ
+  y : ℕ
+  hb : 0 < b
+  hx : b ≤ x
+  hy : b ≤ y
+  product : x*y+b+1=2*m
+
+private theorem hookFactorPair_finite_and_card_le (m K : ℕ) (hsize : 2*m≤K^4) :
+    Finite (HookFactorPair m) ∧ Nat.card (HookFactorPair m) ≤ 4*(K+1)*(K^2+1) := by
+  let q (s : HookFactorPair m) := min s.x s.y
+  have hqpos (s) : 0 < q s := s.hb.trans_le (le_min s.hx s.hy)
+  have hq2 (s) : q s ≤ K^2 := by
+    have h : q s*q s≤s.x*s.y := Nat.mul_le_mul (min_le_left _ _) (min_le_right _ _)
+    have h' : q s*q s≤K^2*(K^2) := by
+      have hp := s.product
+      rw [← pow_two (K^2), ← pow_mul]
+      exact h.trans (show s.x*s.y ≤ K^4 by omega)
+    by_contra! hh
+    have hsmall := Nat.mul_le_mul_left (K^2) hh.le
+    have hbig := Nat.mul_lt_mul_of_pos_right hh (hqpos s)
+    exact (not_lt_of_ge h') (hsmall.trans_lt hbig)
+  have hb2 (s : HookFactorPair m) : s.b ≤ K^2 := (le_min s.hx s.hy).trans (hq2 s)
+  have hquot (s : HookFactorPair m) (h : ¬q s≤K) : s.b/q s≤K := by
+    apply Nat.div_le_of_le_mul
+    exact (hb2 s).trans (by
+      simpa only [pow_two, mul_comm K (q s)] using Nat.mul_le_mul_left K (show K ≤ q s by omega))
+  have hbmod (s) : s.b+1 ≡ 2*m [MOD q s] := by
+    have hd : q s ∣ s.x*s.y := by
+      dsimp only [q]
+      rcases le_total s.x s.y with h | h
+      · rw [min_eq_left h]
+        exact dvd_mul_right _ _
+      · rw [min_eq_right h]
+        exact dvd_mul_left _ _
+    rw [← s.product]
+    have he := (Nat.modEq_zero_iff_dvd.mpr hd).add_right (s.b+1)
+    simpa only [add_assoc,zero_add] using he.symm
+  let f (s : HookFactorPair m) : Bool ×
+      ((Fin (K+1) × Fin (K^2+1)) ⊕ (Fin (K+1) × Fin (K^2+1))) :=
+    (decide (s.x≤s.y), if hs : q s≤K then
+       Sum.inl (⟨q s,by omega⟩,⟨s.b,by have := hb2 s; omega⟩)
+     else Sum.inr (⟨s.b/q s,by have := hquot s hs; omega⟩,⟨q s,by have := hq2 s; omega⟩))
+  have hF : Function.Injective f := by
+    intro s t h
+    have he := congrArg Prod.snd h
+    have horder := congrArg Prod.fst h
+    change decide (s.x≤s.y) = decide (t.x≤t.y) at horder
+    have hqB : q s=q t ∧ s.b=t.b := by
+      by_cases hs : q s≤K <;> by_cases ht : q t≤K
+      · simp [f,hs,ht,Fin.ext_iff] at he
+        exact he
+      · simp [f,hs,ht] at he
+      · simp [f,hs,ht] at he
+      · simp [f,hs,ht,Fin.ext_iff] at he
+        obtain ⟨hdiv,hqeq⟩ := he
+        have hmod : s.b+1 ≡ t.b+1 [MOD q s] :=
+          (hbmod s).trans (hqeq.symm ▸ (hbmod t).symm)
+        have hbm := Nat.ModEq.add_right_cancel' 1 hmod
+        have hsd := Nat.mod_add_div s.b (q s)
+        have htd := Nat.mod_add_div t.b (q s)
+        rw [← hqeq] at hdiv
+        change s.b % q s=t.b % q s at hbm
+        rw [hdiv,hbm] at hsd
+        exact ⟨hqeq,hsd.symm.trans htd⟩
+    obtain ⟨hqeq,hbeq⟩ := hqB
+    have hprod : s.x*s.y=t.x*t.y := by
+      have hs := s.product
+      have ht := t.product
+      omega
+    apply HookFactorPair.ext hbeq
+    by_cases hx : s.x≤s.y
+    · have hx' : t.x≤t.y := by simpa [hx] using horder.symm
+      have hX : s.x=t.x := by simpa only [q,min_eq_left hx,min_eq_left hx'] using hqeq
+      exact hX
+    · have hx' : ¬ t.x≤t.y := by simpa [hx] using horder
+      have hY : s.y=t.y := by
+        simpa only [q,min_eq_right (by omega : s.y≤s.x),min_eq_right (by omega : t.y≤t.x)] using hqeq
+      rw [hY] at hprod
+      exact Nat.eq_of_mul_eq_mul_right (t.hb.trans_le t.hy) hprod
+    by_cases hx : s.x≤s.y
+    · have hx' : t.x≤t.y := by simpa [hx] using horder.symm
+      have hX : s.x=t.x := by simpa only [q,min_eq_left hx,min_eq_left hx'] using hqeq
+      rw [hX] at hprod
+      exact Nat.eq_of_mul_eq_mul_left (t.hb.trans_le t.hx) hprod
+    · have hx' : ¬ t.x≤t.y := by simpa [hx] using horder
+      simpa only [q,min_eq_right (by omega : s.y≤s.x),min_eq_right (by omega : t.y≤t.x)] using hqeq
+  refine ⟨Finite.of_injective f hF, ?_⟩
+  calc
+    _ ≤ _ := Nat.card_le_card_of_injective f hF
+    _ = _ := by
+      simp only [Nat.card_eq_fintype_card,Fintype.card_prod,Fintype.card_sum,
+        Fintype.card_bool,Fintype.card_fin]
+      ring
+
+section TwoRowsOverColumnCount
+
+private theorem rowLen_dropFirstRow_eq (μ : YoungDiagram) (i : ℕ) :
+    (dropFirstRow μ).rowLen i = μ.rowLen (i+1) := by
+  apply eq_of_lt_iff_lt
+  intro j
+  rw [← YoungDiagram.mem_iff_lt_rowLen, mem_dropFirstRow, YoungDiagram.mem_iff_lt_rowLen]
+
+private theorem exists_twoRows_over_column {μ : YoungDiagram} (hshape : μ.rowLen 2 ≤ 1)
+    (hb : 0 < μ.rowLen 1) :
+    ∃ a b h : ℕ, ∃ hb' : 1 ≤ b, ∃ hab : (hookDiagram b h hb').rowLen 0 ≤ a,
+      μ = prependRow a (hookDiagram b h hb') hab := by
+  let ν := dropFirstRow μ
+  let σ := dropFirstRow ν
+  have hσ : σ.rowLen 0 ≤ 1 := by
+    dsimp only [σ,ν]
+    rw [rowLen_dropFirstRow_eq,rowLen_dropFirstRow_eq]
+    exact hshape
+  have hcol : σ = oneColumn (σ.colLen 0) :=
+    (capWidth_eq_self hσ).symm.trans (capWidth_one_eq_oneColumn σ)
+  let a := μ.rowLen 0
+  let b := ν.rowLen 0
+  let h := σ.colLen 0
+  have hb' : 1 ≤ b := by dsimp only [b,ν]; rw [rowLen_dropFirstRow_eq]; exact hb
+  have hν : hookDiagram b h hb' = ν := by
+    unfold hookDiagram
+    exact prependRow_congr ((oneColumn_width_le h).trans hb') (dropFirstRow_fits ν) hcol.symm rfl |>.trans
+      (prepend_dropFirstRow rfl (dropFirstRow_fits ν))
+  have hfit : (hookDiagram b h hb').rowLen 0 ≤ a := hν.symm ▸ dropFirstRow_fits μ
+  refine ⟨a,b,h,hb',hfit,?_⟩
+  exact ((prependRow_congr hfit (dropFirstRow_fits μ) hν rfl).trans
+    (prepend_dropFirstRow rfl (dropFirstRow_fits μ))).symm
+
+private theorem hookFactorPair_of_shape (m a b h : ℕ) (hb : 1 ≤ b)
+    (hab : (hookDiagram b h hb).rowLen 0 ≤ a)
+    (hm : subdiagramCount (prependRow a (hookDiagram b h hb) hab) = m) :
+    0 < b ∧ b ≤ 2*a-b+1 ∧ b ≤ 1+b*(h+1) ∧
+      (2*a-b+1)*(1+b*(h+1))+b+1=2*m := by
+  have hba : b ≤ a := (hook_width_le_iff _ _ _ _).mp hab
+  have hHz : 1 ≤ h+1 := by omega
+  have hh := Nat.mul_le_mul_left b hHz
+  refine ⟨hb,by omega,by omega,?_⟩
+  have he := (prepend_hook_moments a b h hb hab).1
+  rw [hm] at he
+  apply Int.ofNat_inj.mp
+  push_cast [show b ≤ 2*a by omega]
+  linear_combination -he
+
+private theorem ncard_twoRows_over_column_positive_second (m K : ℕ) (hsize : 2*m≤K^4) :
+    Set.ncard {μ : YoungDiagram | μ.rowLen 2 ≤ 1 ∧ 0 < μ.rowLen 1 ∧ subdiagramCount μ=m}
+      ≤ 4*(K+1)*(K^2+1) := by
+  classical
+  let S := {μ : YoungDiagram | μ.rowLen 2 ≤ 1 ∧ 0 < μ.rowLen 1 ∧ subdiagramCount μ=m}
+  have hs (μ : S) : ∃ a b h : ℕ, ∃ hb : 1 ≤ b, ∃ hab : (hookDiagram b h hb).rowLen 0 ≤ a,
+      (μ : YoungDiagram) = prependRow a (hookDiagram b h hb) hab :=
+    exists_twoRows_over_column μ.property.1 μ.property.2.1
+  choose a b h hb hab he using hs
+  have hcount (μ : S) : subdiagramCount (prependRow (a μ) (hookDiagram (b μ) (h μ) (hb μ)) (hab μ))=m :=
+    he μ ▸ μ.property.2.2
+  let f (μ : S) : HookFactorPair m :=
+    let hh := hookFactorPair_of_shape m (a μ) (b μ) (h μ) (hb μ) (hab μ) (hcount μ)
+    ⟨b μ,2*a μ-b μ+1,1+b μ*(h μ+1),hh.1,hh.2.1,hh.2.2.1,hh.2.2.2⟩
+  have hf : Function.Injective f := by
+    intro μ ν hEq
+    have hB : b μ=b ν := congrArg HookFactorPair.b hEq
+    have hX : 2*a μ-b μ+1=2*a ν-b ν+1 := congrArg HookFactorPair.x hEq
+    have hY : 1+b μ*(h μ+1)=1+b ν*(h ν+1) := congrArg HookFactorPair.y hEq
+    have hleμ := (hook_width_le_iff _ _ _ _).mp (hab μ)
+    have hleν := (hook_width_le_iff _ _ _ _).mp (hab ν)
+    have hA : a μ=a ν := by omega
+    have hH : h μ=h ν := by
+      rw [hB] at hY
+      have hh := Nat.eq_of_mul_eq_mul_left (hb ν) (Nat.add_left_cancel hY)
+      omega
+    apply Subtype.ext
+    rw [he μ,he ν]
+    have hcongr {b₁ b₂ h₁ h₂ : ℕ} (hb₁ : 1 ≤ b₁) (hb₂ : 1 ≤ b₂)
+        (hB : b₁=b₂) (hH : h₁=h₂) : hookDiagram b₁ h₁ hb₁ = hookDiagram b₂ h₂ hb₂ := by
+      subst b₂
+      subst h₂
+      rfl
+    exact prependRow_congr _ _ (hcongr (hb μ) (hb ν) hB hH) hA
+  obtain ⟨hFinite,hbound⟩ := hookFactorPair_finite_and_card_le m K hsize
+  let : Finite (HookFactorPair m) := hFinite
+  simpa only [Nat.card_coe_set_eq] using (Nat.card_le_card_of_injective f hf).trans hbound
+
+private theorem eq_single_row_of_second_zero {μ : YoungDiagram} (h : μ.rowLen 1 = 0) :
+    μ = fromRows [μ.rowLen 0] := by
+  have hz : (dropFirstRow μ).rowLen 0 = 0 := (rowLen_dropFirstRow_eq μ 0).trans h
+  have hbot : dropFirstRow μ = ⊥ := by
+    rw [← capWidth_eq_self hz.le]
+    apply SetLike.ext
+    rintro ⟨i,j⟩
+    simp
+  have he : prependRow (μ.rowLen 0) (dropFirstRow μ) (dropFirstRow_fits μ)=μ :=
+    prepend_dropFirstRow rfl _
+  have he' : fromRows [μ.rowLen 0] = prependRow (μ.rowLen 0) ⊥ (by simp) := by
+    change prependRow _ (capWidth _ (⊥ : YoungDiagram)) _ = _
+    exact prependRow_congr _ _ (capWidth_eq_self (by simp)) rfl
+  exact he.symm.trans ((prependRow_congr _ _ hbot rfl).trans he'.symm)
+
+/-- The number of diagrams with at most one box in each row after the first
+two and period `m` is bounded by a constant times `m^(3/4)`. -/
+theorem ncard_twoRows_over_column_le (m K : ℕ) (hsize : 2*m≤K^4) :
+    Set.ncard {μ : YoungDiagram | μ.rowLen 2 ≤ 1 ∧ subdiagramCount μ=m}
+      ≤ 4*(K+1)*(K^2+1)+1 := by
+  let S := {μ : YoungDiagram | μ.rowLen 2 ≤ 1 ∧ 0 < μ.rowLen 1 ∧ subdiagramCount μ=m}
+  let T : Set YoungDiagram := {fromRows [m-1]}
+  have hs : S.Finite := (subdiagramCount_fiber_finite m).subset fun _ h => h.2.2
+  have ht : T.Finite := Set.finite_singleton _
+  have hsub : {μ : YoungDiagram | μ.rowLen 2 ≤ 1 ∧ subdiagramCount μ=m} ⊆ S ∪ T := by
+    rintro μ ⟨hshape, hm⟩
+    by_cases hb : 0 < μ.rowLen 1
+    · exact Or.inl ⟨hshape,hb,hm⟩
+    · have he := eq_single_row_of_second_zero (by omega : μ.rowLen 1=0)
+      have hc := count_single_row (μ.rowLen 0)
+      rw [← he,hm] at hc
+      exact Or.inr (Set.mem_singleton_iff.mpr (he.trans (by rw [show m-1=μ.rowLen 0 by omega])))
+  refine (Set.ncard_le_ncard hsub (hs.union ht)).trans ?_
+  refine (Set.ncard_union_le _ _).trans ?_
+  exact Nat.add_le_add (ncard_twoRows_over_column_positive_second m K hsize) (by simp [T])
+
+end TwoRowsOverColumnCount
+
+section FinitelyManyPrimes
+
+private theorem summable_finite_product_geometric (d : ℕ) (c : Fin d → ℝ)
+    (hc₀ : ∀ i, 0 ≤ c i) (hc₁ : ∀ i, c i < 1) :
+    Summable fun e : Fin d → ℕ => ∏ i, (c i)^(e i) := by
+  induction d with
+  | zero =>
+    have : Subsingleton (Fin 0 → ℕ) := ⟨fun _ _ => funext fun i => Fin.elim0 i⟩
+    exact summable_of_hasFiniteSupport (Set.toFinite _)
+  | succ d ih =>
+    let t : (ℕ × (Fin d → ℕ)) ≃ (Fin (d+1) → ℕ) := Fin.consEquiv fun _ => ℕ
+    let F (e : Fin d → ℕ) := ∏ i, (c i.succ)^(e i)
+    have hF : Summable F := ih (fun i => c i.succ) (fun i => hc₀ i.succ) (fun i => hc₁ i.succ)
+    have hg : Summable fun n : ℕ => (c 0)^n := summable_geometric_of_lt_one (hc₀ 0) (hc₁ 0)
+    have h : Summable fun p : ℕ × (Fin d → ℕ) => (c 0)^p.1 * F p.2 := by
+      apply (summable_prod_of_nonneg (fun p => mul_nonneg (pow_nonneg (hc₀ 0) _)
+        (Finset.prod_nonneg fun i _ => pow_nonneg (hc₀ i.succ) _))).mpr
+      refine ⟨fun n => hF.mul_left ((c 0)^n), ?_⟩
+      simp_rw [tsum_mul_left]
+      exact hg.mul_right _
+    apply t.summable_iff.mp
+    convert h using 1
+    funext p
+    rw [Function.comp_apply, Fin.prod_univ_succ]
+    rfl
+
+private theorem summable_rpow_on_prime_support (P : Finset ℕ) (hP : ∀ p ∈ P, p.Prime)
+    (s : ℝ) (hs : s < 0) :
+    Summable (({m : ℕ | 0 < m ∧ m.primeFactors ⊆ P} : Set ℕ).indicator fun m => (m:ℝ)^s) := by
+  classical
+  let U := {m : ℕ | 0 < m ∧ m.primeFactors ⊆ P}
+  let e : Fin (Fintype.card (↑P : Type)) ≃ (↑P : Type) := (Fintype.equivFin _).symm
+  let p (i : Fin (Fintype.card (↑P : Type))) := (e i : ℕ)
+  let a (m : U) (i : Fin (Fintype.card (↑P : Type))) := (m:ℕ).factorization (p i)
+  have hprod (m : U) : ∏ i, (p i)^(a m i) = (m:ℕ) := by
+    have he : (∏ q ∈ (m:ℕ).primeFactors, q ^ (m:ℕ).factorization q) =
+        ∏ q ∈ P, q ^ (m:ℕ).factorization q := by
+      apply Finset.prod_subset m.property.2
+      intro q _ hq
+      rw [← Nat.support_factorization, Finsupp.notMem_support_iff] at hq
+      rw [hq,pow_zero]
+    have hfact := Nat.prod_factorization_pow_eq_self (Nat.ne_of_gt m.property.1)
+    change (∏ q ∈ (m:ℕ).factorization.support, q ^ (m:ℕ).factorization q) = (m:ℕ) at hfact
+    rw [Nat.support_factorization,he] at hfact
+    have hcast : (∏ i, (p i)^(a m i)) = ∏ q : (↑P : Type), (q:ℕ) ^ (m:ℕ).factorization q :=
+      Fintype.prod_equiv e _ _ fun _ => rfl
+    exact hcast.trans ((Finset.prod_attach P _).trans hfact)
+  have hinj : Function.Injective a := by
+    intro m n h
+    apply Subtype.ext
+    rw [← hprod m, ← hprod n,h]
+  let c (i : Fin (Fintype.card (↑P : Type))) := ((p i:ℕ):ℝ)^s
+  have hc₀ (i : Fin (Fintype.card (↑P : Type))) : 0 ≤ c i := by dsimp [c]; positivity
+  have hc₁ (i : Fin (Fintype.card (↑P : Type))) : c i < 1 := by
+    have h := (hP (p i) (e i).property).one_lt
+    exact Real.rpow_lt_one_of_one_lt_of_neg (by exact_mod_cast h) hs
+  have H := (summable_finite_product_geometric _ c hc₀ hc₁).comp_injective hinj
+  apply summable_subtype_iff_indicator.mp
+  refine H.congr fun m => ?_
+  change (∏ i, (((p i:ℕ):ℝ)^s)^(a m i)) = ((m:ℕ):ℝ)^s
+  calc
+    _ = ∏ i, (((p i:ℕ):ℝ)^(a m i))^s := by
+      apply Finset.prod_congr rfl
+      intro i _
+      rw [← Real.rpow_mul_natCast (by positivity),mul_comm s,Real.rpow_natCast_mul (by positivity)]
+    _ = (∏ i, ((p i:ℕ):ℝ)^(a m i))^s := Real.finsetProd_rpow _ _ (fun i _ => by positivity) _
+    _ = _ := by
+      have h := congrArg (fun n : ℕ => (n:ℝ)) (hprod m)
+      push_cast at h
+      rw [h]
+
+private theorem twoRows_over_column_period_weight_le (m : ℕ) (hm : 0 < m) :
+    (Set.ncard {μ : YoungDiagram | μ.rowLen 2 ≤ 1 ∧ subdiagramCount μ=m} : ℝ) / (m:ℝ)
+      ≤ 341 * (m:ℝ)^(-1/4:ℝ) := by
+  let u : ℝ := (m:ℝ)^(1/4:ℝ)
+  let K : ℕ := 2 * ⌈u⌉₊
+  have hm1 : 1 ≤ (m:ℝ) := by exact_mod_cast hm
+  have hmR : 0 < (m:ℝ) := by exact_mod_cast hm
+  have hu : 1 ≤ u := by
+    dsimp only [u]
+    exact Real.one_le_rpow hm1 (by norm_num)
+  have hu4 : u^4=(m:ℝ) := by
+    dsimp only [u]
+    rw [← Real.rpow_mul_natCast hmR.le]
+    norm_num
+  have hKL : 2*u ≤ (K:ℝ) := by
+    dsimp only [K]
+    push_cast
+    exact mul_le_mul_of_nonneg_left (Nat.le_ceil u) (by norm_num)
+  have hKU : (K:ℝ) ≤ 4*u := by
+    have h := Nat.ceil_lt_add_one (show 0 ≤ u by linarith)
+    dsimp only [K]
+    push_cast
+    linarith
+  have hsizeR : (2:ℝ)*(m:ℝ) ≤ (K:ℝ)^4 := calc
+    _ ≤ (2*u)^4 := by rw [mul_pow,hu4]; linarith
+    _ ≤ _ := pow_le_pow_left₀ (by positivity) hKL 4
+  have hsize : 2*m≤K^4 := by exact_mod_cast hsizeR
+  have hcard := ncard_twoRows_over_column_le m K hsize
+  have h₁ : (K:ℝ)+1≤5*u := by linarith
+  have h₂ : (K:ℝ)^2+1≤17*u^2 := by
+    have h := pow_le_pow_left₀ (show 0 ≤ (K:ℝ) by positivity) hKU 2
+    have hh : (1:ℝ) ≤ u^2 := by
+      calc
+        1 = 1*1 := by ring
+        _ ≤ u*u := mul_le_mul hu hu (by norm_num) (by linarith)
+        _ = _ := by ring
+    nlinarith only [h,hh]
+  have h₃ : (1:ℝ)≤u^3 := by simpa using pow_le_pow_left₀ (by norm_num : (0:ℝ)≤1) hu 3
+  have hC : (Set.ncard {μ : YoungDiagram | μ.rowLen 2 ≤ 1 ∧ subdiagramCount μ=m} : ℝ)
+      ≤ 341*u^3 := calc
+    _ ≤ (4:ℝ)*((K:ℝ)+1)*((K:ℝ)^2+1)+1 := by exact_mod_cast hcard
+    _ ≤ 4*(5*u)*(17*u^2)+1 := by gcongr
+    _ ≤ _ := by nlinarith only [h₃]
+  calc
+    _ ≤ 341*u^3/(m:ℝ) := div_le_div_of_nonneg_right hC hmR.le
+    _ = 341*((m:ℝ)^(3/4:ℝ)/(m:ℝ)^(1:ℝ)) := by
+      rw [Real.rpow_one, mul_div_assoc]
+      dsimp only [u]
+      rw [← Real.rpow_mul_natCast hmR.le]
+      norm_num
+    _ = _ := by rw [← Real.rpow_sub hmR]; norm_num
+
+/-- For every fixed finite set of primes, some compatible profile has only
+finitely many full-period matches among tails with at most one box in each row
+after the first two and all prime divisors of the period in that set. -/
+theorem exists_profile_finitely_many_twoRows_over_column_smooth_matches
+    (P : Finset ℕ) (hP : ∀ p ∈ P, p.Prime) :
+    ∃ R : ResidueProfile,
+      {μ : YoungDiagram | μ.rowLen 2 ≤ 1 ∧ (subdiagramCount μ).primeFactors ⊆ P ∧
+        profileMatches R μ}.Finite := by
+  classical
+  let S : Set YoungDiagram := {μ | μ.rowLen 2 ≤ 1 ∧ (subdiagramCount μ).primeFactors ⊆ P}
+  let U : Set ℕ := {m | 0 < m ∧ m.primeFactors ⊆ P}
+  have hs := (summable_rpow_on_prime_support P hP (-1/4) (by norm_num)).mul_left 341
+  have hw (m : ℕ) : tailFamily_periodWeight S m ≤
+      341 * U.indicator (fun i : ℕ => (i:ℝ)^(-1/4:ℝ)) m := by
+    by_cases hm : m ∈ U
+    · rw [Set.indicator_of_mem hm]
+      refine le_trans (div_le_div_of_nonneg_right ?_ (by positivity))
+        (twoRows_over_column_period_weight_le m hm.1)
+      exact_mod_cast Set.ncard_le_ncard
+        (show {μ | μ ∈ S ∧ subdiagramCount μ = m} ⊆
+          {μ : YoungDiagram | μ.rowLen 2 ≤ 1 ∧ subdiagramCount μ = m}
+          from fun _ h => ⟨h.1.1,h.2⟩)
+        ((subdiagramCount_fiber_finite m).subset fun _ h => h.2)
+    · rw [Set.indicator_of_notMem hm,mul_zero,tailFamily_periodWeight]
+      have he : {μ | μ ∈ S ∧ subdiagramCount μ = m} = ∅ := by
+        apply Set.eq_empty_iff_forall_notMem.mpr
+        rintro μ ⟨hS,he⟩
+        exact hm ⟨he ▸ count_pos μ,he ▸ hS.2⟩
+      rw [he,Set.ncard_empty,Nat.cast_zero,zero_div]
+  have h := hs.of_nonneg_of_le (fun m => by unfold tailFamily_periodWeight; positivity) hw
+  simpa only [S,Set.mem_ofPred_eq,and_assoc] using
+    exists_profile_finitely_many_matches_of_summable_periods S h
+
+end FinitelyManyPrimes
 end A116473FirstRow
