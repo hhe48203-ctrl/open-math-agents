@@ -9,6 +9,7 @@ import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Data.Fintype.Pigeonhole
 import Mathlib.Data.ZMod.Basic
 import Mathlib.NumberTheory.Pell
+import Mathlib.RingTheory.UniqueFactorizationDomain.Multiplicity
 import Mathlib.Order.Filter.AtTopBot.Basic
 import Mathlib.Order.Filter.Ultrafilter.Basic
 import Mathlib.Order.WellFoundedSet
@@ -7292,16 +7293,19 @@ private structure PositiveOddSeedParameters (d r : ℕ) where
   three_dvd : ¬ (3 : ℤ) ∣ k ∨
     (¬ (3 : ℤ) ∣ (t : ℤ)) ∧ (3 : ℤ) ∣ positiveOddSeedOffset d t k - j
 
-private theorem positiveOddSeedConstant_dvd32 {d t : ℕ} (hd : Odd d) (ht : Odd t) (R : ℤ) :
-    (32 : ℤ) ∣ -positiveOddSeedConstant d t R := by
+private theorem odd_square_product_dvd32 {d t : ℕ} (hd : Odd d) (ht : Odd t) :
+    (32 : ℤ) ∣ ((d : ℤ)^2 - (t : ℤ)^2) * ((d : ℤ)^2 + 3*(t : ℤ)^2) := by
   have hd8 := odd_square_modEq_one_eight d hd
   have ht8 := odd_square_modEq_one_eight t ht
   have h1 : (8 : ℤ) ∣ (d : ℤ)^2 - (t : ℤ)^2 := Int.modEq_zero_iff_dvd.mp
     ((hd8.sub ht8).trans (by decide))
   have h2 : (4 : ℤ) ∣ (d : ℤ)^2 + 3*(t : ℤ)^2 := Int.modEq_zero_iff_dvd.mp
     (((hd8.add (ht8.mul_left 3)).of_dvd (by decide : (4 : ℤ) ∣ 8)).trans (by decide))
-  have hp : (32 : ℤ) ∣ ((d : ℤ)^2 - (t : ℤ)^2) * ((d : ℤ)^2 + 3*(t : ℤ)^2) :=
-    mul_dvd_mul h1 h2
+  exact mul_dvd_mul h1 h2
+
+private theorem positiveOddSeedConstant_dvd32 {d t : ℕ} (hd : Odd d) (ht : Odd t) (R : ℤ) :
+    (32 : ℤ) ∣ -positiveOddSeedConstant d t R := by
+  have hp := odd_square_product_dvd32 hd ht
   have hh : (32 : ℤ) ∣ 96 * R * (t : ℤ)^3 := ((by decide : (32 : ℤ) ∣ 96).mul_right R).mul_right _
   exact hh.sub hp |>.trans (by rw [positiveOddSeedConstant, neg_sub])
 
@@ -7569,6 +7573,23 @@ private theorem exists_positiveOddSeedWidths (d r : ℕ) (hd3 : 3 ≤ d) (hr : 0
     exact le_of_mul_le_mul_left (hh1.trans (hh2.trans hh3)) (by positivity)
   exact ⟨Q,X,L,K,hQ8,hfit,hL,hK,hQT,rfl,hX,hXA⟩
 
+private theorem recover_positive_seed_rows {Q X : ℤ} (hQ : 1 ≤ Q) (hX : Q+2 ≤ X)
+    (hqodd : Q%2=1) (hXQ : X+Q ≡ 4 [ZMOD 8]) :
+    ∃ a b : ℕ, b ≤ a ∧ Q=2*(b:ℤ)+1 ∧ X=4*((a:ℤ)+1)-Q := by
+  let b := ((Q-1)/2).toNat
+  have hb : Q = 2*(b:ℤ)+1 := by
+    dsimp only [b]
+    rw [Int.toNat_of_nonneg (by omega)]
+    omega
+  obtain ⟨v,hv⟩ := hXQ.symm.dvd
+  let a := 2*v.toNat
+  have ha : X = 4*((a:ℤ)+1)-Q := by
+    dsimp only [a]
+    push_cast
+    rw [Int.toNat_of_nonneg (by omega)]
+    omega
+  exact ⟨a,b,by omega,hb,ha⟩
+
 private theorem recover_positiveOddSeedRows (d r : ℕ) (hd : Odd d) (p : PositiveOddSeedParameters d r)
     {Q X K : ℤ} (hQ : 1 ≤ Q) (hX : Q + 2 ≤ X) (hqt : Q * (p.t:ℤ) = (d:ℤ)+8*K)
     (hXA : 3*(p.t:ℤ)^3*X = positiveOddSeedOffset d p.t K-p.j) :
@@ -7630,46 +7651,33 @@ private theorem recover_positiveOddSeedRows (d r : ℕ) (hd : Odd d) (p : Positi
     have ht2 : T ≡ 1 [ZMOD 2] := Int.natCast_modEq_iff.mpr (by simpa only [Nat.ModEq, Nat.mod_eq_of_lt (by decide : 1 < 2)] using (Nat.odd_iff.mp p.t_odd))
     have h := (hq8.of_dvd (by decide : (2:ℤ)∣8)).trans (hd2.mul ht2)
     exact h
-  let b := ((Q-1)/2).toNat
-  have hb : Q = 2*(b:ℤ)+1 := by
-    dsimp only [b]
-    rw [Int.toNat_of_nonneg (by omega)]
-    omega
-  obtain ⟨v,hv⟩ := hXQ.symm.dvd
-  let a := 2*v.toNat
-  have ha : X = 4*((a:ℤ)+1)-Q := by
-    dsimp only [a]
-    push_cast
-    rw [Int.toNat_of_nonneg (by omega)]
-    omega
-  refine ⟨a,b,by omega,hb,ha,?_⟩
+  obtain ⟨a,b,hab,hb,ha⟩ := recover_positive_seed_rows hQ hX hqodd hXQ
+  refine ⟨a,b,hab,hb,ha,?_⟩
   have h1 : X+2*Q-4 ≡ Q [ZMOD 8] := by
     convert hXQ.add_right (Q-4) using 1 <;> ring
   exact (h1.mul_left D).trans hdq8
 
 set_option maxHeartbeats 800000 in
-private theorem exists_positive_odd_rational_seed (d r : ℕ) (hd3 : 3 ≤ d) (hd : Odd d)
-    (hr : 0 < r) (hc : d.Coprime r) :
-    ∃ s : ThreeRowScaledSeed d (-(r:ℤ)), (subdiagramCount (fromRows [s.a,s.b,1])).Coprime d := by
-  obtain ⟨p⟩ := exists_positiveOddSeedParameters d r hd3 hd
-  obtain ⟨Q,X,L,K,hQ8,hfit,hL,hK,hQT,hLX,hXE,hXA⟩ := exists_positiveOddSeedWidths d r hd3 hr p
+private theorem assemble_positive_rational_seed (d r a b : ℕ) (hab : b ≤ a)
+    (hd : 0 < d) (hr : 0 < r) (hc : d.Coprime r) (Q X L T K : ℤ)
+    (hQ : 1 ≤ Q) (hfit : Q+2 ≤ X) (hL : 0 ≤ L) (hTp : 0 < T)
+    (hQB : Q=2*(b:ℤ)+1) (hAX : X=4*((a:ℤ)+1)-Q)
+    (hQT : Q*T=(d:ℤ)+8*K) (hLX : L=3*T*X-(d:ℤ)*(Q^2+2))
+    (hXE : (d:ℤ)*Q*(Q^2+2)-96*(r:ℤ)-3*T=24*K*X)
+    (hCong : (d:ℤ)*(X+2*Q-4) ≡ T [ZMOD 8]) :
+    ∃ s : ThreeRowScaledCore d (-(r:ℤ)), s.l=L ∧
+      (subdiagramCount (fromRows [s.a,s.b,1])).Coprime d := by
   let D : ℤ := d
-  let T : ℤ := p.t
   let R : ℤ := r
-  have hD : 3 ≤ D := by dsimp only [D]; exact_mod_cast hd3
-  have hT : D < T := by dsimp only [D,T]; exact_mod_cast p.t_large
-  change 8*T^2 ≤ Q at hQ8
-  have hT2 : T ≤ T^2 := by nlinarith only [mul_nonneg (show 0 ≤ T-1 by omega) (show 0 ≤ T by omega)]
-  have hQ1 : 1 ≤ Q := by omega
-  obtain ⟨a,b,hab,hQB,hAX,hCong⟩ := recover_positiveOddSeedRows d r hd p hQ1 hfit hQT hXA
+  have hDp : 0 < D := by dsimp only [D]; exact_mod_cast hd
   change Q*T=D+8*K at hQT
   change L=3*T*X-D*(Q^2+2) at hLX
   change D*Q*(Q^2+2)-96*R-3*T=24*K*X at hXE
   have hY : 3*D*X-96*R-L*Q=3*T := by
     rw [hLX]
     linear_combination hXE - 3*X*hQT
-  let s : ThreeRowScaledSeed d (-(r:ℤ)) := {
-    a := a, b := b, l := L, hl := hL, fits := hab
+  let s : ThreeRowScaledCore d (-(r:ℤ)) := {
+    a := a, b := b, l := L, fits := hab
     equation := by
       dsimp only [threeRowsScaledEquation]
       rw [← hQB, ← hAX]
@@ -7679,8 +7687,6 @@ private theorem exists_positive_odd_rational_seed (d r : ℕ) (hd3 : 3 ≤ d) (h
     orbit_x_pos := by
       rw [← hQB]
       change 0 < (L^2+12*D^2)*Q-96*(-R)*L
-      have hLp : 0 ≤ L := (mul_nonneg (by decide : 0 ≤ (6:ℤ)) (sq_nonneg D)).trans hL
-      have hDp : 0 < D := by omega
       have hQp : 0 < Q := by omega
       have hRp : 0 < R := by dsimp only [R]; exact_mod_cast hr
       have hh : 0 < (L^2+12*D^2)*Q+96*R*L := by positivity
@@ -7689,7 +7695,7 @@ private theorem exists_positive_odd_rational_seed (d r : ℕ) (hd3 : 3 ≤ d) (h
       rw [← hQB,← hAX]
       change 0 < 6*D*X+96*(-R)-L*Q
       have hh : 0 ≤ D*X := mul_nonneg (by omega) (by omega)
-      linarith only [hY,hh,hT,hD]
+      linarith only [hY,hh,hTp]
     congruence := by
       rw [← hQB]
       obtain ⟨v,hv⟩ := hCong.dvd
@@ -7723,7 +7729,30 @@ private theorem exists_positive_odd_rational_seed (d r : ℕ) (hd3 : 3 ≤ d) (h
       exact (hqdZ.mul_right _).sub (hqmZ.mul_left _)
     have hqr : q ∣ r := Int.natCast_dvd_natCast.mp (hqQ.dvd_of_dvd_mul_right hh)
     exact (Nat.Prime.not_coprime_iff_dvd.mpr ⟨q,hqp,hqd,hqr⟩) hc
-  exact ⟨s,hcop.symm⟩
+  exact ⟨s,rfl,hcop.symm⟩
+
+set_option maxHeartbeats 800000 in
+private theorem exists_positive_odd_rational_seed (d r : ℕ) (hd3 : 3 ≤ d) (hd : Odd d)
+    (hr : 0 < r) (hc : d.Coprime r) :
+    ∃ s : ThreeRowScaledSeed d (-(r:ℤ)), (subdiagramCount (fromRows [s.a,s.b,1])).Coprime d := by
+  obtain ⟨p⟩ := exists_positiveOddSeedParameters d r hd3 hd
+  obtain ⟨Q,X,L,K,hQ8,hfit,hL,hK,hQT,hLX,hXE,hXA⟩ := exists_positiveOddSeedWidths d r hd3 hr p
+  let D : ℤ := d
+  let T : ℤ := p.t
+  let R : ℤ := r
+  have hD : 3 ≤ D := by dsimp only [D]; exact_mod_cast hd3
+  have hT : D < T := by dsimp only [D,T]; exact_mod_cast p.t_large
+  change 8*T^2 ≤ Q at hQ8
+  have hT2 : T ≤ T^2 := by nlinarith only [mul_nonneg (show 0 ≤ T-1 by omega) (show 0 ≤ T by omega)]
+  have hQ1 : 1 ≤ Q := by omega
+  obtain ⟨a,b,hab,hQB,hAX,hCong⟩ := recover_positiveOddSeedRows d r hd p hQ1 hfit hQT hXA
+  change Q*T=D+8*K at hQT
+  change L=3*T*X-D*(Q^2+2) at hLX
+  change D*Q*(Q^2+2)-96*R-3*T=24*K*X at hXE
+  have hL0 : 0 ≤ L := (mul_nonneg (by decide) (sq_nonneg D)).trans hL
+  obtain ⟨s,hs,hcop⟩ := assemble_positive_rational_seed d r a b hab hd.pos hr hc Q X L T K
+    hQ1 hfit hL0 (by omega) hQB hAX hQT hLX hXE hCong
+  exact ⟨⟨s,hs.symm ▸ hL⟩,hcop⟩
 
 /-- Each reduced positive rational with an odd denominator greater than one has
 infinitely many matching tails with periods coprime to its denominator. -/
@@ -8501,5 +8530,492 @@ theorem tendsto_fiber_along_all_shifted_dyadic_factorial_powers (c k a : ℕ) (h
     have hD4 : 4 ≤ D := Nat.pow_le_pow_right (by decide : 0 < (2:ℕ)) (show 2 ≤ k by omega)
     have hDe : Even D := even_iff_two_dvd.mpr (dvd_pow_self 2 hk.ne')
     exact infinite_negative_even_rational_matches D (r+1) hD4 hDe (by omega) hz (Or.inl h3)
+
+
+section NormalizedPositiveRationalResidues
+
+private def normalizedSeedConstant (D T r B : ℤ) : ℤ :=
+  (D^2-T^2)*(D^2+3*T^2)-12*B*r*T^3
+
+private def normalizedSeedOffset (D T B K : ℤ) : ℤ :=
+  D*((D+B*K)^2+(D+B*K)*D+D^2+2*T^2)
+
+/-- The factorization of the signed starting equation produces integral widths
+once the seed constant and the second-row parameter have the indicated divisibilities. -/
+private theorem normalized_positive_widths (D T r B J : ℤ)
+    (hD : 3 ≤ D) (hT : D < T) (hr : 1 ≤ r) (hB : 0 < B) (hJ : 0 < J)
+    (hbound : 6*J ≤ 12*B*T) (hrel : D^3 = 3*T+J)
+    (hc : IsCoprime T J) (hD3 : (3:ℤ) ∣ D) (hJ3 : (3:ℤ) ∣ J)
+    (hdiv : B*J ∣ -normalizedSeedConstant D T r B) :
+    ∃ Q X L K : ℤ,
+      6*T ≤ Q ∧ Q+2 ≤ X ∧ 6*D^2 ≤ L ∧
+      B*K*J = -normalizedSeedConstant D T r B ∧
+      Q*T = D+B*K ∧ L = 3*T*X-D*(Q^2+2) ∧
+      D*Q*(Q^2+2)-12*B*r-3*T = 3*B*K*X ∧
+      3*T^3*X = normalizedSeedOffset D T B K-J := by
+  obtain ⟨K,hk⟩ := hdiv
+  let F := normalizedSeedConstant D T r B
+  let A := normalizedSeedOffset D T B K
+  have hK : B*K*J = -F := by dsimp only [F]; linear_combination -hk
+  have hTp : 0 < T := by omega
+  have hnum : 12*B*T^3 ≤ B*K*J := by
+    have hdif : 0 ≤ T^2-D^2 := by
+      nlinarith only [mul_nonneg (show 0 ≤ T-D by omega) (show 0 ≤ T+D by omega)]
+    have hh : 0 ≤ D^2+3*T^2 := by positivity
+    dsimp only [F,normalizedSeedConstant] at hK
+    nlinarith only [hK,mul_nonneg hdif hh,
+      mul_nonneg (show 0 ≤ r-1 by omega) (show 0 ≤ 12*B*T^3 by positivity)]
+  have hBK : 6*T^2 ≤ B*K := by
+    apply le_of_mul_le_mul_right _ hJ
+    nlinarith only [hnum,mul_le_mul_of_nonneg_right hbound (sq_nonneg T)]
+  have hBKp : 0 < B*K := by nlinarith only [hBK,sq_pos_of_pos hTp]
+  have hcD : IsCoprime T D := by
+    apply (IsCoprime.pow_right_iff (by decide : 0 < 3)).mp
+    rw [hrel,show 3*T+J = J+T*3 by ring]
+    exact hc.add_mul_left_right 3
+  have hcBK : IsCoprime T (B*K) := by
+    have he : -F = -(D^4)+T*(T*(-2*D^2+3*T^2+12*B*r*T)) := by
+      dsimp only [F,normalizedSeedConstant]
+      ring
+    have hcf : IsCoprime T (-F) := by
+      rw [he]
+      exact (hcD.pow_right (n := 4)).neg_right.add_mul_left_right _
+    exact hcf.of_isCoprime_of_dvd_right ⟨J,hK.symm⟩
+  have htd : T ∣ D+B*K := by
+    apply hc.dvd_of_dvd_mul_right
+    refine ⟨T*(-2*D^2+3*T^2+12*B*r*T)-3*D,?_⟩
+    dsimp only [F,normalizedSeedConstant] at hK
+    linear_combination hK - D*hrel
+  obtain ⟨Q,hQ⟩ := htd
+  have hQT : Q*T = D+B*K := by linarith only [hQ]
+  have hQ6 : 6*T ≤ Q := by
+    apply le_of_mul_le_mul_right _ hTp
+    nlinarith only [hQT,hBK,hD]
+  let U := D*Q*(Q^2+2)-12*B*r-3*T
+  have hU : T^3*U = B*K*(A-J) := by
+    have he : T^3*U = D*(Q*T)*((Q*T)^2+2*T^2)-12*B*r*T^3-3*T^4 := by
+      dsimp only [U]
+      ring
+    rw [he,hQT]
+    dsimp only [A,normalizedSeedOffset]
+    dsimp only [F,normalizedSeedConstant] at hK
+    linear_combination hK
+  have hA : (3:ℤ) ∣ A-J :=
+    (hD3.mul_right _).sub hJ3
+  have hcp : IsCoprime (T^3) (3*(B*K)) := (hc.of_isCoprime_of_dvd_right hJ3).mul_right hcBK |>.pow_left
+  have hdivU : 3*(B*K) ∣ U := by
+    apply hcp.symm.dvd_of_dvd_mul_left
+    rw [hU,mul_comm 3 (B*K)]
+    exact mul_dvd_mul dvd_rfl hA
+  obtain ⟨X,hX⟩ := hdivU
+  have hXA : 3*T^3*X = A-J := by
+    have h0 : (B*K)*(3*T^3*X-(A-J))=0 := by linear_combination hU-T^3*hX
+    exact sub_eq_zero.mp ((mul_eq_zero.mp h0).resolve_left hBKp.ne')
+  let L := 3*T*X-D*(Q^2+2)
+  have hL : 6*D^2 ≤ L := by
+    have he : T^2*L = D^2*(Q*T+D)-J := by
+      have h0 : T^2*L = 3*T^3*X-D*((Q*T)^2+2*T^2) := by dsimp only [L]; ring
+      rw [h0,hXA,hQT]
+      dsimp only [A,normalizedSeedOffset]
+      ring
+    apply le_of_mul_le_mul_left _ (sq_pos_of_pos hTp)
+    have h1 : 6*T^2 ≤ Q*T := by nlinarith only [mul_le_mul_of_nonneg_right hQ6 hTp.le]
+    nlinarith only [he,hrel,hTp,mul_le_mul_of_nonneg_right h1 (sq_nonneg D)]
+  have hfit : Q+2 ≤ X := by
+    have hQ2 : 2 ≤ Q := by omega
+    have hh1 : 3*T*(Q+2) ≤ Q^2 := by
+      nlinarith only [mul_le_mul_of_nonneg_right hQ6 (show 0 ≤ Q by omega),
+        mul_nonneg (show 0 ≤ Q-2 by omega) hTp.le]
+    have hh2 : Q^2 ≤ D*(Q^2+2) := by
+      nlinarith only [mul_nonneg (show 0 ≤ D-1 by omega) (sq_nonneg Q),hD]
+    have hh3 : D*(Q^2+2) ≤ 3*T*X := by
+      dsimp only [L] at hL
+      nlinarith only [hL,sq_nonneg D]
+    exact le_of_mul_le_mul_left (hh1.trans (hh2.trans hh3)) (by positivity)
+  exact ⟨Q,X,L,K,hQ6,hfit,hL,hK,hQT,rfl,by simpa only [U,mul_assoc] using hX,hXA⟩
+
+private theorem normalized_q_odd_of_zmod (Q : ℤ) (hQ : 4*(Q:ZMod 8) = 4) :
+    Q % 2 = 1 := by
+  have h : 4*Q ≡ 4 [ZMOD 8] := (ZMod.intCast_eq_intCast_iff _ _ 8).mp (by
+    push_cast
+    exact hQ)
+  have he := h.dvd
+  omega
+
+private theorem normalized_odd_t_reduction {d t b k j q x : ZMod 8}
+    (ht : t^2=1) (hq : q*t=d+b*k)
+    (hx : 3*t^3*x=d*((d+b*k)^2+(d+b*k)*d+d^2+2*t^2)-j) :
+    q=t*(d+b*k) ∧ x+q=(3*t^3)*(d*((d+b*k)^2+(d+b*k)*d+d^2+2*t^2)-j+3*t^2*(d+b*k)) := by
+  constructor
+  · linear_combination t*hq-q*ht
+  · have hg : (3*t^3)*(x+q) =
+        d*((d+b*k)^2+(d+b*k)*d+d^2+2*t^2)-j+3*t^2*(d+b*k) := by
+      linear_combination hx + 3*t^2*hq
+    rw [← hg,← mul_assoc]
+    have h : (3*t^3)*(3*t^3)=1 := by
+      linear_combination 9*(t^4+t^2+1)*ht + (by decide : (9:ZMod 8)=1)
+    rw [h,one_mul]
+
+set_option maxRecDepth 2048 in
+private theorem normalized_odd_dt_certificate : ∀ (d t k : ZMod 8),
+    d^2=1 → t^2=1 →
+    (∀ b : ZMod 8, b=2 ∨ b=4 →
+      4*(t*(d+b*k))=4 ∧
+      (3*t^3)*(d*((d+b*k)^2+(d+b*k)*d+d^2+2*t^2)-12+3*t^2*(d+b*k))=4) := by
+  decide
+
+private theorem normalized_odd_dt_congruences (D T B K Q X : ℤ)
+    (hB : B=2 ∨ B=4) (hD : D^2 ≡ 1 [ZMOD 8]) (hT : T^2 ≡ 1 [ZMOD 8])
+    (hQT : Q*T=D+B*K) (hXA : 3*T^3*X=normalizedSeedOffset D T B K-12) :
+    Q%2=1 ∧ X+Q ≡ 4 [ZMOD 8] ∧ D*(X+2*Q-4) ≡ T [ZMOD B] := by
+  have hd : (D:ZMod 8)^2 = 1 := by exact_mod_cast (ZMod.intCast_eq_intCast_iff _ _ 8).mpr hD
+  have ht : (T:ZMod 8)^2 = 1 := by exact_mod_cast (ZMod.intCast_eq_intCast_iff _ _ 8).mpr hT
+  have hq := congrArg (fun z : ℤ => (z : ZMod 8)) hQT
+  have hx := congrArg (fun z : ℤ => (z : ZMod 8)) hXA
+  simp only [normalizedSeedOffset,Int.cast_mul,Int.cast_add,Int.cast_sub,Int.cast_pow,Int.cast_ofNat] at hq hx
+  have hb : (B:ZMod 8)=2 ∨ (B:ZMod 8)=4 := hB.imp (by rintro rfl; rfl) (by rintro rfl; rfl)
+  obtain ⟨hq',hx'⟩ := normalized_odd_t_reduction ht hq hx
+  obtain ⟨hq'',hx''⟩ := normalized_odd_dt_certificate (D:ZMod 8) (T:ZMod 8) K hd ht B hb
+  have hXQ : X+Q ≡ 4 [ZMOD 8] := (ZMod.intCast_eq_intCast_iff _ _ 8).mp (by
+    push_cast
+    rw [hx', hx''])
+  have hB8 : B ∣ 8 := by rcases hB with rfl | rfl <;> decide
+  have hdB := hD.of_dvd hB8
+  have htB := hT.of_dvd hB8
+  have hqtB : Q*T ≡ D [ZMOD B] := Int.modEq_iff_dvd.mpr ⟨-K,by linarith only [hQT]⟩
+  have hqB : Q ≡ D*T [ZMOD B] := by
+    have h := htB.mul_left Q
+    rw [pow_two,← mul_assoc,mul_one] at h
+    exact h.symm.trans (hqtB.mul_right T)
+  have hdqB : D*Q ≡ T [ZMOD B] := by
+    refine (hqB.mul_left D).trans ?_
+    simpa only [← mul_assoc,← pow_two,one_mul] using hdB.mul_right T
+  have hsum : X+2*Q-4 ≡ Q [ZMOD B] := by
+    convert (hXQ.of_dvd hB8).add_right (Q-4) using 1 <;> ring
+  exact ⟨normalized_q_odd_of_zmod Q (by rw [hq',hq'']),hXQ,(hsum.mul_left D).trans hdqB⟩
+
+set_option maxRecDepth 2048 in
+private theorem normalized_even_d_certificate : ∀ (d t r : ZMod 8),
+    4*d=0 → t^2=1 → r^2=1 →
+    let k := -3*((d^2-t^2)*(d^2+3*t^2)-12*r*t^3)
+    4*(t*(d+k))=4 ∧
+      (3*t^3)*(d*((d+k)^2+(d+k)*d+d^2+2*t^2)-3+3*t^2*(d+k))=4 := by
+  decide
+
+private theorem normalized_even_d_congruences (D T r K Q X : ℤ)
+    (hD : Even D) (hT : T^2 ≡ 1 [ZMOD 8]) (hr : r^2 ≡ 1 [ZMOD 8])
+    (hK : 1*K*3 = -normalizedSeedConstant D T r 1)
+    (hQT : Q*T=D+1*K) (hXA : 3*T^3*X=normalizedSeedOffset D T 1 K-3) :
+    Q%2=1 ∧ X+Q ≡ 4 [ZMOD 8] := by
+  have hd : 4*(D:ZMod 8)=0 := by
+    have hmod : 4*D ≡ 0 [ZMOD 8] := Int.modEq_zero_iff_dvd.mpr (by
+      obtain ⟨v,hv⟩ := hD
+      exact ⟨v,by rw [hv]; ring⟩)
+    exact_mod_cast (ZMod.intCast_eq_intCast_iff _ _ 8).mpr hmod
+  have ht : (T:ZMod 8)^2 = 1 := by exact_mod_cast (ZMod.intCast_eq_intCast_iff _ _ 8).mpr hT
+  have hrr : (r:ZMod 8)^2 = 1 := by exact_mod_cast (ZMod.intCast_eq_intCast_iff _ _ 8).mpr hr
+  have hk := congrArg (fun z : ℤ => (z : ZMod 8)) hK
+  have hq := congrArg (fun z : ℤ => (z : ZMod 8)) hQT
+  have hx := congrArg (fun z : ℤ => (z : ZMod 8)) hXA
+  simp only [normalizedSeedConstant,normalizedSeedOffset,Int.cast_mul,Int.cast_add,Int.cast_sub,
+    Int.cast_neg,Int.cast_pow,Int.cast_ofNat,Int.cast_one,one_mul] at hk hq hx
+  have hk' : (K:ZMod 8) = -3*(((D:ZMod 8)^2-(T:ZMod 8)^2)*((D:ZMod 8)^2+3*(T:ZMod 8)^2)-
+      12*(r:ZMod 8)*(T:ZMod 8)^3) := by
+    linear_combination 3*hk - (K:ZMod 8)*(by decide : (9:ZMod 8)=1)
+  obtain ⟨hq',hx'⟩ := normalized_odd_t_reduction (b := 1) ht
+    (by simpa only [one_mul] using hq) (by simpa only [one_mul] using hx)
+  simp only [one_mul,hk'] at hq' hx'
+  obtain ⟨hq'',hx''⟩ := normalized_even_d_certificate (D:ZMod 8) (T:ZMod 8) r hd ht hrr
+  exact ⟨normalized_q_odd_of_zmod Q (by rw [hq',hq'']), (ZMod.intCast_eq_intCast_iff _ _ 8).mp (by
+    push_cast
+    rw [hx',hx''])⟩
+
+set_option maxRecDepth 2048 in
+private theorem normalized_even_t_certificate : ∀ (d t r : ZMod 8),
+    d^2=1 → 4*t=0 → r^2=1 → d^3=3*(t+1) →
+    let u := 3*(-2*d^2+3*t^2+12*r*t)
+    (9-6*d+3*d^2*t+12*r*d^2-6*d^2*u+3*d*t*u^2)+(-d+t*u)=4 := by
+  decide
+
+private theorem normalized_even_t_congruences (D T r K Q X : ℤ)
+    (hTpos : 0 < T) (hD : D^2 ≡ 1 [ZMOD 8]) (hT : Even T) (hr : r^2 ≡ 1 [ZMOD 8])
+    (hD3 : (3:ℤ) ∣ D) (hrel : D^3=3*T+3)
+    (hK : 1*K*3 = -normalizedSeedConstant D T r 1)
+    (hQT : Q*T=D+1*K) (hXA : 3*T^3*X=normalizedSeedOffset D T 1 K-3) :
+    Q%2=1 ∧ X+Q ≡ 4 [ZMOD 8] := by
+  obtain ⟨v,hv⟩ := hD3
+  let U := -6*v^2+T^2+4*r*T
+  have hU : 3*U = -2*D^2+3*T^2+12*r*T := by dsimp only [U]; rw [hv]; ring
+  have hq : Q=-D+T*U := by
+    dsimp only [normalizedSeedConstant] at hK
+    have he : 3*T*(Q-(-D+T*U))=0 := by
+      linear_combination hK+3*hQT-D*hrel-T^2*hU
+    rcases mul_eq_zero.mp he with h | h
+    · exact ((show 0 < 3*T by positivity).ne' h).elim
+    · linarith only [h]
+  have hx : 9*X = 9-6*D+3*D^2*T+12*r*D^2-6*D^2*U+3*D*T*U^2 := by
+    have h0 : T^3*(9*X-(9-6*D+3*D^2*T+12*r*D^2-6*D^2*U+3*D*T*U^2))=0 := by
+      rw [normalizedSeedOffset,← hQT,hq] at hXA
+      linear_combination 3*hXA +
+        (3*(T^2-T+1)-2*D*T^2)*hrel+D^2*T^2*hU
+    exact sub_eq_zero.mp ((mul_eq_zero.mp h0).resolve_left (pow_ne_zero _ hTpos.ne'))
+  have hd : (D:ZMod 8)^2 = 1 := by exact_mod_cast (ZMod.intCast_eq_intCast_iff _ _ 8).mpr hD
+  have ht : 4*(T:ZMod 8)=0 := by
+    have hmod : 4*T ≡ 0 [ZMOD 8] := Int.modEq_zero_iff_dvd.mpr (by
+      obtain ⟨w,hw⟩ := hT
+      exact ⟨w,by rw [hw]; ring⟩)
+    exact_mod_cast (ZMod.intCast_eq_intCast_iff _ _ 8).mpr hmod
+  have hrr : (r:ZMod 8)^2 = 1 := by exact_mod_cast (ZMod.intCast_eq_intCast_iff _ _ 8).mpr hr
+  have hadd := congrArg (fun z : ℤ => (z : ZMod 8)) hrel
+  have hu := congrArg (fun z : ℤ => (z : ZMod 8)) hU
+  have hq8 := congrArg (fun z : ℤ => (z : ZMod 8)) hq
+  have hx8 := congrArg (fun z : ℤ => (z : ZMod 8)) hx
+  simp only [Int.cast_mul,Int.cast_add,Int.cast_sub,Int.cast_neg,Int.cast_pow,Int.cast_ofNat] at hadd hu hq8 hx8
+  have hrel' : (D:ZMod 8)^3=3*((T:ZMod 8)+1) := by rw [hadd]; ring
+  have hu' : (U:ZMod 8)=3*(-2*(D:ZMod 8)^2+3*(T:ZMod 8)^2+12*(r:ZMod 8)*(T:ZMod 8)) := by
+    linear_combination 3*hu - (U:ZMod 8)*(by decide : (9:ZMod 8)=1)
+  have hs := normalized_even_t_certificate (D:ZMod 8) (T:ZMod 8) (r:ZMod 8) hd ht hrr hrel'
+  have h4 : 4*(D:ZMod 8)=4 := (by decide : ∀ d : ZMod 8, d^2=1 → 4*d=4) _ hd
+  refine ⟨normalized_q_odd_of_zmod Q (by rw [hq8]; linear_combination -h4+(U:ZMod 8)*ht+
+    (by decide : (-4:ZMod 8)=4)), (ZMod.intCast_eq_intCast_iff _ _ 8).mp ?_⟩
+  push_cast
+  rw [show (9:ZMod 8)=1 by decide,one_mul] at hx8
+  rw [hx8,hq8,hu']
+  exact hs
+
+private theorem normalized_denominator_factorization (d : ℕ) (hd : Even d) :
+    ∃ e D B : ℕ, d=e*D ∧ e*B=8 ∧ (B=1 ∨ (B=2 ∨ B=4) ∧ Odd D) := by
+  by_cases h8 : 8 ∣ d
+  · obtain ⟨D,hD⟩ := h8
+    exact ⟨8,D,1,hD,by decide,Or.inl rfl⟩
+  by_cases h4 : 4 ∣ d
+  · obtain ⟨D,hD⟩ := h4
+    have hO : Odd D := Nat.odd_iff.mpr (by
+      by_contra! hn
+      have he : 2 ∣ D := by omega
+      obtain ⟨k,hk⟩ := he
+      apply h8
+      exact ⟨k,by omega⟩)
+    exact ⟨4,D,2,hD,by decide,Or.inr ⟨Or.inl rfl,hO⟩⟩
+  · obtain ⟨D,hD⟩ := even_iff_two_dvd.mp hd
+    have hO : Odd D := Nat.odd_iff.mpr (by
+      by_contra! hn
+      have he : 2 ∣ D := by omega
+      obtain ⟨k,hk⟩ := he
+      apply h4
+      exact ⟨k,by omega⟩)
+    exact ⟨2,D,4,hD,by decide,Or.inr ⟨Or.inr rfl,hO⟩⟩
+
+private theorem normalized_odd_square {z : ℤ} (hz : 0 ≤ z) (ho : Odd z) :
+    z^2 ≡ 1 [ZMOD 8] := by
+  have he := Int.toNat_of_nonneg hz
+  rw [← he] at ho ⊢
+  exact odd_square_modEq_one_eight _ (by exact_mod_cast ho)
+
+private theorem normalized_odd_product {D T : ℤ} (hD : 0 ≤ D) (hT : 0 ≤ T)
+    (hDo : Odd D) (hTo : Odd T) :
+    (32:ℤ) ∣ (D^2-T^2)*(D^2+3*T^2) := by
+  have hd := Int.toNat_of_nonneg hD
+  have ht := Int.toNat_of_nonneg hT
+  rw [← hd] at hDo ⊢
+  rw [← ht] at hTo ⊢
+  exact odd_square_product_dvd32 (by exact_mod_cast hDo) (by exact_mod_cast hTo)
+
+private theorem normalized_positive_coordinates (D r B : ℤ) (hD : 3 ≤ D) (hr : 1 ≤ r)
+    (hD3 : (3:ℤ) ∣ D) (hrO : Odd r) (hcases : B=1 ∨ (B=2 ∨ B=4) ∧ Odd D) :
+    ∃ Q X L K T : ℤ, D<T ∧ 1≤Q ∧ Q+2≤X ∧ 6*D^2≤L ∧
+      Q%2=1 ∧ X+Q ≡ 4 [ZMOD 8] ∧ D*(X+2*Q-4) ≡ T [ZMOD B] ∧
+      Q*T=D+B*K ∧ L=3*T*X-D*(Q^2+2) ∧ D*Q*(Q^2+2)-12*B*r-3*T=3*B*K*X := by
+  obtain ⟨u,hu⟩ := hD3
+  let j : ℤ := if B=1 then 1 else 4
+  let J : ℤ := 3*j
+  let T : ℤ := 9*u^3-j
+  have hj : j=1 ∨ j=4 := by dsimp only [j]; split <;> simp
+  have hup : 1 ≤ u := by omega
+  have hU3 : u ≤ u^3 := by
+    nlinarith only [mul_nonneg (show 0 ≤ u-1 by omega) (show 0 ≤ u*(u+1) by positivity)]
+  have hDltT : D < T := by dsimp only [T]; rcases hj with hj | hj <;> omega
+  have hTp : 0 < T := by omega
+  have hrel : D^3=3*T+J := by dsimp only [T,J]; rw [hu]; ring
+  have hB : 0 < B := by rcases hcases with h | ⟨h | h,_⟩ <;> omega
+  have hJ : 0 < J := by dsimp only [J]; rcases hj with h | h <;> omega
+  have hbound : 6*J ≤ 12*B*T := by
+    have hT5 : 5 ≤ T := by dsimp only [T]; rcases hj with h | h <;> omega
+    have hJ12 : J ≤ 12 := by dsimp only [J]; rcases hj with h | h <;> omega
+    rcases hcases with rfl | ⟨rfl | rfl,_⟩
+    · have hJ3 : J=3 := by simp [J,j]
+      omega
+    · omega
+    · omega
+  have hj3 : (3:ℤ) ∣ J := dvd_mul_right _ _
+  have hT3 : ¬ (3:ℤ) ∣ T := by
+    have hmod : T % 3 = 2 := by
+      have hm : (9*u^3) % 3 = 0 := Int.emod_eq_zero_of_dvd ⟨3*u^3,by ring⟩
+      dsimp only [T]
+      rcases hj with h | h <;> rw [h,Int.sub_emod,hm] <;> decide
+    omega
+  have hUodd : Odd u ↔ Odd D := by rw [hu,Int.odd_mul]; exact ⟨fun h => ⟨by decide,h⟩,And.right⟩
+  have hT_odd : B≠1 → Odd D → Odd T := by
+    intro hb hDo
+    have he : j=4 := by simp [j,hb]
+    dsimp only [T]
+    rw [he]
+    exact ((by decide : Odd (9:ℤ)).mul ((hUodd.mpr hDo).pow)).sub_even (by decide)
+  have hF3 : (3:ℤ) ∣ -normalizedSeedConstant D T r B := by
+    have h1 : (3:ℤ) ∣ D^2+3*T^2 := ⟨3*u^2+T^2,by rw [hu]; ring⟩
+    have h2 : (3:ℤ) ∣ 12*B*r*T^3 :=
+      (((by decide : (3:ℤ) ∣ 12).mul_right B).mul_right r).mul_right _
+    unfold normalizedSeedConstant
+    rw [neg_sub]
+    exact h2.sub (h1.mul_left _)
+  have hc : IsCoprime T J := by
+    have hc3 := (three_isCoprime_of_not_dvd hT3).symm
+    rcases hcases with hb | ⟨hb,hDo⟩
+    · simpa [J,j,hb] using hc3
+    · have hb1 : B≠1 := by rcases hb with h | h <;> omega
+      have hTo := hT_odd hb1 hDo
+      have hT4 := odd_isCoprime_four (t := T.toNat) (by exact_mod_cast (Int.toNat_of_nonneg hTp.le).symm ▸ hTo)
+      rw [Int.toNat_of_nonneg hTp.le] at hT4
+      have hh := hc3.mul_right hT4
+      simpa [J,j,hb1] using hh
+  have hdiv : B*J ∣ -normalizedSeedConstant D T r B := by
+    rcases hcases with hb | ⟨hb,hDo⟩
+    · simpa [J,j,hb] using hF3
+    · have hb1 : B≠1 := by rcases hb with h | h <;> omega
+      have h4B : (4*B) ∣ 32 := by rcases hb with h | h <;> rw [h] <;> decide
+      have hc4 : IsCoprime (4*B) (3:ℤ) := by rcases hb with h | h <;> rw [h] <;> decide
+      have hp := h4B.trans (normalized_odd_product (by omega) hTp.le hDo (hT_odd hb1 hDo))
+      have hnum : (4*B) ∣ 12*B*r*T^3 := ⟨3*r*T^3,by ring⟩
+      have hf : (4*B) ∣ -normalizedSeedConstant D T r B := by
+        unfold normalizedSeedConstant
+        rw [neg_sub]
+        exact hnum.sub hp
+      have h := hc4.mul_dvd hf hF3
+      have hEq : B*J=4*B*3 := by simp only [J,j,if_neg hb1]; ring
+      rwa [hEq]
+  obtain ⟨Q,X,L,K,hQ,hfit,hL,hK,hQT,hLX,hXE,hXA⟩ :=
+    normalized_positive_widths D T r B J hD hDltT hr hB hJ hbound hrel hc ⟨u,hu⟩ hj3 hdiv
+  have hmod : Q%2=1 ∧ X+Q ≡ 4 [ZMOD 8] ∧ D*(X+2*Q-4) ≡ T [ZMOD B] := by
+    rcases hcases with rfl | ⟨hb,hDo⟩
+    · have hJ3 : J=3 := by simp [J,j]
+      rw [hJ3] at hrel hK hXA
+      have hr8 := normalized_odd_square (by omega) hrO
+      have hh : Q%2=1 ∧ X+Q ≡ 4 [ZMOD 8] := by
+        by_cases hDo : Odd D
+        · have hUo := hUodd.mpr hDo
+          have hTo : Even T := by
+            dsimp only [T,j,if_pos rfl]
+            exact ((by decide : Odd (9:ℤ)).mul hUo.pow).sub_odd (by decide)
+          exact normalized_even_t_congruences D T r K Q X hTp
+            (normalized_odd_square (by omega) hDo) hTo hr8 ⟨u,hu⟩ hrel hK hQT hXA
+        · have hUe : Even u := Int.not_odd_iff_even.mp (fun ho => hDo (hUodd.mp ho))
+          have hTo : Odd T := by
+            dsimp only [T,j,if_pos rfl]
+            exact ((hUe.pow_of_ne_zero (by decide : (3:ℕ) ≠ 0)).mul_left 9).sub_odd (by decide)
+          exact normalized_even_d_congruences D T r K Q X (Int.not_odd_iff_even.mp hDo)
+            (normalized_odd_square hTp.le hTo) hr8 hK hQT hXA
+      exact ⟨hh.1,hh.2,Int.modEq_iff_dvd.mpr (one_dvd _)⟩
+    · have hb1 : B≠1 := by rcases hb with h | h <;> omega
+      have hJ12 : J=12 := by simp [J,j,hb1]
+      rw [hJ12] at hXA
+      exact normalized_odd_dt_congruences D T B K Q X hb
+        (normalized_odd_square (by omega) hDo) (normalized_odd_square hTp.le (hT_odd hb1 hDo)) hQT hXA
+  exact ⟨Q,X,L,K,T,hDltT,by omega,hfit,hL,hmod.1,hmod.2.1,hmod.2.2,hQT,hLX,hXE⟩
+
+private theorem normalized_discriminant_not_square (e D L : ℤ) (he : 0 < e) (hD : 0 < D)
+    (hL : 6*D^2 ≤ L) : ¬ IsSquare ((e*L)^2+12*(e*D)^2) := by
+  rintro ⟨x,hx⟩
+  have hdiv : e^2 ∣ x^2 := ⟨L^2+12*D^2,by simp only [pow_two] at *; linear_combination -hx⟩
+  obtain ⟨y,hy⟩ := (UniqueFactorizationMonoid.pow_dvd_pow_iff_dvd (by decide : (2:ℕ) ≠ 0)).mp hdiv
+  apply scaled_discriminant_not_square hD hL
+  refine ⟨y,?_⟩
+  rw [hy] at hx
+  have hz : e^2*(L^2+12*D^2-y*y)=0 := by linear_combination hx
+  exact sub_eq_zero.mp ((mul_eq_zero.mp hz).resolve_left (pow_ne_zero _ he.ne'))
+
+set_option maxHeartbeats 800000 in
+private theorem infinite_positive_even_three_rational_matches (d r : ℕ) (hd : 0 < d)
+    (hde : Even d) (hd3 : 3 ∣ d) (hr : 0 < r) (hc : d.Coprime r) :
+    {μ : YoungDiagram | (subdiagramCount μ).Coprime d ∧
+      (d:ℤ)*(tailBase μ:ℤ) ≡ (r:ℤ) [ZMOD (subdiagramCount μ:ℤ)]}.Infinite := by
+  obtain ⟨e,D,B,hD,hB,hcase⟩ := normalized_denominator_factorization d hde
+  have he := Nat.pos_of_ne_zero (show e ≠ 0 by rintro rfl; simp at hB)
+  have hDpos := Nat.pos_of_ne_zero (show D ≠ 0 by rintro rfl; simp_all)
+  have he3 : ¬ 3 ∣ e := fun h => (by decide : ¬ (3:ℕ)∣8) (hB ▸ h.mul_right B)
+  have hD3 : 3 ∣ D := (Nat.Prime.dvd_mul Nat.prime_three).mp (hD ▸ hd3) |>.resolve_left he3
+  have hDle := Nat.le_of_dvd hDpos hD3
+  have hrOdd : Odd r := by
+    have hc2 : (2:ℕ).Coprime r := hc.of_dvd_left (even_iff_two_dvd.mp hde)
+    simpa only [Nat.two_dvd_ne_zero, Nat.odd_iff] using
+      (Nat.prime_two.coprime_iff_not_dvd.mp hc2)
+  have hZcase : (B:ℤ)=1 ∨ ((B:ℤ)=2 ∨ (B:ℤ)=4) ∧ Odd (D:ℤ) := by exact_mod_cast hcase
+  obtain ⟨Q,X,L,K,T,hT,hQ,hfit,hL,hQ2,hXQ,hCong,hQT,hLX,hXE⟩ :=
+    normalized_positive_coordinates D r B (by exact_mod_cast hDle) (by exact_mod_cast hr)
+      (by exact_mod_cast hD3) (by exact_mod_cast hrOdd) hZcase
+  obtain ⟨a,b,hab,hQB,hAX⟩ := recover_positive_seed_rows hQ hfit hQ2 hXQ
+  have hEZ : 0 < (e:ℤ) := by exact_mod_cast he
+  have hDZ : 0 < (D:ℤ) := by exact_mod_cast hDpos
+  have heB : (e:ℤ)*(B:ℤ)=8 := by exact_mod_cast hB
+  have hdD : (d:ℤ)=(e:ℤ)*(D:ℤ) := by exact_mod_cast hD
+  have hL0 : 0 ≤ (e:ℤ)*L := mul_nonneg hEZ.le (by nlinarith only [hL,sq_nonneg (D:ℤ)])
+  have ht : 0 < (e:ℤ)*T := mul_pos hEZ (hDZ.trans hT)
+  have hqt : Q*((e:ℤ)*T)=(d:ℤ)+8*K := by linear_combination (e:ℤ)*hQT + K*heB - hdD
+  have hlx : (e:ℤ)*L=3*((e:ℤ)*T)*X-(d:ℤ)*(Q^2+2) := by
+    linear_combination (e:ℤ)*hLX+(Q^2+2)*hdD
+  have heq : (d:ℤ)*Q*(Q^2+2)-96*(r:ℤ)-3*((e:ℤ)*T)=24*K*X := by
+    linear_combination (e:ℤ)*hXE+Q*(Q^2+2)*hdD+(12*(r:ℤ)+3*K*X)*heB
+  have hcon : (d:ℤ)*(X+2*Q-4) ≡ (e:ℤ)*T [ZMOD 8] := by
+    obtain ⟨v,hv⟩ := hCong.dvd
+    exact Int.modEq_iff_dvd.mpr ⟨v,by linear_combination (e:ℤ)*hv+v*heB-(X+2*Q-4)*hdD⟩
+  obtain ⟨s,hs,hcop⟩ := assemble_positive_rational_seed d r a b hab hd hr hc
+    Q X ((e:ℤ)*L) ((e:ℤ)*T) K hQ hfit hL0 ht hQB hAX hqt hlx heq hcon
+  have hsq : ¬ IsSquare (s.l^2+12*(d:ℤ)^2) := by
+    rw [hs,hdD]
+    exact normalized_discriminant_not_square e D L hEZ hDZ hL
+  have hlo : 6*(d:ℤ) ≤ s.l := by
+    rw [hs,hdD]
+    rw [show 6*((e:ℤ)*(D:ℤ))=(e:ℤ)*(6*(D:ℤ)) by ring]
+    apply mul_le_mul_of_nonneg_left _ hEZ.le
+    nlinarith only [hL,mul_nonneg hDZ.le (show 0 ≤ (D:ℤ)-1 by omega)]
+  apply (infinite_scaled_lifts_from_discriminant s hd hlo hsq d hd).mono
+  rintro μ ⟨hm,hperiod⟩
+  exact ⟨hperiod.gcd_eq.symm.trans hcop,by simpa only [neg_neg] using hm⟩
+
+end NormalizedPositiveRationalResidues
+
+/-- Every reduced positive rational is matched by infinitely many tails whose
+periods are coprime to its denominator. -/
+theorem infinite_positive_rational_matches (d r : ℕ) (hd : 0 < d) (hr : 0 < r)
+    (hc : d.Coprime r) :
+    {μ : YoungDiagram | (subdiagramCount μ).Coprime d ∧
+      (d:ℤ)*(tailBase μ:ℤ) ≡ (r:ℤ) [ZMOD (subdiagramCount μ:ℤ)]}.Infinite := by
+  by_cases h3 : 3 ∣ d
+  · by_cases ho : Odd d
+    · exact infinite_positive_odd_rational_matches d r (by omega) ho hr hc
+    · exact infinite_positive_even_three_rational_matches d r hd
+        (Nat.not_odd_iff_even.mp ho) h3 hr hc
+  · exact infinite_positive_rational_matches_prime_to_three d r hd hr h3
+
+/-- A positive rational profile may have arbitrary components at the primes in
+its denominator. -/
+theorem infinite_profile_matches_agree_with_positive_rational (P : ResidueProfile) (d r : ℕ)
+    (hd : 0 < d) (hr : 0 < r) (hc : d.Coprime r)
+    (hP : ∀ m : ℕ, 0 < m → m.Coprime d → (d:ℤ)*(P.value m:ℤ) ≡ (r:ℤ) [ZMOD (m:ℤ)]) :
+    {μ | profileMatches P μ}.Infinite := by
+  apply (infinite_positive_rational_matches d r hd hr hc).mono
+  rintro μ ⟨hm,he⟩
+  exact profileMatches_of_scaled_modEq P hm he (hP _ (count_pos μ) hm)
+
+open Filter in
+/-- Eventual agreement with a reduced positive rational, at each modulus coprime
+to its denominator, is sufficient for fiber growth along a diverging sequence. -/
+theorem tendsto_fiber_along_positive_rational {ι : Type*} {l : Filter ι} {f : ι → ℕ}
+    (d r : ℕ) (hd : 0 < d) (hr : 0 < r) (hc : d.Coprime r) (hf : Tendsto f l atTop)
+    (h : ∀ m : ℕ, 0 < m → m.Coprime d → ∀ᶠ i in l, (d:ℤ)*(f i:ℤ) ≡ (r:ℤ) [ZMOD (m:ℤ)]) :
+    Tendsto (fun i => Set.ncard {μ : YoungDiagram | subdiagramCount μ = f i}) l atTop := by
+  apply tendsto_fiber_of_eventual_tail_matches (infinite_positive_rational_matches d r hd hr hc) hf
+  rintro μ ⟨hm,he⟩
+  filter_upwards [h _ (count_pos μ) hm] with i hi
+  exact tailMatches_of_scaled_modEq hm he hi
 
 end A116473FirstRow
