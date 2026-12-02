@@ -11158,12 +11158,13 @@ private theorem lowerRowProduct_pow_le (d m : ℕ) (μ : YoungDiagram) (hm : sub
     _ = (a*P)^d := (mul_pow a P d).symm
     _ ≤ _ := pow_le_pow_left₀ (by dsimp [a,P]; positivity) hb _
 
-/-- At every fixed height, the number of tails in a period fiber satisfies
-a sublinear power bound. -/
-theorem bounded_height_periodWeight_le (d : ℕ) :
+private theorem periodWeight_bound_of_width_encoding (d : ℕ) (K₀ : ℝ) (hK₀ : 0 ≤ K₀)
+    (E : ℕ → Set YoungDiagram) (code : YoungDiagram → Fin d → ℕ)
+    (hfinite : ∀ m, (E m).Finite) (hinj : ∀ m, Set.InjOn code (E m))
+    (hproduct : ∀ m μ, μ ∈ E m →
+      (∏ i : Fin d, ((code μ i : ℝ)+1))^(d+1) ≤ (K₀*(m:ℝ))^d) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ m : ℕ, 0 < m →
-      (Set.ncard {μ : YoungDiagram | μ.colLen 0 ≤ d+1 ∧ subdiagramCount μ=m} : ℝ)/(m:ℝ)
-        ≤ C * (m:ℝ)^(-(1/((d:ℝ)+1)^2)) := by
+      ((E m).ncard : ℝ)/(m:ℝ) ≤ C * (m:ℝ)^(-(1/((d:ℝ)+1)^2)) := by
   classical
   let D : ℝ := (d:ℝ)+1
   let ε : ℝ := 1/D^2
@@ -11179,22 +11180,19 @@ theorem bounded_height_periodWeight_le (d : ℕ) :
     simpa only [g,Function.comp_def,Nat.cast_add,Nat.cast_one] using
       hh.comp_injective (show Function.Injective (fun n : ℕ => n+1) from fun n m h => Nat.add_right_cancel h)
   have hG := summable_finite_product_of_nonneg d (fun _ => g) (fun _ => hg₀) (fun _ => hg)
-  let K : ℝ := (D^(d+1))^(1-ε)
-  refine ⟨K*(∑' e, G e),mul_nonneg (by dsimp [K]; positivity)
+  let K : ℝ := K₀^(1-ε)
+  refine ⟨K*(∑' e, G e),mul_nonneg (Real.rpow_nonneg hK₀ _)
     (tsum_nonneg (fun e => Finset.prod_nonneg fun i _ => hg₀ (e i))),?_⟩
   intro m hm
-  let E : Set YoungDiagram := {μ | μ.colLen 0 ≤ d+1 ∧ subdiagramCount μ=m}
-  have hEf : E.Finite := (subdiagramCount_fiber_finite m).subset fun _ h => h.2
+  have hEf := hfinite m
   let F := hEf.toFinset
-  let B : ℝ := (D^(d+1)*(m:ℝ))^(1-ε)
-  have hB : 0 ≤ B := by dsimp only [B,D]; positivity
-  have hterm (μ : YoungDiagram) (hμ : μ ∈ F) : 1 ≤ B*G (lowerRowWidths d μ) := by
-    let X : ℝ := ∏ i : Fin d, (((lowerRowWidths d μ i:ℕ):ℝ)+1)
+  let B : ℝ := (K₀*(m:ℝ))^(1-ε)
+  have hB : 0 ≤ B := by dsimp only [B]; positivity
+  have hterm (μ : YoungDiagram) (hμ : μ ∈ F) : 1 ≤ B*G (code μ) := by
+    let X : ℝ := ∏ i : Fin d, (((code μ i:ℕ):ℝ)+1)
     have hX : 0 < X := by dsimp only [X]; positivity
-    have hP := lowerRowProduct_pow_le d m μ (hEf.mem_toFinset.mp hμ).2
+    have hP := hproduct m μ (hEf.mem_toFinset.mp hμ)
     change X^(d+1) ≤ _ at hP
-    have he' : ((d+1:ℕ):ℝ)=D := by simp [D]
-    rw [he'] at hP
     have h := Real.rpow_le_rpow (pow_nonneg hX.le (d+1)) hP
       (show 0 ≤ s/D by exact div_nonneg (by linarith) hD.le)
     rw [← Real.rpow_natCast_mul hX.le, ← Real.rpow_natCast_mul (by positivity)] at h
@@ -11205,23 +11203,23 @@ theorem bounded_height_periodWeight_le (d : ℕ) :
       field_simp
       ring
     rw [he₁,he₂] at h
-    have hG' : G (lowerRowWidths d μ)= (X^s)⁻¹ := by
+    have hG' : G (code μ)= (X^s)⁻¹ := by
       rw [← Real.rpow_neg hX.le]
-      change (∏ i : Fin d, (((lowerRowWidths d μ i:ℕ):ℝ)+1)^(-s)) =
-        (∏ i : Fin d, (((lowerRowWidths d μ i:ℕ):ℝ)+1))^(-s)
+      change (∏ i : Fin d, (((code μ i:ℕ):ℝ)+1)^(-s)) =
+        (∏ i : Fin d, (((code μ i:ℕ):ℝ)+1))^(-s)
       exact Real.finsetProd_rpow (Finset.univ : Finset (Fin d))
-        (fun i => ((lowerRowWidths d μ i:ℕ):ℝ)+1) (fun _ _ => by positivity) (-s)
+        (fun i => ((code μ i:ℕ):ℝ)+1) (fun _ _ => by positivity) (-s)
     rw [hG']
     calc
       1 = X^s * (X^s)⁻¹ := (mul_inv_cancel₀ (Real.rpow_pos_of_pos hX _).ne').symm
       _ ≤ _ := mul_le_mul_of_nonneg_right h (by positivity)
-  have hcount : (E.ncard:ℝ) ≤ B*(∑' e, G e) := by
-    have hf : Set.InjOn (lowerRowWidths d) (↑F : Set YoungDiagram) := by
-      simpa only [F,Set.Finite.coe_toFinset] using lowerRowWidths_injOn_period d m
+  have hcount : ((E m).ncard:ℝ) ≤ B*(∑' e, G e) := by
+    have hf : Set.InjOn (code) (↑F : Set YoungDiagram) := by
+      simpa only [F,Set.Finite.coe_toFinset] using hinj m
     calc
-      _ = ∑ _ ∈ F, (1:ℝ) := by rw [Set.ncard_eq_toFinset_card E hEf]; simp [F]
-      _ ≤ ∑ μ ∈ F, B*G (lowerRowWidths d μ) := Finset.sum_le_sum hterm
-      _ = B*(∑ e ∈ F.image (lowerRowWidths d), G e) := by
+      _ = ∑ _ ∈ F, (1:ℝ) := by rw [Set.ncard_eq_toFinset_card (E m) hEf]; simp [F]
+      _ ≤ ∑ μ ∈ F, B*G (code μ) := Finset.sum_le_sum hterm
+      _ = B*(∑ e ∈ F.image (code), G e) := by
         rw [Finset.mul_sum, Finset.sum_image hf]
       _ ≤ _ := mul_le_mul_of_nonneg_left
         (hG.sum_le_tsum _ (fun e _ => Finset.prod_nonneg fun i _ => hg₀ (e i))) hB
@@ -11238,6 +11236,19 @@ theorem bounded_height_periodWeight_le (d : ℕ) :
           ring
         _ = _ := by
           rw [← Real.rpow_sub hmR, show 1-ε-1 = -ε by ring]
+
+
+/-- At every fixed height, the number of tails in a period fiber satisfies
+a sublinear power bound. -/
+theorem bounded_height_periodWeight_le (d : ℕ) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ m : ℕ, 0 < m →
+      (Set.ncard {μ : YoungDiagram | μ.colLen 0 ≤ d+1 ∧ subdiagramCount μ=m} : ℝ)/(m:ℝ)
+        ≤ C * (m:ℝ)^(-(1/((d:ℝ)+1)^2)) := by
+  apply periodWeight_bound_of_width_encoding d (((d+1:ℕ):ℝ)^(d+1)) (by positivity)
+    (fun m => {μ | μ.colLen 0 ≤ d+1 ∧ subdiagramCount μ=m}) (lowerRowWidths d)
+    (fun m => (subdiagramCount_fiber_finite m).subset fun _ h => h.2)
+    (lowerRowWidths_injOn_period d)
+  exact fun m μ hμ => lowerRowProduct_pow_le d m μ hμ.2
 
 end BoundedHeightFibers
 
@@ -11333,4 +11344,238 @@ theorem exists_profile_finitely_many_smooth_matches_at_each_height
   · exact Or.inr (Or.inr ⟨by simpa only [YoungDiagram.rowLen_transpose] using h,hsub'⟩)
 
 end BoundedHeightSmoothObstruction
+
+section DurfeeEncoding
+
+/-- Encode the arm widths other than the first row of the right arm. -/
+private noncomputable def durfeeLowerWidths (d : ℕ) (μ : YoungDiagram) : Fin (d+(d+1)) → ℕ :=
+  Fin.addCases (fun i : Fin d => (durfeeArm μ (d+1)).rowLen (i.val+1))
+    (fun i : Fin (d+1) => (durfeeArm μ.transpose (d+1)).rowLen i)
+
+private theorem durfeeLowerWidths_left (d : ℕ) (μ : YoungDiagram) (i : Fin d) :
+    durfeeLowerWidths d μ (Fin.castAdd (d+1) i) = (durfeeArm μ (d+1)).rowLen (i.val+1) := by
+  simp [durfeeLowerWidths]
+
+private theorem durfeeLowerWidths_right (d : ℕ) (μ : YoungDiagram) (i : Fin (d+1)) :
+    durfeeLowerWidths d μ (Fin.natAdd d i) = (durfeeArm μ.transpose (d+1)).rowLen i := by
+  simp [durfeeLowerWidths]
+
+private theorem durfeeLowerWidths_injOn_period (d m : ℕ) :
+    Set.InjOn (durfeeLowerWidths d)
+      {μ : YoungDiagram | durfeeRank μ=d+1 ∧ subdiagramCount μ=m} := by
+  rintro μ ⟨hμ, hμm⟩ ν ⟨hν, hνm⟩ he
+  apply eq_of_dropFirstRow_eq_of_count_eq _ (hμm.trans hνm.symm)
+  apply SetLike.ext
+  rintro ⟨i,j⟩
+  rw [mem_dropFirstRow, mem_dropFirstRow]
+  let k := d+1
+  change durfeeRank μ=k at hμ
+  change durfeeRank ν=k at hν
+  have corner (ρ : YoungDiagram) (hρ : durfeeRank ρ=k) (hi : i+1<k) (hj : j<k) : (i+1,j) ∈ ρ := by
+    have h := (mem_diag_iff_lt_durfeeRank ρ _).mpr (hρ ▸ max_lt hi hj)
+    exact ρ.up_left_mem (le_max_left _ _) (le_max_right _ _) h
+  have outside (ρ : YoungDiagram) (hρ : durfeeRank ρ=k) (hi : k ≤ i+1) (hj : k ≤ j) : (i+1,j) ∉ ρ := by
+    intro h
+    have hc := (mem_diag_iff_lt_durfeeRank ρ k).mp (ρ.up_left_mem hi hj h)
+    omega
+  by_cases hi : i+1 < k <;> by_cases hj : j<k
+  · exact iff_of_true (corner μ hμ hi hj) (corner ν hν hi hj)
+  · have hed : i<d := by dsimp [k] at hi; omega
+    have hmaybe := congrFun he (Fin.castAdd (d+1) (⟨i,hed⟩ : Fin d))
+    rw [durfeeLowerWidths_left, durfeeLowerWidths_left] at hmaybe
+    have hwidth : (durfeeArm μ k).rowLen (i+1) = (durfeeArm ν k).rowLen (i+1) := hmaybe
+    have harm (ρ : YoungDiagram) : (i+1,j-k) ∈ durfeeArm ρ k ↔ (i+1,j) ∈ ρ := by
+      rw [mem_durfeeArm, Nat.sub_add_cancel (Nat.le_of_not_gt hj), and_iff_left hi]
+    rw [← harm μ, ← harm ν, YoungDiagram.mem_iff_lt_rowLen, YoungDiagram.mem_iff_lt_rowLen, hwidth]
+  · have hmaybe := congrFun he (Fin.natAdd d (⟨j,hj⟩ : Fin (d+1)))
+    rw [durfeeLowerWidths_right, durfeeLowerWidths_right] at hmaybe
+    have hwidth : (durfeeArm μ.transpose k).rowLen j = (durfeeArm ν.transpose k).rowLen j := hmaybe
+    have harm (ρ : YoungDiagram) : (j,i+1-k) ∈ durfeeArm ρ.transpose k ↔ (i+1,j) ∈ ρ := by
+      rw [mem_durfeeArm, Nat.sub_add_cancel (Nat.le_of_not_gt hi), and_iff_left hj,
+        YoungDiagram.mem_transpose, Prod.swap_prod_mk]
+    rw [← harm μ, ← harm ν, YoungDiagram.mem_iff_lt_rowLen, YoungDiagram.mem_iff_lt_rowLen, hwidth]
+  · exact iff_of_false (outside μ hμ (Nat.le_of_not_gt hi) (Nat.le_of_not_gt hj))
+      (outside ν hν (Nat.le_of_not_gt hi) (Nat.le_of_not_gt hj))
+
+private theorem durfee_lower_product_pow_le (d m : ℕ) (μ : YoungDiagram)
+    (hr : durfeeRank μ=d+1) (hwide : μ.colLen 0 ≤ μ.rowLen 0) (hm : subdiagramCount μ=m) :
+    (∏ i : Fin (d+(d+1)), (durfeeLowerWidths d μ i+1))^(d+(d+1)+1) ≤
+      (((d+1)^(d+1))^2*m)^(d+(d+1)) := by
+  let k := d+1
+  let A := durfeeArm μ k
+  let T := durfeeArm μ.transpose k
+  let a := A.rowLen 0+1
+  let P := ∏ i : Fin (d+k), (durfeeLowerWidths d μ i+1)
+  have hp_split : P=(∏ i : Fin d, (A.rowLen (i.val+1)+1)) * ∏ i : Fin k, (T.rowLen i+1) := by
+    dsimp only [P]
+    rw [Fin.prod_univ_add]
+    simp only [durfeeLowerWidths_left,durfeeLowerWidths_right,A,T,k]
+  have hrT : durfeeRank μ.transpose=k := (durfeeRank_transpose μ).trans hr
+  have hT : T.rowLen 0 ≤ A.rowLen 0 := by
+    have hA := rowLen_zero_eq_durfeeArm_add_rank (ν := μ) hr
+    have hB := rowLen_zero_eq_durfeeArm_add_rank (ν := μ.transpose) hrT
+    simp only [YoungDiagram.rowLen_transpose] at hB
+    change μ.rowLen 0=k+A.rowLen 0 at hA
+    change μ.colLen 0=k+T.rowLen 0 at hB
+    omega
+  have hP : P≤a^(d+k) := by
+    rw [← show (∏ _ : Fin (d+k), a)=a^(d+k) by simp]
+    refine Finset.prod_le_prod' (fun i _ => ?_)
+    refine Fin.addCases (motive := fun i => durfeeLowerWidths d μ i + 1 ≤ a) ?_ ?_ i
+    · intro j
+      rw [durfeeLowerWidths_left]
+      exact Nat.add_le_add_right (A.rowLen_anti 0 (j.val+1) (Nat.zero_le _)) 1
+    · intro j
+      rw [durfeeLowerWidths_right]
+      exact Nat.add_le_add_right ((T.rowLen_anti 0 j (Nat.zero_le _)).trans hT) 1
+  have hprod : subdiagramCount A * subdiagramCount T ≤ m := by
+    have h := Finset.single_le_sum (f := fun j => subdiagramCount (durfeeArm μ j) *
+      subdiagramCount (durfeeArm μ.transpose j)) (fun _ _ => Nat.zero_le _)
+      (Finset.mem_range.mpr (show k < durfeeRank μ+1 by omega))
+    rw [← subdiagramCount_eq_sum_durfee, hm] at h
+    exact h
+  have hA := prod_rowLen_succ_le_scaled_count A (show 0<k by omega)
+  have hT' := prod_rowLen_succ_le_scaled_count T (show 0<k by omega)
+  have hmul : a*P ≤ (k^k)^2*m := by
+    have h := Nat.mul_le_mul hA hT'
+    change ((∏ i : Fin (d+1), (A.rowLen i+1)) * (∏ i : Fin k, (T.rowLen i+1))) ≤ _ at h
+    rw [Fin.prod_univ_succ] at h
+    simp only [Fin.val_zero, Fin.val_succ] at h
+    rw [mul_assoc, ← hp_split] at h
+    change a*P ≤ _ at h
+    calc
+      _ ≤ (k^k*subdiagramCount A)*(k^k*subdiagramCount T) := h
+      _ = (k^k)^2*(subdiagramCount A*subdiagramCount T) := by ring
+      _ ≤ _ := Nat.mul_le_mul_left _ hprod
+  change P^(d+k+1) ≤ _
+  calc
+    _ = P*P^(d+k) := by rw [pow_succ']
+    _ ≤ a^(d+k)*P^(d+k) := Nat.mul_le_mul_right _ hP
+    _ = (a*P)^(d+k) := (mul_pow _ _ _).symm
+    _ ≤ _ := Nat.pow_le_pow_left hmul _
+
+end DurfeeEncoding
+
+section DurfeeSmoothObstruction
+
+/-- At every fixed positive Durfee rank, the width-oriented period fibers
+satisfy a sublinear power bound. -/
+theorem durfeeRank_wide_periodWeight_le (d : ℕ) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ m : ℕ, 0 < m →
+      (Set.ncard {μ : YoungDiagram | durfeeRank μ=d+1 ∧ μ.colLen 0 ≤ μ.rowLen 0 ∧
+        subdiagramCount μ=m} : ℝ)/(m:ℝ)
+        ≤ C * (m:ℝ)^(-(1/(((d+(d+1):ℕ):ℝ)+1)^2)) := by
+  apply periodWeight_bound_of_width_encoding (d+(d+1)) ((((d+1)^(d+1))^2 : ℕ):ℝ)
+    (by positivity)
+    (fun m => {μ | durfeeRank μ=d+1 ∧ μ.colLen 0 ≤ μ.rowLen 0 ∧ subdiagramCount μ=m})
+    (durfeeLowerWidths d)
+  · intro m
+    exact (subdiagramCount_fiber_finite m).subset fun _ h => h.2.2
+  · intro m
+    apply (durfeeLowerWidths_injOn_period d m).mono
+    intro μ hμ
+    exact ⟨hμ.1,hμ.2.2⟩
+  · intro m μ hμ
+    exact_mod_cast durfee_lower_product_pow_le d m μ hμ.1 hμ.2.1 hμ.2.2
+
+private theorem summable_smooth_durfee_rank (d : ℕ) (P : Finset ℕ) (hP : ∀ p ∈ P, p.Prime) :
+    Summable (tailFamily_periodWeight
+      {μ | durfeeRank μ=d+1 ∧ (subdiagramCount μ).primeFactors ⊆ P}) := by
+  let W : Set YoungDiagram := {μ | durfeeRank μ=d+1 ∧ μ.colLen 0 ≤ μ.rowLen 0}
+  let A : Set YoungDiagram := {μ | μ ∈ W ∧ (subdiagramCount μ).primeFactors ⊆ P}
+  let B : Set YoungDiagram := {μ | μ.transpose ∈ A}
+  obtain ⟨C,_,hC⟩ := durfeeRank_wide_periodWeight_le d
+  have hA : Summable (tailFamily_periodWeight A) := by
+    apply summable_smooth_restricted_family W P hP C
+      (-(1/(((d+(d+1):ℕ):ℝ)+1)^2)) (neg_neg_of_pos (by positivity))
+    intro m hm
+    simpa only [tailFamily_periodWeight, W, Set.mem_ofPred_eq, and_assoc] using hC m hm
+  have hB : Summable (tailFamily_periodWeight B) := by
+    have hs : tailFamily_periodWeight B = tailFamily_periodWeight A :=
+      funext (tailFamily_periodWeight_transpose A)
+    rwa [hs]
+  have he : {μ | durfeeRank μ=d+1 ∧ (subdiagramCount μ).primeFactors ⊆ P}=A∪B := by
+    ext μ
+    change (durfeeRank μ=d+1 ∧ (subdiagramCount μ).primeFactors ⊆ P) ↔
+      (durfeeRank μ=d+1 ∧ μ.colLen 0 ≤ μ.rowLen 0) ∧ (subdiagramCount μ).primeFactors ⊆ P ∨
+        (durfeeRank μ.transpose=d+1 ∧ μ.transpose.colLen 0 ≤ μ.transpose.rowLen 0) ∧
+        (subdiagramCount μ.transpose).primeFactors ⊆ P
+    simp only [durfeeRank_transpose, YoungDiagram.colLen_transpose, YoungDiagram.rowLen_transpose,
+      subdiagramCount_transpose]
+    rcases le_total (μ.colLen 0) (μ.rowLen 0) with h | h <;> tauto
+  rw [he]
+  exact (hA.add hB).of_nonneg_of_le (tailFamily_periodWeight_nonneg _)
+    (tailFamily_periodWeight_union_le A B)
+
+private theorem summable_smooth_durfee_bounded (d : ℕ) (P : Finset ℕ) (hP : ∀ p ∈ P, p.Prime) :
+    Summable (tailFamily_periodWeight
+      {μ | 0 < durfeeRank μ ∧ durfeeRank μ ≤ d ∧ (subdiagramCount μ).primeFactors ⊆ P}) := by
+  induction d with
+  | zero =>
+    have he : {μ | 0 < durfeeRank μ ∧ durfeeRank μ ≤ 0 ∧ (subdiagramCount μ).primeFactors ⊆ P} = ∅ := by
+      ext μ
+      change (0 < durfeeRank μ ∧ durfeeRank μ ≤ 0 ∧ (subdiagramCount μ).primeFactors ⊆ P) ↔ False
+      exact ⟨fun h => (Nat.not_lt_of_ge h.2.1) h.1, False.elim⟩
+    rw [he]
+    have hz : tailFamily_periodWeight (∅ : Set YoungDiagram) = 0 := by
+      funext m
+      simp [tailFamily_periodWeight]
+    rw [hz]
+    exact summable_zero
+  | succ d ih =>
+    let A : Set YoungDiagram :=
+      {μ | 0 < durfeeRank μ ∧ durfeeRank μ ≤ d ∧ (subdiagramCount μ).primeFactors ⊆ P}
+    let B : Set YoungDiagram := {μ | durfeeRank μ=d+1 ∧ (subdiagramCount μ).primeFactors ⊆ P}
+    have he : {μ | 0 < durfeeRank μ ∧ durfeeRank μ ≤ d+1 ∧ (subdiagramCount μ).primeFactors ⊆ P}=A∪B := by
+      ext μ
+      change (0 < durfeeRank μ ∧ durfeeRank μ ≤ d+1 ∧ (subdiagramCount μ).primeFactors ⊆ P) ↔
+        (0 < durfeeRank μ ∧ durfeeRank μ ≤ d ∧ (subdiagramCount μ).primeFactors ⊆ P) ∨
+          (durfeeRank μ=d+1 ∧ (subdiagramCount μ).primeFactors ⊆ P)
+      constructor
+      · rintro ⟨hp,hle,hp'⟩
+        by_cases h : durfeeRank μ ≤ d
+        · exact Or.inl ⟨hp,h,hp'⟩
+        · exact Or.inr ⟨by omega,hp'⟩
+      · rintro (⟨hp,hle,hp'⟩ | ⟨hr,hp'⟩)
+        · exact ⟨hp,hle.trans (Nat.le_succ _),hp'⟩
+        · exact ⟨by omega,hr.le,hp'⟩
+    rw [he]
+    exact (ih.add (summable_smooth_durfee_rank d P hP)).of_nonneg_of_le
+      (tailFamily_periodWeight_nonneg _) (tailFamily_periodWeight_union_le A B)
+
+private theorem eq_bot_of_durfeeRank_zero {μ : YoungDiagram} (hμ : durfeeRank μ=0) : μ=⊥ := by
+  apply le_antisymm _ bot_le
+  rintro ⟨i,j⟩ h
+  have hc := (mem_diag_iff_lt_durfeeRank μ 0).mp (μ.up_left_mem (Nat.zero_le _) (Nat.zero_le _) h)
+  omega
+
+/-- A compatible profile can realize a prescribed residue and have only
+finitely many complete matches at each fixed Durfee rank bound and each fixed
+finite set of period primes. -/
+theorem exists_profile_finitely_many_smooth_matches_at_bounded_durfee_rank
+    (m r : ℕ) (hm : 0 < m) :
+    ∃ R : ResidueProfile, R.value m = r%m ∧ ∀ (d : ℕ) (T : Finset ℕ),
+      {μ : YoungDiagram | durfeeRank μ ≤ d ∧ (subdiagramCount μ).primeFactors ⊆ T ∧
+        profileMatches R μ}.Finite := by
+  classical
+  let P (i : ℕ) : Finset ℕ := (Finset.range (i+1)).filter Nat.Prime
+  let Q (i : ℕ) : Set YoungDiagram :=
+    {μ | 0 < durfeeRank μ ∧ durfeeRank μ ≤ i ∧ (subdiagramCount μ).primeFactors ⊆ P i}
+  have hQ (i : ℕ) : Summable (tailFamily_periodWeight (Q i)) :=
+    summable_smooth_durfee_bounded i (P i) (fun p hp => (Finset.mem_filter.mp hp).2)
+  obtain ⟨R, hres, hR⟩ := exists_profile_finitely_many_matches_in_each_summable_family_with_residue Q m r hm hQ
+  refine ⟨R, hres, fun d T => ?_⟩
+  refine ((hR (max d (T.sup id))).union (Set.finite_singleton ⊥)).subset ?_
+  rintro μ ⟨hrank,hprime,hmatch⟩
+  by_cases hp : 0 < durfeeRank μ
+  · let i := max d (T.sup id)
+    apply Or.inl
+    refine ⟨⟨hp,hrank.trans (le_max_left _ _),?_⟩,hmatch⟩
+    intro p hmem
+    have hl := (Finset.le_sup (f := id) (hprime hmem)).trans (le_max_right d (T.sup id))
+    exact Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (Nat.lt_succ_of_le hl),Nat.prime_of_mem_primeFactors hmem⟩
+  · exact Or.inr (eq_bot_of_durfeeRank_zero (by omega))
+
+end DurfeeSmoothObstruction
+
 end A116473FirstRow
