@@ -7945,4 +7945,109 @@ theorem infinite_quarter_or_eighth_matches (d : ℕ) (z : ℤ) (hd : d = 4 ∨ d
 
 end EvenDenominatorResidues
 
+private theorem shiftedPowerNumerator_coprime {d c : ℕ} (hc : c.Coprime d) (k a : ℕ) :
+    (d^k).Coprime ((c:ℤ)-((d^k:ℕ):ℤ)*a).natAbs := by
+  have h0 : IsCoprime ((d^k:ℕ):ℤ) (c:ℤ) := (hc.symm.pow_left k).isCoprime
+  have h1 : IsCoprime ((d^k:ℕ):ℤ) ((c:ℤ)-((d^k:ℕ):ℤ)*a) := by
+    rw [sub_eq_add_neg, ← mul_neg]
+    exact h0.add_mul_left_right _
+  rw [Int.isCoprime_iff_gcd_eq_one, Int.gcd_eq_natAbs] at h1
+  simpa only [Int.natAbs_natCast, Nat.coprime_iff_gcd_eq_one] using h1
+
+open Filter in
+private theorem tendsto_fiber_along_shifted_powers_of_scaled_matches (d c k a : ℕ)
+    (hd1 : 1 < d) (hcpos : 0 < c) (hk : 0 < k)
+    (hmatches : {μ : YoungDiagram | (subdiagramCount μ).Coprime (d^k) ∧
+      ((d^k:ℕ):ℤ) * (tailBase μ:ℤ) ≡ (c:ℤ)-((d^k:ℕ):ℤ)*a [ZMOD (subdiagramCount μ:ℤ)]}.Infinite) :
+    Tendsto (fun j : ℕ => Set.ncard {μ : YoungDiagram |
+      subdiagramCount μ = c*d^(j.factorial-k)-a}) atTop atTop := by
+  let D := d^k
+  let z : ℤ := (c:ℤ)-(D:ℤ)*a
+  let f (j : ℕ) := c*d^(j.factorial-k)-a
+  have hsize (B j : ℕ) (hj : B+a+k ≤ j) : B+a ≤ c*d^(j.factorial-k) := by
+    have h0 := Nat.self_le_factorial j
+    have he : B+a ≤ j.factorial-k := by omega
+    have hdj := Nat.lt_pow_self (n := j.factorial-k) hd1
+    have hcj : d^(j.factorial-k) ≤ c*d^(j.factorial-k) := by
+      simpa only [one_mul] using Nat.mul_le_mul_right (d^(j.factorial-k))
+        (show 1 ≤ c from hcpos)
+    exact (he.trans hdj.le).trans hcj
+  have hGrow : Tendsto f atTop atTop := tendsto_atTop.mpr fun B => by
+    filter_upwards [eventually_ge_atTop (B+a+k)] with j hj
+    exact Nat.le_sub_of_add_le (hsize B j hj)
+  change Tendsto (fun j : ℕ => Set.ncard {μ : YoungDiagram | subdiagramCount μ = f j}) atTop atTop
+  apply tendsto_fiber_of_eventual_tail_matches hmatches hGrow
+  rintro μ ⟨hcop, htail⟩
+  let m := subdiagramCount μ
+  have hm : 0 < m := count_pos μ
+  have hmd : m.Coprime d := (Nat.coprime_pow_right_iff hk m d).mp hcop
+  filter_upwards [eventually_ge_atTop (a+k), eventually_ge_atTop m.totient] with j hj ht
+  have hja : a ≤ c*d^(j.factorial-k) := by simpa only [zero_add] using hsize 0 j (by simpa only [zero_add] using hj)
+  obtain ⟨t, ht'⟩ := Nat.dvd_factorial (Nat.totient_pos.mpr hm) ht
+  have hmod : d^j.factorial ≡ 1 [MOD m] := by
+    rw [ht', pow_mul]
+    simpa only [one_pow] using (Nat.ModEq.pow_totient hmd.symm).pow t
+  have hjk : k ≤ j.factorial := (show k ≤ j by omega).trans (Nat.self_le_factorial j)
+  have hpow : D*d^(j.factorial-k) = d^j.factorial := by
+    dsimp only [D]
+    rw [← pow_add, Nat.add_comm k, Nat.sub_add_cancel hjk]
+  apply tailMatches_of_scaled_modEq hcop htail
+  unfold f
+  rw [Int.natCast_sub hja, Nat.cast_mul]
+  have he : (D:ℤ)*((c:ℤ)*(d^(j.factorial-k):ℕ)-a) =
+      (c:ℤ)*(d^j.factorial:ℕ)-(D:ℤ)*a := by
+    rw [← hpow, Nat.cast_mul]
+    ring
+  rw [he]
+  simpa only [Nat.cast_one,mul_one,z] using
+    ((Int.natCast_modEq_iff.mpr hmod).mul_left (c:ℤ)).sub_right ((D:ℤ)*a)
+
+open Filter in
+/-- Fixed positive exponent offsets and fixed shifts preserve divergence along
+factorial powers of any odd base, with any coprime positive coefficient. -/
+theorem tendsto_fiber_along_shifted_odd_powers (d c k a : ℕ) (hd : Odd d) (hd1 : 1 < d)
+    (hc : c.Coprime d) (hcpos : 0 < c) (hk : 0 < k) :
+    Tendsto (fun j : ℕ => Set.ncard {μ : YoungDiagram |
+      subdiagramCount μ = c*d^(j.factorial-k)-a}) atTop atTop :=
+  tendsto_fiber_along_shifted_powers_of_scaled_matches d c k a hd1 hcpos hk
+    (infinite_odd_rational_matches _ _ hd.pow (shiftedPowerNumerator_coprime hc k a))
+
+open Filter in
+/-- Factorial powers of two with exponent offset two or three, a positive odd
+coefficient, and any fixed shift have growing multiplicities. -/
+theorem tendsto_fiber_along_shifted_dyadic_factorial_powers (c k a : ℕ) (hc : Odd c)
+    (hk : k = 2 ∨ k = 3) :
+    Tendsto (fun j : ℕ => Set.ncard {μ : YoungDiagram |
+      subdiagramCount μ = c*2^(j.factorial-k)-a}) atTop atTop := by
+  have hkpos : 0 < k := by omega
+  have hcop : c.Coprime 2 := (Nat.prime_two.coprime_iff_not_dvd.mpr
+    (by simpa only [Nat.two_dvd_ne_zero, Nat.odd_iff] using hc)).symm
+  have hz := shiftedPowerNumerator_coprime hcop k a
+  have h2 := hz.symm.coprime_dvd_right (dvd_pow_self 2 hkpos.ne')
+  have hodd : Odd ((c:ℤ)-((2^k:ℕ):ℤ)*a).natAbs := by
+    have h := Nat.prime_two.coprime_iff_not_dvd.mp h2.symm
+    simpa only [Nat.two_dvd_ne_zero,Nat.odd_iff] using h
+  have hd : (2:ℕ)^k = 4 ∨ (2:ℕ)^k = 8 := by rcases hk with rfl | rfl <;> decide
+  exact tendsto_fiber_along_shifted_powers_of_scaled_matches 2 c k a (by decide) hc.pos hkpos
+    (infinite_quarter_or_eighth_matches _ _ hd hodd)
+
+open Filter in
+/-- A sufficiently negative rational limit gives the same divergence for an
+even base, as does a negative limit with denominator prime to three. -/
+theorem tendsto_fiber_along_shifted_even_powers (d c k a : ℕ) (hd : Even d) (hd1 : 1 < d)
+    (hc : c.Coprime d) (hcpos : 0 < c) (hk : 0 < k) (hD : 4 ≤ d^k) (ha : c < d^k*a)
+    (hcover : (¬3 ∣ d^k) ∨ d^k ≤ 2*(d^k*a-c)) :
+    Tendsto (fun j : ℕ => Set.ncard {μ : YoungDiagram |
+      subdiagramCount μ = c*d^(j.factorial-k)-a}) atTop atTop := by
+  have hz : (c:ℤ)-((d^k:ℕ):ℤ)*a = -((d^k*a-c:ℕ):ℤ) := by
+    rw [Int.natCast_sub ha.le, Nat.cast_mul]
+    ring
+  have hcop := shiftedPowerNumerator_coprime hc k a
+  rw [hz, Int.natAbs_neg, Int.natAbs_natCast] at hcop
+  have heven : Even (d^k) := even_iff_two_dvd.mpr
+    ((even_iff_two_dvd.mp hd).trans (dvd_pow_self d hk.ne'))
+  apply tendsto_fiber_along_shifted_powers_of_scaled_matches d c k a hd1 hcpos hk
+  rw [hz]
+  exact infinite_negative_even_rational_matches _ _ hD heven (Nat.sub_pos_of_lt ha) hcop hcover
+
 end A116473FirstRow
