@@ -8050,4 +8050,152 @@ theorem tendsto_fiber_along_shifted_even_powers (d c k a : ℕ) (hd : Even d) (h
   rw [hz]
   exact infinite_negative_even_rational_matches _ _ hD heven (Nat.sub_pos_of_lt ha) hcop hcover
 
+section NegativeUnitRationalResidues
+
+private theorem nine_dvd_of_unit_residue_square_discriminant {d : ℕ}
+    (h : IsSquare (((6*(d:ℤ)+72)^2)+12*(d:ℤ)^2)) : 9 ∣ d := by
+  have h3 : 3 ∣ d := by
+    by_contra hn
+    exact nonsquare_of_three_dvd_l (show ¬ (3:ℤ) ∣ (d:ℤ) by exact_mod_cast hn)
+      (show (3:ℤ) ∣ 6*(d:ℤ)+72 from ⟨2*(d:ℤ)+24, by ring⟩) h
+  obtain ⟨s,hs⟩ := h3
+  obtain ⟨v,hv⟩ := h
+  have hsZ : (d:ℤ) = 3*(s:ℤ) := by exact_mod_cast hs
+  have hv3 : (3:ℤ) ∣ v := by
+    apply three_dvd_of_dvd_square
+    refine ⟨108*((s:ℤ)+4)^2+36*(s:ℤ)^2, ?_⟩
+    rw [pow_two, ← hv, hsZ]
+    ring
+  obtain ⟨u,hu⟩ := hv3
+  have hnorm : IsSquare ((6*((s:ℤ)+4))^2+12*(s:ℤ)^2) := by
+    refine ⟨u, ?_⟩
+    rw [hsZ,hu] at hv
+    have he : 9*((6*((s:ℤ)+4))^2+12*(s:ℤ)^2-u*u)=0 := by linear_combination hv
+    exact sub_eq_zero.mp ((mul_eq_zero.mp he).resolve_left (by decide))
+  have hs3 : 3 ∣ s := by
+    by_contra hn
+    exact nonsquare_of_three_dvd_l (show ¬ (3:ℤ) ∣ (s:ℤ) by exact_mod_cast hn)
+      (show (3:ℤ) ∣ 6*((s:ℤ)+4) from ⟨2*((s:ℤ)+4),by ring⟩) hnorm
+  obtain ⟨z,hz⟩ := hs3
+  exact ⟨z, by rw [hs,hz]; ring⟩
+
+private theorem not_isSquare_between_even_squares {l R : ℤ} (hl : 0 ≤ l)
+    (hle : (2:ℤ)∣l) (hRe : (2:ℤ)∣R) (hlo : l^2 < R) (hhi : R < (l+2)^2) : ¬ IsSquare R := by
+  rintro ⟨v,hv⟩
+  have hh : |v|^2 = R := by rw [sq_abs,pow_two,← hv]
+  have hlow : l < |v| := by
+    by_contra! he
+    have h := pow_le_pow_left₀ (abs_nonneg v) he 2
+    rw [hh] at h
+    omega
+  have hhigh : |v| < l+2 := by
+    by_contra! he
+    have h := pow_le_pow_left₀ (show 0 ≤ l+2 by omega) he 2
+    rw [hh] at h
+    omega
+  have hve : (2:ℤ)∣|v| := by
+    by_contra! he
+    have hmod : |v| % 2 = 1 := by omega
+    have hm : |v| ≡ 1 [ZMOD 2] := by exact hmod
+    have hR := (Int.modEq_zero_iff_dvd.mpr hRe)
+    rw [← hh] at hR
+    exact (by decide : ¬ (1:ℤ)^2 ≡ 0 [ZMOD 2]) ((hm.pow 2).symm.trans hR)
+  obtain ⟨a,ha⟩ := hle
+  obtain ⟨b,hb⟩ := hve
+  omega
+
+private def negativeUnitMultipleEighteenSeed (k : ℕ) (hk : 0 < k) : ThreeRowScaledCore (18*k) 1 where
+  a := 2*k
+  b := 1
+  l := 144*(k:ℤ)^2+12*(k:ℤ)+24
+  fits := by omega
+  equation := by simp only [threeRowsScaledEquation]; push_cast; ring
+  orbit_x_pos := by
+    push_cast
+    let L := 144*(k:ℤ)^2+12*(k:ℤ)+24
+    have hK : 1 ≤ (k:ℤ) := by exact_mod_cast (show 1 ≤ k from hk)
+    have hL : 32 ≤ L := by dsimp only [L]; nlinarith only [hK,mul_nonneg (show 0 ≤ (k:ℤ)-1 by omega) (show 0 ≤ (k:ℤ)+1 by omega)]
+    change 0 < (L^2+12*(18*(k:ℤ))^2)*3-96*L
+    nlinarith only [mul_nonneg (show 0 ≤ L by omega) (show 0 ≤ L-32 by omega), sq_pos_of_ne_zero (show (k:ℤ)≠0 by omega)]
+  orbit_y_pos := by push_cast; nlinarith only [sq_nonneg (k:ℤ),show 0 ≤ (k:ℤ) by positivity]
+  congruence := ⟨18*(k:ℤ)^2+6*(k:ℤ)-1,by push_cast; ring⟩
+
+private theorem negativeUnitMultipleEighteen_nonsquare (k : ℕ) (hk : 0 < k) :
+    ¬ IsSquare ((negativeUnitMultipleEighteenSeed k hk).l^2+12*((18*k:ℕ):ℤ)^2) := by
+  let L := 144*(k:ℤ)^2+12*(k:ℤ)+24
+  let R := L^2+12*(18*(k:ℤ))^2
+  have hL : 0 ≤ L := by dsimp only [L]; positivity
+  have hLe : (2:ℤ)∣L := ⟨72*(k:ℤ)^2+6*(k:ℤ)+12,by dsimp only [L]; ring⟩
+  have hRe : (2:ℤ)∣R := by
+    have hL2 : (2:ℤ)∣L^2 := by rw [pow_two]; exact hLe.mul_right L
+    exact hL2.add ((by decide : (2:ℤ)∣12).mul_right _)
+  have hR : ¬ IsSquare R := by
+    by_cases h1 : k=1
+    · apply not_isSquare_between_even_squares (l := L+10) (by omega) (hLe.add (by decide)) hRe
+      · norm_num [L,R,h1]
+      · norm_num [L,R,h1]
+    have hkZ : 2 ≤ (k:ℤ) := by exact_mod_cast (show 2 ≤ k by omega)
+    apply not_isSquare_between_even_squares (l := L+12) (by omega) (hLe.add (by decide)) hRe
+    · dsimp only [L,R]
+      nlinarith only [mul_nonneg (show 0 ≤ (k:ℤ)-2 by omega) (show 0 ≤ 3*(k:ℤ)+4 by omega)]
+    · dsimp only [L,R]
+      nlinarith only [sq_nonneg (k:ℤ),hkZ]
+  simpa only [negativeUnitMultipleEighteenSeed,Nat.cast_mul,Nat.cast_ofNat, R, L] using hR
+
+private theorem infinite_negative_unit_multiple_eighteen (k : ℕ) (hk : 0 < k) :
+    {μ : YoungDiagram | (subdiagramCount μ).Coprime (18*k) ∧
+      ((18*k:ℕ):ℤ) * (tailBase μ : ℤ) ≡ -1 [ZMOD (subdiagramCount μ : ℤ)]}.Infinite := by
+  let s := negativeUnitMultipleEighteenSeed k hk
+  have hpos : 0 < 18*k := Nat.mul_pos (by decide) hk
+  have hK : 1 ≤ (k:ℤ) := by exact_mod_cast (show 1 ≤ k from hk)
+  have hL : 6*((18*k:ℕ):ℤ) ≤ s.l := by
+    dsimp only [s,negativeUnitMultipleEighteenSeed]
+    push_cast
+    nlinarith only [hK,mul_nonneg (show 0 ≤ (k:ℤ)-1 by omega) (show 0 ≤ (k:ℤ) by omega)]
+  apply (infinite_scaled_lifts_from_discriminant s hpos hL
+    (negativeUnitMultipleEighteen_nonsquare k hk) (18*k) hpos).mono
+  rintro μ ⟨hm,he⟩
+  have hC : subdiagramCount (fromRows [s.a,s.b,1]) = 6*k+1 := by
+    have ht := (three_rows_moments (2*k) 1 (by omega)).1
+    change subdiagramCount (fromRows [2*k,1,1]) = 6*k+1
+    norm_num at ht
+    omega
+  have hc : (6*k+1).Coprime (18*k) := by
+    apply Nat.isCoprime_iff_coprime.mp
+    refine ⟨1-6*(k:ℤ),2*(k:ℤ),?_⟩
+    push_cast
+    ring
+  exact ⟨he.gcd_eq.symm.trans (by rwa [hC]),hm⟩
+
+/-- Every negative unit fraction has infinitely many matching tails whose periods
+are coprime to its denominator. -/
+theorem infinite_negative_unit_rational_matches (d : ℕ) (hd : 0 < d) :
+    {μ : YoungDiagram | (subdiagramCount μ).Coprime d ∧
+      (d:ℤ) * (tailBase μ : ℤ) ≡ -1 [ZMOD (subdiagramCount μ : ℤ)]}.Infinite := by
+  by_cases hodd : Odd d
+  · simpa only [Nat.cast_one] using infinite_negative_odd_rational_matches d 1 hodd (by decide) (by simp)
+  have hev : Even d := Nat.not_odd_iff_even.mp hodd
+  by_cases h2 : d=2
+  · subst d
+    simpa only [Nat.cast_ofNat, Nat.cast_one] using infinite_negative_half_residue_matches 1 (by decide)
+  obtain ⟨u,hu⟩ := even_iff_two_dvd.mp hev
+  have hd4 : 4 ≤ d := by omega
+  let s := negativeEvenDenominatorSeed d 1 hd4 hev (by decide)
+  have hL : s.l = 6*(d:ℤ)+72 := by dsimp only [s,negativeEvenDenominatorSeed]; push_cast; ring
+  by_cases hD : IsSquare (s.l^2+12*(d:ℤ)^2)
+  · have h9 := nine_dvd_of_unit_residue_square_discriminant (hL ▸ hD)
+    have h18 : 18 ∣ d := (by decide : Nat.Coprime 2 9).mul_dvd_of_dvd_of_dvd ⟨u,hu⟩ h9
+    obtain ⟨k,rfl⟩ := h18
+    exact infinite_negative_unit_multiple_eighteen k (by omega)
+  have hL' : 6*(d:ℤ)≤s.l := by rw [hL]; omega
+  apply (infinite_scaled_lifts_from_discriminant s hd hL' hD d hd).mono
+  rintro μ ⟨hm,hCong⟩
+  have hC : subdiagramCount (fromRows [s.a,s.b,1]) = 1 := by
+    change subdiagramCount (fromRows [0,0,1]) = 1
+    rw [subdiagramCount_fromRows]
+    decide
+  exact ⟨hCong.gcd_eq.symm.trans (by simp [hC]), hm⟩
+
+end NegativeUnitRationalResidues
+
 end A116473FirstRow
