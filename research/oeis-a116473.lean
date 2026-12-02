@@ -6,6 +6,7 @@ import Mathlib.Combinatorics.SetFamily.FourFunctions
 import Mathlib.Data.Nat.ModEq
 import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Order.Filter.AtTopBot.Basic
+import Mathlib.Order.Filter.Ultrafilter.Basic
 import Mathlib.Order.WellFoundedSet
 import Mathlib.Tactic.Ring
 
@@ -1060,6 +1061,172 @@ theorem tendsto_of_tail_covers
   have hl := twice_ncard_matching_tails_le tails hn
   have h := ht n
   omega
+
+section ResidueProfiles
+
+open Filter
+
+/-- Compatible choices of residues modulo every positive integer. -/
+structure ResidueProfile where
+  value : ℕ → ℕ
+  value_lt (m : ℕ) (hm : 0 < m) : value m < m
+  compatible {m d : ℕ} (hm : 0 < m) (hd : 0 < d) (h : d ∣ m) : value m % d = value d
+
+/-- The profile obtained by taking the residues of a single integer. -/
+def integerResidueProfile (z : ℤ) : ResidueProfile where
+  value m := (z % (m : ℤ)).toNat
+  value_lt m hm := by
+    have hm' : 0 < (m : ℤ) := by exact_mod_cast hm
+    apply Int.ofNat_lt.mp
+    rw [Int.toNat_of_nonneg (Int.emod_nonneg _ hm'.ne')]
+    exact Int.emod_lt_of_pos _ hm'
+  compatible {m d} hm hd h := by
+    have hm' : 0 < (m : ℤ) := by exact_mod_cast hm
+    have hd' : 0 < (d : ℤ) := by exact_mod_cast hd
+    apply Int.ofNat_inj.mp
+    rw [Int.natCast_mod, Int.toNat_of_nonneg (Int.emod_nonneg _ hm'.ne'),
+      Int.toNat_of_nonneg (Int.emod_nonneg _ hd'.ne'), Int.emod_emod_of_dvd]
+    exact Int.natCast_dvd_natCast.mpr h
+
+/-- A tail matches the residue chosen at its progression's modulus. -/
+def profileMatches (r : ResidueProfile) (μ : YoungDiagram) : Prop :=
+  tailBase μ % subdiagramCount μ = r.value (subdiagramCount μ)
+
+private theorem count_pos (μ : YoungDiagram) : 0 < subdiagramCount μ :=
+  (Nat.zero_lt_succ _).trans_le (rowLen_succ_le_subdiagramCount μ)
+
+theorem profileMatches_integer_iff (z : ℤ) (μ : YoungDiagram) :
+    profileMatches (integerResidueProfile z) μ ↔ ((tailBase μ : ℤ) ≡ z [ZMOD (subdiagramCount μ : ℤ)]) := by
+  have hm : 0 < (subdiagramCount μ : ℤ) := by exact_mod_cast count_pos μ
+  unfold profileMatches integerResidueProfile Int.ModEq
+  rw [← Int.ofNat_inj, Int.natCast_mod, Int.toNat_of_nonneg (Int.emod_nonneg _ hm.ne')]
+
+private theorem exists_profile_eventually (U : Ultrafilter ℕ) :
+    ∃ r : ResidueProfile, ∀ m, 0 < m → ∀ᶠ n in (U : Filter ℕ), n % m = r.value m := by
+  have hm₀ (m : ℕ) : ∃ c : ℕ, 0 < m → ∀ᶠ n in (U : Filter ℕ), n % m = c := by
+    by_cases hm : 0 < m
+    · have hh : ∀ᶠ n in (U : Filter ℕ), ∃ c ∈ {i | i < m}, n % m = c :=
+        Eventually.of_forall fun n => ⟨n % m, Nat.mod_lt _ hm, rfl⟩
+      obtain ⟨c, _, hc⟩ :=
+        (Ultrafilter.eventually_exists_mem_iff (f := U) (Set.finite_lt_nat m)).mp hh
+      exact ⟨c, fun _ => hc⟩
+    · exact ⟨0, fun h => False.elim (hm h)⟩
+  choose r hr using hm₀
+  have hsmall (m : ℕ) (hm : 0 < m) : r m < m := by
+    obtain ⟨n, hn⟩ := (hr m hm).exists
+    rw [← hn]
+    exact Nat.mod_lt _ hm
+  have hcompat {m d : ℕ} (hm : 0 < m) (hd : 0 < d) (h : d ∣ m) : r m % d = r d := by
+    obtain ⟨n, hn, hn'⟩ := ((hr m hm).and (hr d hd)).exists
+    rw [← hn, Nat.mod_mod_of_dvd _ h, hn']
+  exact ⟨⟨r, hsmall, hcompat⟩, hr⟩
+
+private theorem profile_on_finset (r : ResidueProfile) (T : Finset YoungDiagram) :
+    ∃ n : ℕ, ∀ μ ∈ T, tailMatches μ n ↔ profileMatches r μ := by
+  let M := ∏ μ ∈ T, subdiagramCount μ
+  have hM : 0 < M := Nat.pos_iff_ne_zero.mpr
+    (Finset.prod_ne_zero_iff.mpr fun μ _ => (count_pos μ).ne')
+  refine ⟨r.value M, fun μ hμ => ?_⟩
+  have hd : subdiagramCount μ ∣ M := Finset.dvd_prod_of_mem subdiagramCount hμ
+  have hc := r.compatible hM (count_pos μ) hd
+  unfold tailMatches Nat.ModEq profileMatches
+  rw [hc]
+
+/-- For a given multiplicity, a uniform finite cover exists exactly when each compatible residue
+profile has that many matching tails. -/
+theorem finite_tail_covers_iff_profiles (k : ℕ) :
+    (∃ T : Finset YoungDiagram, ∀ n : ℕ, k ≤ Set.ncard {μ | μ ∈ T ∧ tailMatches μ n}) ↔
+    ∀ r : ResidueProfile, ∃ T : Finset YoungDiagram, k ≤ Set.ncard {μ | μ ∈ T ∧ profileMatches r μ} := by
+  classical
+  constructor
+  · rintro ⟨T, ht⟩ r
+    obtain ⟨n, hn⟩ := profile_on_finset r T
+    have he : {μ | μ ∈ T ∧ tailMatches μ n} = {μ | μ ∈ T ∧ profileMatches r μ} := by
+      ext μ
+      exact and_congr_right (hn μ)
+    exact ⟨T, he ▸ ht n⟩
+  · intro hp
+    by_contra! h
+    let avoid (T : Finset YoungDiagram) : Set ℕ :=
+      {n | Set.ncard {μ | μ ∈ T ∧ tailMatches μ n} < k}
+    let f (T : Finset YoungDiagram) : Filter ℕ := Filter.principal (avoid T)
+    have hm {T T' : Finset YoungDiagram} (hsub : T ⊆ T') : f T' ≤ f T := by
+      apply Filter.principal_mono.mpr
+      intro n hn
+      have hs : {μ | μ ∈ T ∧ tailMatches μ n} ⊆ {μ | μ ∈ T' ∧ tailMatches μ n} :=
+        fun μ hμ => ⟨hsub hμ.1, hμ.2⟩
+      exact (Set.ncard_le_ncard hs (T'.finite_toSet.subset fun _ hx => hx.1)).trans_lt hn
+    have hdir : Directed (· ≥ ·) f := fun A B =>
+      ⟨A ∪ B, hm Finset.subset_union_left, hm Finset.subset_union_right⟩
+    have : NeBot (⨅ T, f T) := Filter.iInf_neBot_of_directed' hdir
+      (fun T => Filter.principal_neBot_iff.mpr (h T))
+    obtain ⟨U, hU⟩ := Filter.exists_ultrafilter_le (⨅ T, f T)
+    obtain ⟨r, hr⟩ := exists_profile_eventually U
+    obtain ⟨T, hT⟩ := hp r
+    have hu : ∀ᶠ n in (U : Filter ℕ), ∀ μ ∈ T, n % subdiagramCount μ = r.value (subdiagramCount μ) :=
+      (Filter.eventually_all_finset T).mpr fun μ _ => hr _ (count_pos μ)
+    have ha : ∀ᶠ n in (U : Filter ℕ), n ∈ avoid T :=
+      Filter.le_principal_iff.mp (hU.trans (iInf_le f T))
+    obtain ⟨n, hn, hmod⟩ := (ha.and hu).exists
+    have he : {μ | μ ∈ T ∧ tailMatches μ n} = {μ | μ ∈ T ∧ profileMatches r μ} := by
+      ext μ
+      apply and_congr_right
+      intro hμ
+      unfold tailMatches Nat.ModEq profileMatches
+      rw [hmod μ hμ]
+    exact (Nat.not_lt_of_ge (he.symm ▸ hT)) hn
+
+/-- Arbitrary finite multiplicity is equivalent to infinitude of the matches of every profile. -/
+theorem all_tail_covers_iff_infinite_profile_matches :
+    (∀ k : ℕ, ∃ T : Finset YoungDiagram, ∀ n : ℕ, k ≤ Set.ncard {μ | μ ∈ T ∧ tailMatches μ n}) ↔
+    ∀ r : ResidueProfile, {μ | profileMatches r μ}.Infinite := by
+  constructor
+  · intro hc r
+    by_contra! hf
+    let s : Set YoungDiagram := {μ | profileMatches r μ}
+    obtain ⟨T, ht⟩ := (finite_tail_covers_iff_profiles (s.ncard + 1)).mp (hc (s.ncard + 1)) r
+    have hs : Set.ncard {μ | μ ∈ T ∧ profileMatches r μ} ≤ s.ncard :=
+      Set.ncard_le_ncard (fun _ h => h.2) hf
+    exact (Nat.not_succ_le_self _) (ht.trans hs)
+  · intro hc k
+    apply (finite_tail_covers_iff_profiles k).mpr
+    intro r
+    obtain ⟨T, hT, hcard⟩ := (hc r).exists_subset_card_eq k
+    refine ⟨T, ?_⟩
+    have he : {μ | μ ∈ T ∧ profileMatches r μ} = (T : Set YoungDiagram) := by
+      ext μ
+      exact ⟨And.left, fun hm => ⟨hm, hT hm⟩⟩
+    rw [he, Set.ncard_coe_finset, hcard]
+
+/-- The conjecture follows if every compatible residue profile matches infinitely many tails. -/
+theorem tendsto_of_infinite_profile_matches (hc : ∀ r : ResidueProfile, {μ | profileMatches r μ}.Infinite) :
+    Filter.Tendsto (fun n : ℕ => Set.ncard {μ : YoungDiagram | subdiagramCount μ = n})
+      Filter.atTop Filter.atTop :=
+  tendsto_of_tail_covers (all_tail_covers_iff_infinite_profile_matches.mpr hc)
+
+/-- A sequence of targets that grows and converges to an infinitely matched profile has
+unboundedly growing fibers. -/
+theorem tendsto_fiber_along_profile {ι : Type*} {l : Filter ι} {f : ι → ℕ}
+    (r : ResidueProfile) (hmatch : {μ | profileMatches r μ}.Infinite)
+    (hg : Tendsto f l atTop)
+    (hr : ∀ m : ℕ, 0 < m → ∀ᶠ i in l, f i % m = r.value m) :
+    Tendsto (fun i => Set.ncard {μ : YoungDiagram | subdiagramCount μ = f i}) l atTop := by
+  apply tendsto_atTop.mpr
+  intro k
+  obtain ⟨T, hT, hsize⟩ := hmatch.exists_subset_card_eq k
+  have hb : ∀ᶠ i in l, T.sup tailBase ≤ f i := (tendsto_atTop.mp hg) _
+  have hm : ∀ᶠ i in l, ∀ μ ∈ T, f i % subdiagramCount μ = r.value (subdiagramCount μ) :=
+    (Filter.eventually_all_finset T).mpr fun μ _ => hr _ (count_pos μ)
+  filter_upwards [hb, hm] with i hi hmod
+  have hs : {μ | μ ∈ T ∧ tailMatches μ (f i)} = (T : Set YoungDiagram) := by
+    ext μ
+    refine ⟨And.left, fun hμ => ⟨hμ, ?_⟩⟩
+    exact (hT hμ : profileMatches r μ).trans (hmod μ hμ).symm
+  have h := twice_ncard_matching_tails_le T hi
+  rw [hs, Set.ncard_coe_finset, hsize] at h
+  omega
+
+end ResidueProfiles
 
 private def CanonicalRows : List ℕ → Prop
   | [] => True
