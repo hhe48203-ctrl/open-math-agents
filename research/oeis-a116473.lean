@@ -2315,6 +2315,68 @@ private theorem pell_orbit {D : ℤ} (hD : 0 < D) (hDsq : ¬IsSquare D)
       _ = (u₀ ^ 2 - D * z₀ ^ 2) * (x ^ 2 - D * y ^ 2) := by ring
       _ = _ := by rw [show x ^ 2 - D * y ^ 2 = 1 from (s ^ N).prop, mul_one]
 
+/-- The positive branch of a negative-norm Pell orbit can start with either sign
+of the first coordinate, provided the second coordinate is positive. -/
+private theorem pell_orbit_from_signed_seed {D : ℤ} (hD : 0 < D) (hDsq : ¬ IsSquare D)
+    (L : ℕ) [NeZero L] (u₀ z₀ : ℤ) (hz₀ : 0 < z₀)
+    (hsign : 0 < u₀ ∨ u₀ ^ 2 < D * z₀ ^ 2) (N : ℕ) :
+    ∃ u z : ℤ, u₀ + (N : ℤ) ≤ u ∧ 0 < z ∧ u ≡ u₀ [ZMOD (L : ℤ)] ∧
+      z ≡ z₀ [ZMOD (L : ℤ)] ∧ u ^ 2 - D * z ^ 2 = u₀ ^ 2 - D * z₀ ^ 2 := by
+  by_cases hu₀ : 0 < u₀
+  · obtain ⟨u, z, hu, hz, hum, hzm, hn⟩ := pell_orbit hD hDsq L u₀ z₀ hu₀ hz₀ N
+    exact ⟨u, z, hu, hz₀.trans_le hz, hum, hzm, hn⟩
+  have hneg : 1 ≤ D * z₀ ^ 2 - u₀ ^ 2 := by have := hsign.resolve_left hu₀; omega
+  obtain ⟨s, hxs, hys, hxmod, hymod⟩ := exists_pell_congruent_one hD hDsq L
+  obtain ⟨x, y, hxg, hyg, hxms, hyms, hxy⟩ := pell_orbit hD hDsq L s.x s.y
+    (by omega) hys ((D * z₀ ^ 2).natAbs + 1)
+  have hx : 1 ≤ x := by omega
+  have hy : 0 < y := hys.trans_le hyg
+  have hxg' : D * z₀ ^ 2 + 1 ≤ x := by
+    push_cast at hxg
+    rw [abs_of_nonneg (mul_nonneg hD.le (sq_nonneg _))] at hxg
+    omega
+  rw [show s.x ^ 2 - D * s.y ^ 2 = 1 from s.prop] at hxy
+  let u₁ := u₀ * x + D * (z₀ * y)
+  let z₁ := u₀ * y + z₀ * x
+  have hu₁ : 0 < u₁ := by
+    have hprod : 0 ≤ D * (z₀ * y) := by positivity
+    have hsq : (-u₀ * x) ^ 2 < (D * (z₀ * y)) ^ 2 := by
+      have he : (D * (z₀ * y)) ^ 2 - (-u₀ * x) ^ 2 =
+          (D * z₀ ^ 2 - u₀ ^ 2) * x ^ 2 - D * z₀ ^ 2 := by
+        linear_combination D * z₀ ^ 2 * (-hxy)
+      have hx2 : x ≤ x ^ 2 := by
+        nlinarith only [mul_nonneg (show 0 ≤ x - 1 by omega) (show 0 ≤ x by omega)]
+      have hh := mul_le_mul_of_nonneg_right hneg (sq_nonneg x)
+      nlinarith only [he, hx2, hxg', hh]
+    have he : -u₀ * x < D * (z₀ * y) := by
+      by_contra! hle
+      exact (not_le_of_gt hsq) (pow_le_pow_left₀ hprod hle 2)
+    dsimp only [u₁]
+    linarith only [he]
+  have hz₁ : 0 < z₁ := by
+    have hprod : 0 ≤ z₀ * x := by positivity
+    have hsq : (-u₀ * y) ^ 2 < (z₀ * x) ^ 2 := by
+      have he : (z₀ * x) ^ 2 - (-u₀ * y) ^ 2 =
+          z₀ ^ 2 + (D * z₀ ^ 2 - u₀ ^ 2) * y ^ 2 := by
+        linear_combination z₀ ^ 2 * hxy
+      nlinarith only [he, sq_pos_of_pos hz₀, mul_nonneg (show 0 ≤ D * z₀ ^ 2 - u₀ ^ 2 by omega) (sq_nonneg y)]
+    have he : -u₀ * y < z₀ * x := by
+      by_contra! hle
+      exact (not_le_of_gt hsq) (pow_le_pow_left₀ hprod hle 2)
+    dsimp only [z₁]
+    linarith only [he]
+  have hu₁m : u₁ ≡ u₀ [ZMOD (L : ℤ)] := by
+    simpa only [u₁, mul_one, mul_zero, add_zero] using
+      ((hxms.trans hxmod).mul_left u₀).add (((hyms.trans hymod).mul_left z₀).mul_left D)
+  have hz₁m : z₁ ≡ z₀ [ZMOD (L : ℤ)] := by
+    simpa only [z₁, mul_one, mul_zero, zero_add] using
+      ((hyms.trans hymod).mul_left u₀).add ((hxms.trans hxmod).mul_left z₀)
+  have hn₁ : u₁ ^ 2 - D * z₁ ^ 2 = u₀ ^ 2 - D * z₀ ^ 2 := by
+    dsimp only [u₁, z₁]
+    linear_combination (u₀ ^ 2 - D * z₀ ^ 2) * hxy
+  obtain ⟨u, z, hu, hz, hum, hzm, hn⟩ := pell_orbit hD hDsq L u₁ z₁ hu₁ hz₁ N
+  exact ⟨u, z, by omega, hz₁.trans_le hz, hum.trans hu₁m, hzm.trans hz₁m, hn.trans hn₁⟩
+
 private theorem firstRowSum_prependRow (μ : YoungDiagram) {w : ℕ} (hw : μ.rowLen 0 ≤ w) :
     firstRowSum (prependRow w μ hw) =
       ∑ k ∈ Finset.range (w + 1), k * subdiagramCount (capWidth k μ) := by
@@ -2437,25 +2499,28 @@ private theorem scaled_discriminant_not_square {d l : ℤ} (hd : 0 < d)
   rw [he] at h
   nlinarith
 
-set_option maxHeartbeats 800000 in
-/-- A positive seed for the three-row equation lifts to arbitrarily large rows in the
-same congruence classes. -/
-private theorem lift_threeRowsScaledEquation (den : ℕ) (hden : 0 < den) (R l : ℤ)
-    (hl : 6 * (den : ℤ) ≤ l) (hnonsquare : ¬ IsSquare (l ^ 2 + 12 * (den : ℤ) ^ 2))
-    {a₀ b₀ : ℕ} (hab : b₀ ≤ a₀) (hseed : threeRowsScaledEquation den R l a₀ b₀)
-    (hu₀ : 0 < (l ^ 2 + 12 * (den : ℤ) ^ 2) * (2 * (b₀ : ℤ) + 1) - 96 * R * l)
-    (hz₀ : 0 < 6 * (den : ℤ) * (4 * ((a₀ : ℤ) + 1) - (2 * (b₀ : ℤ) + 1)) + 96 * R -
-      l * (2 * (b₀ : ℤ) + 1))
+set_option maxHeartbeats 1000000 in
+/-- A signed seed on the growing branch of the Pell equation yields arbitrarily
+large genuine three-row diagrams. The squared gap for the row order has positive
+leading coefficient exactly when `2 * den < l`. -/
+private theorem lift_threeRowsScaledEquation_from_signed_seed (den : ℕ) (hden : 0 < den) (R l : ℤ)
+    (hl : 2 * (den : ℤ) < l) (hnonsquare : ¬ IsSquare (l ^ 2 + 12 * (den : ℤ) ^ 2))
+    (a₀ b₀ : ℤ) (hseed : threeRowsScaledEquation den R l a₀ b₀)
+    (hz₀ : 0 < 6 * (den : ℤ) * (4 * (a₀ + 1) - (2 * b₀ + 1)) + 96 * R - l * (2 * b₀ + 1))
+    (hbranch : let D := l ^ 2 + 12 * (den : ℤ) ^ 2
+      let u := D * (2 * b₀ + 1) - 96 * R * l
+      let z := 6 * (den : ℤ) * (4 * (a₀ + 1) - (2 * b₀ + 1)) + 96 * R - l * (2 * b₀ + 1)
+      0 < u ∨ u ^ 2 < D * z ^ 2)
     (P : ℕ) (hP : 0 < P) (N : ℕ) :
-    ∃ a b : ℕ, b₀ + N ≤ b ∧ b ≤ a ∧ a₀ ≡ a [MOD P] ∧ b₀ ≡ b [MOD P] ∧
-      threeRowsScaledEquation den R l a b := by
+    ∃ a b : ℕ, N ≤ b ∧ b ≤ a ∧ a₀ ≡ (a : ℤ) [ZMOD (P : ℤ)] ∧
+      b₀ ≡ (b : ℤ) [ZMOD (P : ℤ)] ∧ threeRowsScaledEquation den R l a b := by
   let d : ℤ := den
   have hd : 0 < d := by dsimp [d]; exact_mod_cast hden
   let D := l ^ 2 + 12 * d ^ 2
   let B := 96 * R * l
   let C := (96 * R) ^ 2 + 12 * d * (l + 2 * d)
-  let q₀ := 2 * (b₀ : ℤ) + 1
-  let x₀ := 4 * ((a₀ : ℤ) + 1) - q₀
+  let q₀ := 2 * b₀ + 1
+  let x₀ := 4 * (a₀ + 1) - q₀
   let u₀ := D * q₀ - B
   let z₀ := 6 * d * x₀ + 96 * R - l * q₀
   have hD : 0 < D := by dsimp [D]; positivity
@@ -2465,12 +2530,18 @@ private theorem lift_threeRowsScaledEquation (den : ℕ) (hden : 0 < den) (R l :
     dsimp only [u₀, z₀, B, C]
     have hD' : D = l ^ 2 + 12 * d ^ 2 := rfl
     linear_combination -12 * d * D * hseed + D * q₀ ^ 2 * hD'
+  let A := 6 * d - l
+  let v := 12 * d + 96 * R
+  let c₁ := 2 * B + 2 * A * v
+  let c₀ := v ^ 2 - C
+  let bound := c₁.natAbs + c₀.natAbs + 1
+  let size := N + b₀.natAbs + bound
   let L := 24 * den * D.natAbs * P
   have hcastL : (L : ℤ) = 24 * d * D * (P : ℤ) := by dsimp [L]; push_cast; rw [abs_of_nonneg hD.le]
   have hL : 0 < L := Nat.mul_pos (Nat.mul_pos (Nat.mul_pos (by decide) hden) (Int.natAbs_pos.mpr hD.ne')) hP
   have : NeZero L := ⟨hL.ne'⟩
   obtain ⟨u, z, hu, hz, hum, hzm, hnorm⟩ :=
-    pell_orbit hD hDsq L u₀ z₀ hu₀ hz₀ (D.natAbs * (2 * N))
+    pell_orbit_from_signed_seed hD hDsq L u₀ z₀ hz₀ hbranch (D.natAbs * (2 * size))
   obtain ⟨j, hj⟩ := hum.symm.dvd
   obtain ⟨k, hk⟩ := hzm.symm.dvd
   rw [hcastL] at hj hk
@@ -2482,28 +2553,51 @@ private theorem lift_threeRowsScaledEquation (den : ℕ) (hden : 0 < den) (R l :
   have hzq : z = 6 * d * x + 96 * R - l * q := by
     dsimp only [x, q, z₀] at *
     linear_combination hk
-  have hq : q₀ + 2 * (N : ℤ) ≤ q := by
+  have hq : q₀ + 2 * (size : ℤ) ≤ q := by
     rw [huq] at hu
     dsimp only [u₀] at hu
     push_cast at hu
     rw [abs_of_nonneg hD.le] at hu
     apply (mul_le_mul_iff_right₀ hD).mp
     nlinarith
-  have hx : x₀ + (q - q₀) ≤ x := by
-    have hh := mul_le_mul_of_nonneg_right hl (show 0 ≤ q - q₀ by omega)
-    have hz' : 6 * d * x₀ + l * (q - q₀) ≤ 6 * d * x := by
-      dsimp only [z₀] at hz
-      linarith only [hz, hzq]
-    have hmul : 6 * d * (x₀ + (q - q₀)) ≤ 6 * d * x := calc
-      6 * d * (x₀ + (q - q₀)) = 6 * d * x₀ + (6 * d) * (q - q₀) := by ring
-      _ ≤ 6 * d * x₀ + l * (q - q₀) := add_le_add_right hh _
-      _ ≤ 6 * d * x := hz'
-    exact (mul_le_mul_iff_right₀ (show 0 < 6 * d by positivity)).mp hmul
   have hzsq : z ^ 2 = D * q ^ 2 - 2 * B * q + C := by
     rw [huq, hs] at hnorm
     have he : D * (z ^ 2 - (D * q ^ 2 - 2 * B * q + C)) = 0 := by
       linear_combination -hnorm
     exact sub_eq_zero.mp ((mul_eq_zero.mp he).resolve_left hD.ne')
+  have hcancel : 0 ≤ b₀ + |b₀| := by have := neg_le_abs b₀; omega
+  have hqbig : |c₁| + |c₀| + 1 ≤ q := by
+    dsimp only [q₀, size, bound] at hq
+    simp only [Nat.cast_add, Int.natCast_natAbs, Nat.cast_one] at hq
+    have h₁ := abs_nonneg c₁
+    have h₀ := abs_nonneg c₀
+    omega
+  have hqpos : 1 ≤ q := by
+    have h₁ := abs_nonneg c₁
+    have h₀ := abs_nonneg c₀
+    omega
+  have hgap : 1 ≤ D - A ^ 2 := by
+    have he : D - A ^ 2 = 12 * d * (l - 2 * d) := by dsimp only [D,A]; ring
+    rw [he]
+    have hp : 0 < 12 * d * (l - 2 * d) := by positivity
+    omega
+  have hsq : (A * q + v) ^ 2 < z ^ 2 := by
+    have he : z ^ 2 - (A * q + v) ^ 2 = (D - A ^ 2) * q ^ 2 - c₁ * q - c₀ := by
+      dsimp only [c₁,c₀]
+      linear_combination hzsq
+    have h₁ := mul_le_mul_of_nonneg_right hgap (sq_nonneg q)
+    have h₂ := mul_le_mul_of_nonneg_right hqbig (show 0 ≤ q by omega)
+    have h₃ := mul_le_mul_of_nonneg_right (le_abs_self c₁) (show 0 ≤ q by omega)
+    have h₄ : c₀ ≤ |c₀| * q := (le_abs_self c₀).trans
+      (by simpa only [mul_one] using mul_le_mul_of_nonneg_left hqpos (abs_nonneg c₀))
+    nlinarith only [he,h₁,h₂,h₃,h₄,hqpos]
+  have hfit : q + 2 ≤ x := by
+    have hzy : A * q + v ≤ z := by
+      by_contra! hlt
+      exact (not_le_of_gt hsq) (pow_le_pow_left₀ hz.le hlt.le 2)
+    dsimp only [A,v] at hzy
+    have he : 6*d*(q+2) ≤ 6*d*x := by linarith only [hzy,hzq]
+    exact le_of_mul_le_mul_left he (by positivity)
   have hxy : x * (3 * d * x + 96 * R - l * q) = d * q ^ 2 + l + 2 * d := by
     rw [hzq] at hzsq
     dsimp only [D, B, C] at hzsq
@@ -2515,8 +2609,13 @@ private theorem lift_threeRowsScaledEquation (den : ℕ) (hden : 0 < den) (R l :
   let b := (b₀ : ℤ) + 12 * d * (P : ℤ) * j
   have hqb : q = 2 * b + 1 := by dsimp only [q, q₀, b]; ring
   have hxa : x = 4 * (a + 1) - q := by dsimp only [x, x₀, a, q]; ring
-  have hb : (b₀ : ℤ) + (N : ℤ) ≤ b := by dsimp only [q₀] at hq; omega
-  have ha : b ≤ a := by dsimp only [x₀, q₀] at hx; omega
+  have hb : (N : ℤ) ≤ b := by
+    rw [hqb] at hq
+    dsimp only [q₀,size] at hq
+    simp only [Nat.cast_add, Int.natCast_natAbs] at hq
+    have := Nat.cast_nonneg (α := ℤ) bound
+    omega
+  have ha : b ≤ a := by omega
   have hbcast : (b.toNat : ℤ) = b := Int.toNat_of_nonneg (by omega)
   have hacast : (a.toNat : ℤ) = a := Int.toNat_of_nonneg (by omega)
   have ham : (a₀ : ℤ) ≡ a [ZMOD (P : ℤ)] := Int.modEq_iff_dvd.mpr
@@ -2524,15 +2623,27 @@ private theorem lift_threeRowsScaledEquation (den : ℕ) (hden : 0 < den) (R l :
   have hbm : (b₀ : ℤ) ≡ b [ZMOD (P : ℤ)] := Int.modEq_iff_dvd.mpr
     ⟨12 * d * j, by dsimp only [b]; ring⟩
   refine ⟨a.toNat, b.toNat, ?_, ?_, ?_, ?_, ?_⟩
-  · exact_mod_cast (show (b₀ : ℤ) + (N : ℤ) ≤ (b.toNat : ℤ) by rwa [hbcast])
+  · exact_mod_cast (show (N : ℤ) ≤ (b.toNat : ℤ) by rwa [hbcast])
   · exact_mod_cast (show (b.toNat : ℤ) ≤ (a.toNat : ℤ) by rwa [hbcast, hacast])
-  · apply Int.natCast_modEq_iff.mp
-    rwa [hacast]
-  · apply Int.natCast_modEq_iff.mp
-    rwa [hbcast]
+  · rwa [hacast]
+  · rwa [hbcast]
   · dsimp only [threeRowsScaledEquation]
     rw [hacast, hbcast, ← hqb, ← hxa]
     exact hxy
+
+private theorem lift_threeRowsScaledEquation (den : ℕ) (hden : 0 < den) (R l : ℤ)
+    (hl : 6 * (den : ℤ) ≤ l) (hnonsquare : ¬ IsSquare (l ^ 2 + 12 * (den : ℤ) ^ 2))
+    {a₀ b₀ : ℕ} (_hab : b₀ ≤ a₀) (hseed : threeRowsScaledEquation den R l a₀ b₀)
+    (hu₀ : 0 < (l ^ 2 + 12 * (den : ℤ) ^ 2) * (2 * (b₀ : ℤ) + 1) - 96 * R * l)
+    (hz₀ : 0 < 6 * (den : ℤ) * (4 * ((a₀ : ℤ) + 1) - (2 * (b₀ : ℤ) + 1)) + 96 * R -
+      l * (2 * (b₀ : ℤ) + 1))
+    (P : ℕ) (hP : 0 < P) (N : ℕ) :
+    ∃ a b : ℕ, b₀ + N ≤ b ∧ b ≤ a ∧ a₀ ≡ a [MOD P] ∧ b₀ ≡ b [MOD P] ∧
+      threeRowsScaledEquation den R l a b := by
+  have hd : 0 < (den : ℤ) := by exact_mod_cast hden
+  obtain ⟨a,b,hb,hab,ha,hbm,he⟩ := lift_threeRowsScaledEquation_from_signed_seed den hden R l
+    (by omega) hnonsquare a₀ b₀ hseed hz₀ (Or.inl hu₀) P hP (b₀ + N)
+  exact ⟨a,b,hb,hab,Int.natCast_modEq_iff.mp ha,Int.natCast_modEq_iff.mp hbm,he⟩
 
 private theorem three_rows_scaled_moment_of_lift_equation (d R : ℤ) {a b : ℕ} (hab : b ≤ a)
     (l : ℤ) (he : threeRowsScaledEquation d R l a b)
@@ -8197,5 +8308,159 @@ theorem infinite_negative_unit_rational_matches (d : ℕ) (hd : 0 < d) :
   exact ⟨hCong.gcd_eq.symm.trans (by simp [hC]), hm⟩
 
 end NegativeUnitRationalResidues
+
+section SignedPositiveRationalResidues
+
+/-- A starting period of `-m` in the row-count polynomial gives a positive
+rational residue after lifting from two signed widths. Here the numerator is `m*s`. -/
+theorem infinite_positive_rational_matches_from_signed_seed (d m s : ℕ)
+    (hd : 0 < d) (hm : 0 < m) (hs : 0 < s) (hcop : d.Coprime m)
+    (hcong : 6 ∣ d * (m+1) * (4*m+5))
+    (hnonsquare : let l : ℤ := (4*(m:ℤ)+2)*d+24*(s:ℤ)
+      ¬ IsSquare (l^2+12*(d:ℤ)^2)) :
+    {μ : YoungDiagram | (subdiagramCount μ).Coprime d ∧
+      (d:ℤ)*(tailBase μ:ℤ) ≡ ((m*s:ℕ):ℤ) [ZMOD (subdiagramCount μ:ℤ)]}.Infinite := by
+  let D : ℤ := d
+  let M : ℤ := m
+  let S : ℤ := s
+  let R := -(M*S)
+  let l := (4*M+2)*D+24*S
+  let a₀ := -M-1
+  let b₀ := -2*M-1
+  have hD : 0 < D := by dsimp only [D]; exact_mod_cast hd
+  have hM : 1 ≤ M := by dsimp only [M]; exact_mod_cast (show 1 ≤ m from hm)
+  have hS : 0 < S := by dsimp only [S]; exact_mod_cast hs
+  have hl : 2*D < l := by
+    have h1 : 0 < 4*M*D := by positivity
+    dsimp only [l]
+    nlinarith only [h1,hS]
+  let Δ := l^2+12*D^2
+  let q₀ := 2*b₀+1
+  let x₀ := 4*(a₀+1)-q₀
+  have hx₀ : x₀ = 1 := by dsimp only [x₀,q₀,a₀,b₀]; ring
+  have hq₀ : q₀ = -4*M-1 := by dsimp only [q₀,b₀]; ring
+  have hseed : threeRowsScaledEquation d R l a₀ b₀ := by
+    change x₀*(3*D*x₀+96*R-l*q₀) = D*q₀^2+l+2*D
+    rw [hx₀,hq₀]
+    dsimp only [R,l]
+    ring
+  let u₀ := Δ*q₀-96*R*l
+  let z₀ := 6*D*x₀+96*R-l*q₀
+  have hz : 0 < z₀ := by
+    have he : z₀ = (4*M+2)*D*(4*M+1)+24*S+6*D := by
+      dsimp only [z₀]
+      rw [hx₀,hq₀]
+      dsimp only [R,l]
+      ring
+    rw [he]
+    have hMp : 0 < M := by omega
+    positivity
+  have hbranch : u₀^2 < Δ*z₀^2 := by
+    have he : u₀^2-Δ*z₀^2 = -12*D*(D*(96*R)^2+Δ*(l+2*D)) := by
+      dsimp only [u₀,z₀,Δ]
+      rw [hx₀,hq₀]
+      dsimp only [l,R]
+      ring
+    have hΔ : 0 < Δ := by dsimp only [Δ]; positivity
+    have hld : 0 < l+2*D := by linarith only [hl,hD]
+    have hp : 0 < 12*D*(D*(96*R)^2+Δ*(l+2*D)) := by positivity
+    linarith only [he,hp]
+  have hsmod : (24:ℤ) ∣ (l+6*D)*q₀-96*R-12*D := by
+    have he : (l+6*D)*q₀-96*R-12*D = -4*(D*(M+1)*(4*M+5))-24*S := by
+      rw [hq₀]
+      dsimp only [l,R]
+      ring
+    rw [he]
+    have hh : (6:ℤ) ∣ D*(M+1)*(4*M+5) := by dsimp only [D,M]; exact_mod_cast hcong
+    exact ((mul_dvd_mul (dvd_refl (4:ℤ)) hh).neg_right).sub (dvd_mul_right 24 S)
+  let T : Set YoungDiagram := {μ | (subdiagramCount μ).Coprime d ∧
+    D*(tailBase μ:ℤ) ≡ -R [ZMOD (subdiagramCount μ:ℤ)]}
+  have hinf : T.Infinite := by
+    intro hfin
+    obtain ⟨B,hB⟩ := (hfin.image fun μ => μ.rowLen 0).bddAbove
+    obtain ⟨a,b,hba,hfits,ha,hb,he⟩ := lift_threeRowsScaledEquation_from_signed_seed d hd R l hl
+      hnonsquare a₀ b₀ hseed hz (Or.inr hbranch) (24*d) (by positivity) (B+1)
+    have hb24 : b₀ ≡ (b:ℤ) [ZMOD 24] := hb.of_dvd (by exact_mod_cast (dvd_mul_right 24 d))
+    have hall24 := ((((hb24.mul_left 2).add_right 1).mul_left (l+6*D)).sub_right (96*R)).sub_right (12*D)
+    have hC24 : (24:ℤ) ∣ (l+6*D)*(2*(b:ℤ)+1)-96*R-12*D :=
+      Int.modEq_zero_iff_dvd.mp (hall24.symm.trans (Int.modEq_zero_iff_dvd.mpr hsmod))
+    let μ := fromRows [a,b,1]
+    have hmod := tailBase_scaled_modEq μ (three_rows_scaled_moment_of_lift_equation D R hfits l he hC24)
+    let c := subdiagramCount μ
+    have hc : (c:ℤ) = ((a:ℤ)+1)*(2*(b:ℤ)+1)-(b:ℤ)*((b:ℤ)+1) := by
+      have hh : (c:ℤ)+(b:ℤ)*((b:ℤ)+1) = ((a:ℤ)+1)*(2*(b:ℤ)+1) := by
+        dsimp only [c,μ]
+        exact_mod_cast (three_rows_moments a b hfits).1
+      linarith only [hh]
+    have hda : a₀ ≡ (a:ℤ) [ZMOD D] := ha.of_dvd (by dsimp only [D]; exact_mod_cast (dvd_mul_left d 24))
+    have hdb : b₀ ≡ (b:ℤ) [ZMOD D] := hb.of_dvd (by dsimp only [D]; exact_mod_cast (dvd_mul_left d 24))
+    have h1 := ((hda.add_right 1).mul ((hdb.mul_left 2).add_right 1)).sub (hdb.mul (hdb.add_right 1))
+    have h0 : (a₀+1)*(2*b₀+1)-b₀*(b₀+1) = -M := by dsimp only [a₀,b₀]; ring
+    rw [h0,← hc] at h1
+    obtain ⟨j,hj⟩ := Int.modEq_iff_dvd.mp h1
+    have hce : (c:ℤ) = -M+D*j := by linarith only [hj]
+    have hcopp : IsCoprime D (c:ℤ) := by
+      rw [hce]
+      exact hcop.isCoprime.neg_right.add_mul_left_right j
+    have hμ : μ ∈ T := ⟨hcopp.natCoprime.symm,hmod⟩
+    have hw := hB (Set.mem_image_of_mem (fun μ : YoungDiagram => μ.rowLen 0) hμ)
+    change μ.rowLen 0 ≤ B at hw
+    rw [show μ.rowLen 0 = a from rowLen_fromRows_cons _ _] at hw
+    omega
+  convert hinf using 1
+  ext μ
+  dsimp only [T,D,R,M,S]
+  simp only [neg_neg,Nat.cast_mul]
+
+/-- Positive rational numbers with denominator prime to three have infinitely
+many matching tails with coprime periods, including arbitrary even denominators. -/
+theorem infinite_positive_rational_matches_prime_to_three (d r : ℕ) (hd : 0 < d)
+    (hr : 0 < r) (hp : ¬3 ∣ d) :
+    {μ : YoungDiagram | (subdiagramCount μ).Coprime d ∧
+      (d:ℤ)*(tailBase μ:ℤ) ≡ (r:ℤ) [ZMOD (subdiagramCount μ:ℤ)]}.Infinite := by
+  have hc : 6 ∣ d*(1+1)*(4*1+5) := ⟨3*d,by ring⟩
+  have h := infinite_positive_rational_matches_from_signed_seed d 1 r hd (by decide) hr (by simp) hc (by
+    dsimp
+    apply nonsquare_of_three_dvd_l (show ¬ (3:ℤ) ∣ (d:ℤ) by exact_mod_cast hp)
+    exact ⟨2*(d:ℤ)+8*(r:ℤ),by ring⟩)
+  simpa only [one_mul] using h
+
+/-- The signed seed with period minus the numerator works uniformly for positive
+fractions at least three quarters. -/
+theorem infinite_positive_rational_matches_of_large_numerator (d r : ℕ) (hd : 0 < d)
+    (hcop : d.Coprime r) (hsize : 3*d ≤ 4*r) :
+    {μ : YoungDiagram | (subdiagramCount μ).Coprime d ∧
+      (d:ℤ)*(tailBase μ:ℤ) ≡ (r:ℤ) [ZMOD (subdiagramCount μ:ℤ)]}.Infinite := by
+  have hr : 0 < r := by omega
+  by_cases h3 : 3 ∣ d
+  · by_cases hdodd : Odd d
+    · exact (infinite_odd_rational_matches d (r:ℤ) hdodd (by simpa only [Int.natAbs_natCast] using hcop))
+    have h6 : 6 ∣ d := (by decide : Nat.Coprime 2 3).mul_dvd_of_dvd_of_dvd
+      (even_iff_two_dvd.mp (Nat.not_odd_iff_even.mp hdodd)) h3
+    have hc : 6 ∣ d*(r+1)*(4*r+5) := (h6.mul_right _).mul_right _
+    have h := infinite_positive_rational_matches_from_signed_seed d r 1 hd hr (by decide) hcop hc (by
+      let L : ℤ := (4*(r:ℤ)+2)*d+24
+      let Δ := L^2+12*(d:ℤ)^2
+      change ¬ IsSquare Δ
+      have hdZ : 0 < (d:ℤ) := by exact_mod_cast hd
+      have hrZ : 0 < (r:ℤ) := by exact_mod_cast hr
+      have hsZ : 3*(d:ℤ) ≤ 4*(r:ℤ) := by exact_mod_cast hsize
+      have hl₀ : 0 ≤ L := by dsimp only [L]; positivity
+      have hl : 3*(d:ℤ)^2 ≤ L := by
+        dsimp only [L]
+        nlinarith only [mul_le_mul_of_nonneg_right hsZ hdZ.le,hdZ]
+      have hLe : (2:ℤ)∣L := ⟨(2*(r:ℤ)+1)*d+12,by dsimp only [L]; ring⟩
+      have hDe : (2:ℤ)∣Δ := by
+        exact (show (2:ℤ)∣L^2 by rw [pow_two]; exact hLe.mul_right L).add
+          ((by decide : (2:ℤ)∣12).mul_right _)
+      apply not_isSquare_between_even_squares hl₀ hLe hDe
+      · dsimp only [Δ]
+        nlinarith only [sq_pos_of_pos hdZ]
+      · dsimp only [Δ]
+        nlinarith only [hl])
+    simpa only [mul_one] using h
+  · exact infinite_positive_rational_matches_prime_to_three d r hd hr h3
+
+end SignedPositiveRationalResidues
 
 end A116473FirstRow
