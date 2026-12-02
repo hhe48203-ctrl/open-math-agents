@@ -5828,21 +5828,17 @@ theorem twice_card_dyadic_exponent_representations_le (E : ℕ) (S : Finset (ℕ
     (fun z => extendTail_wide (2 ^ E) (μ z)) hinj
   rwa [Nat.card_eq_fintype_card (α := J), Fintype.card_coe] at hcount
 
-/-- Positive solutions to the cubic equation on the exponent provide a
-pointwise lower bound at powers of two. -/
-theorem twice_ncard_dyadic_cubic_representations_le (E : ℕ) :
-    2 * Set.ncard {z : ℕ × ℕ × ℕ | 2 ≤ z.1 ∧ 0 < z.2.1 ∧ 0 < z.2.2 ∧
-      E + 1 = z.1 + z.2.1 + z.1 * z.2.1 * z.2.2} ≤
-      Set.ncard {μ : YoungDiagram | subdiagramCount μ = 2 ^ E} := by
+/-- The positive cubic representations of `E + 1` with first coordinate at least two. -/
+def dyadicCubicRepresentations (E : ℕ) : Set (ℕ × ℕ × ℕ) :=
+  {z | 2 ≤ z.1 ∧ 0 < z.2.1 ∧ 0 < z.2.2 ∧ E + 1 = z.1 + z.2.1 + z.1 * z.2.1 * z.2.2}
+
+private theorem dyadicCubicRepresentations_finite (E : ℕ) : (dyadicCubicRepresentations E).Finite := by
   let box := (Finset.range (E + 1)) ×ˢ ((Finset.range (E + 1)) ×ˢ (Finset.range (E + 1)))
-  let test (z : ℕ × ℕ × ℕ) : Prop := 2 ≤ z.1 ∧ 0 < z.2.1 ∧ 0 < z.2.2 ∧
-    E + 1 = z.1 + z.2.1 + z.1 * z.2.1 * z.2.2
   classical
-  let U := box.filter test
-  have he : (U : Set (ℕ × ℕ × ℕ)) = {z | test z} := by
+  let U := box.filter (· ∈ dyadicCubicRepresentations E)
+  have he : (U : Set (ℕ × ℕ × ℕ)) = dyadicCubicRepresentations E := by
     ext ⟨q,d,k⟩
-    simp only [U, box, Finset.mem_coe, Finset.mem_filter, Finset.mem_product, Finset.mem_range,
-      Set.mem_ofPred_eq]
+    simp only [U, box, Finset.mem_coe, Finset.mem_filter, Finset.mem_product, Finset.mem_range]
     refine ⟨And.right, ?_⟩
     rintro ⟨hq, hd, hk, h⟩
     change 2 ≤ q at hq
@@ -5852,11 +5848,21 @@ theorem twice_ncard_dyadic_cubic_representations_le (E : ℕ) :
     have hl : k ≤ q*d*k := by
       simpa only [one_mul] using Nat.mul_le_mul_right k (show 1 ≤ q*d from Nat.mul_pos (by omega) hd)
     exact ⟨⟨by omega, by omega, by omega⟩, hq, hd, hk, h⟩
-  change 2 * Set.ncard {z | test z} ≤ _
-  rw [← he, Set.ncard_coe_finset]
+  exact he ▸ Finset.finite_toSet U
+
+/-- Positive solutions to the cubic equation on the exponent provide a
+pointwise lower bound at powers of two. -/
+theorem twice_ncard_dyadic_cubic_representations_le (E : ℕ) :
+    2 * Set.ncard {z : ℕ × ℕ × ℕ | 2 ≤ z.1 ∧ 0 < z.2.1 ∧ 0 < z.2.2 ∧
+      E + 1 = z.1 + z.2.1 + z.1 * z.2.1 * z.2.2} ≤
+      Set.ncard {μ : YoungDiagram | subdiagramCount μ = 2 ^ E} := by
+  change 2 * (dyadicCubicRepresentations E).ncard ≤ _
+  have hfin := dyadicCubicRepresentations_finite E
+  rw [Set.ncard_eq_toFinset_card _ hfin]
+  let U := hfin.toFinset
   apply twice_card_dyadic_exponent_representations_le E U
   intro z hz
-  obtain ⟨hq, hd, hk, h⟩ := (Finset.mem_filter.mp hz).2
+  obtain ⟨hq, hd, hk, h⟩ := hfin.mem_toFinset.mp hz
   refine ⟨hq, hd, hk, ?_⟩
   have he' : z.1 * (1 + z.2.1 * z.2.2) = z.1 + z.1 * z.2.1 * z.2.2 := by ring
   rw [he']
@@ -5920,5 +5926,182 @@ theorem oddpart_pred_exponent_divisor_lower_bound_at_two_pow {E : ℕ} (hE : 2 �
   rwa [hc] at h
 
 end DyadicExponentRepresentations
+
+section CubicFibers
+
+private theorem colLen_extendCol_zero (μ : YoungDiagram) (b : ℕ) :
+    (extendCol μ b).colLen 0 = μ.colLen 0 + b := by
+  rw [extendCol, YoungDiagram.colLen_transpose, extendRow, rowLen_prependRow,
+    YoungDiagram.rowLen_transpose]
+
+private theorem rowLen_two_rows_extended_arms_one {u : ℕ} (hu : 0 < u) (a b : ℕ) :
+    (extendRow (extendCol (fromRows [u,u]) b) a).rowLen 1 = u := by
+  apply eq_of_lt_iff_lt
+  intro j
+  rw [← YoungDiagram.mem_iff_lt_rowLen, mem_extendRow, mem_extendCol]
+  have hcell : (1, j) ∈ fromRows [u,u] ↔ j < u := by
+    change (1, j) ∈ fromRows (List.replicate 2 u) ↔ j < u
+    rw [mem_replicated_rows, and_iff_right (by decide : 1 < 2)]
+  simp only [hcell, one_ne_zero, false_and, or_false]
+  constructor
+  · rintro (hj | ⟨rfl, _⟩)
+    · exact hj
+    · exact hu
+  · exact Or.inl
+
+private theorem colLen_two_rows_extended_arms_zero {u : ℕ} (hu : 0 < u) (a b : ℕ) :
+    (extendRow (extendCol (fromRows [u,u]) b) a).colLen 0 = 2 + b := by
+  apply eq_of_lt_iff_lt
+  intro i
+  rw [← YoungDiagram.mem_iff_lt_colLen, mem_extendRow, YoungDiagram.mem_iff_lt_colLen,
+    colLen_extendCol_zero]
+  have height : (fromRows [u,u]).colLen 0 = 2 := colLen_replicated_rows u 2 hu
+  rw [height]
+  exact or_iff_left_of_imp fun h => h.1 ▸ (by omega)
+
+private theorem subdiagramCount_cubic_arms {u v L : ℕ} (hu : 0 < u) (huv : u < v)
+    (hodd : (u + v) % 2 = 1) (hL : 0 < L) :
+    2 * subdiagramCount
+      (extendRow (extendCol (fromRows [u,u]) (L - 1)) ((v - u - 1) / 2)) =
+      1 + u + v + u * v * L := by
+  rw [subdiagramCount_two_rows_extended_arms u hu,
+    show u + 1 + 2 * ((v - u - 1) / 2) = v by omega,
+    show u + 1 + u * (L - 1) = 1 + u * L by
+      calc
+        u + 1 + u * (L - 1) = 1 + u * ((L - 1) + 1) := by ring
+        _ = 1 + u * L := by rw [Nat.sub_add_cancel hL]]
+  ring
+
+/-- The solutions to `2*n = 1 + u + v + u*v*L` with ordered positive `u,v`
+of opposite parity and positive `L`. -/
+def cubicArmRepresentations (n : ℕ) : Set (ℕ × ℕ × ℕ) :=
+  {z | 0 < z.1 ∧ z.1 < z.2.1 ∧ (z.1 + z.2.1) % 2 = 1 ∧ 0 < z.2.2 ∧
+    2 * n = 1 + z.1 + z.2.1 + z.1 * z.2.1 * z.2.2}
+
+private noncomputable def cubicArmDiagram (u v L : ℕ) : YoungDiagram :=
+  extendRow (extendCol (fromRows [u,u]) (L - 1)) ((v - u - 1) / 2)
+
+private theorem cubicArmDiagram_rowLen_zero {u v L : ℕ} (hu : 0 < u) :
+    (cubicArmDiagram u v L).rowLen 0 = u + (v - u - 1) / 2 := by
+  rw [cubicArmDiagram, rowLen_extend_arms_of_pos _ _ _ (by simpa), rowLen_fromRows_cons]
+
+private theorem cubicArmDiagram_rowLen_two (u v L : ℕ) : (cubicArmDiagram u v L).rowLen 2 ≤ 1 := by
+  by_contra! h
+  have hc : (2, 1) ∈ cubicArmDiagram u v L := YoungDiagram.mem_iff_lt_rowLen.mpr h
+  have hcore : (2, 1) ∉ fromRows [u,u] := by
+    intro hcell
+    have hrep : (2, 1) ∈ fromRows (List.replicate 2 u) := hcell
+    exact (lt_irrefl 2) (mem_replicated_rows.mp hrep).1
+  simp [cubicArmDiagram, mem_extendRow, mem_extendCol, hcore] at hc
+
+private theorem eq_of_top_two_rows_first_col {μ ν : YoungDiagram}
+    (h0 : μ.rowLen 0 = ν.rowLen 0) (h1 : μ.rowLen 1 = ν.rowLen 1)
+    (hh : μ.colLen 0 = ν.colLen 0) (hμ : μ.rowLen 2 ≤ 1) (hν : ν.rowLen 2 ≤ 1) : μ = ν := by
+  apply SetLike.ext
+  rintro ⟨i,j⟩
+  by_cases hj : j = 0
+  · subst j
+    simp only [YoungDiagram.mem_iff_lt_colLen, hh]
+  by_cases hi0 : i = 0
+  · subst i
+    simp only [YoungDiagram.mem_iff_lt_rowLen, h0]
+  by_cases hi1 : i = 1
+  · subst i
+    simp only [YoungDiagram.mem_iff_lt_rowLen, h1]
+  rw [YoungDiagram.mem_iff_lt_rowLen, YoungDiagram.mem_iff_lt_rowLen]
+  have hbμ := μ.rowLen_anti 2 i (by omega)
+  have hbν := ν.rowLen_anti 2 i (by omega)
+  omega
+
+/-- The cubic representations count the diagrams with a nonempty second row
+and at most one column below the second row. -/
+theorem subdiagramCount_cubic_arm_fiber_eq (n : ℕ) :
+    Set.ncard {μ : YoungDiagram | subdiagramCount μ = n ∧ 0 < μ.rowLen 1 ∧ μ.rowLen 2 ≤ 1} =
+      (cubicArmRepresentations n).ncard := by
+  let T := {μ : YoungDiagram | subdiagramCount μ = n ∧ 0 < μ.rowLen 1 ∧ μ.rowLen 2 ≤ 1}
+  let J := cubicArmRepresentations n
+  let f (z : J) : T := ⟨cubicArmDiagram z.val.1 z.val.2.1 z.val.2.2, by
+    obtain ⟨hu, huv, hodd, hL, hn⟩ := z.property
+    refine ⟨?_, ?_, cubicArmDiagram_rowLen_two _ _ _⟩
+    · exact Nat.eq_of_mul_eq_mul_left (by decide : 0 < 2)
+        ((subdiagramCount_cubic_arms hu huv hodd hL).trans hn.symm)
+    · simpa only [cubicArmDiagram, rowLen_two_rows_extended_arms_one hu] using hu⟩
+  have hinj : Function.Injective f := by
+    intro s t h
+    obtain ⟨hsu, hsup, hso, hsL, _⟩ := s.property
+    obtain ⟨htu, htup, hto, htL, _⟩ := t.property
+    have he : cubicArmDiagram s.val.1 s.val.2.1 s.val.2.2 =
+        cubicArmDiagram t.val.1 t.val.2.1 t.val.2.2 := congrArg Subtype.val h
+    have hu : s.val.1 = t.val.1 := by
+      simpa only [cubicArmDiagram, rowLen_two_rows_extended_arms_one hsu,
+        rowLen_two_rows_extended_arms_one htu] using congrArg (fun ν : YoungDiagram => ν.rowLen 1) he
+    have hv : s.val.2.1 = t.val.2.1 := by
+      have hh := congrArg (fun ν : YoungDiagram => ν.rowLen 0) he
+      rw [cubicArmDiagram_rowLen_zero hsu, cubicArmDiagram_rowLen_zero htu] at hh
+      omega
+    have hL : s.val.2.2 = t.val.2.2 := by
+      have hh := congrArg (fun ν : YoungDiagram => ν.colLen 0) he
+      rw [cubicArmDiagram, cubicArmDiagram, colLen_two_rows_extended_arms_zero hsu,
+        colLen_two_rows_extended_arms_zero htu] at hh
+      omega
+    exact Subtype.ext (Prod.ext hu (Prod.ext hv hL))
+  have hsurj : Function.Surjective f := by
+    intro y
+    obtain ⟨hc, hu, hthin⟩ := y.property
+    let u := y.val.rowLen 1
+    let w := y.val.rowLen 0
+    let v := 2 * w + 1 - u
+    let L := y.val.colLen 0 - 1
+    have huw : u ≤ w := y.val.rowLen_anti 0 1 (by decide)
+    have hh : 1 < y.val.colLen 0 := YoungDiagram.mem_iff_lt_colLen.mp
+      (YoungDiagram.mem_iff_lt_rowLen.mpr hu : (1, 0) ∈ y.val)
+    have huv : u < v := by dsimp [v]; omega
+    have hodd : (u + v) % 2 = 1 := by dsimp [v]; omega
+    have hL : 0 < L := by dsimp [L]; omega
+    have he : cubicArmDiagram u v L = y.val := by
+      apply eq_of_top_two_rows_first_col
+      · rw [cubicArmDiagram_rowLen_zero hu]
+        change u + (v - u - 1) / 2 = w
+        dsimp only [v]
+        omega
+      · exact rowLen_two_rows_extended_arms_one hu _ _
+      · rw [cubicArmDiagram, colLen_two_rows_extended_arms_zero hu]
+        dsimp only [L]
+        omega
+      · exact cubicArmDiagram_rowLen_two _ _ _
+      · exact hthin
+    have hf : 2 * n = 1 + u + v + u * v * L := by
+      have h := subdiagramCount_cubic_arms hu huv hodd hL
+      change 2 * subdiagramCount (cubicArmDiagram u v L) = _ at h
+      rwa [he, hc] at h
+    exact ⟨⟨(u,v,L), hu, huv, hodd, hL, hf⟩, Subtype.ext he⟩
+  simpa only [Nat.card_coe_set_eq] using (Nat.card_congr (Equiv.ofBijective f ⟨hinj, hsurj⟩)).symm
+
+/-- The cubic representations give a pointwise lower bound for the full fiber. -/
+theorem ncard_cubic_arm_representations_le (n : ℕ) :
+    (cubicArmRepresentations n).ncard ≤ Set.ncard {μ : YoungDiagram | subdiagramCount μ = n} := by
+  rw [← subdiagramCount_cubic_arm_fiber_eq]
+  exact Set.ncard_le_ncard (fun _ h => h.1) (subdiagramCount_fiber_finite n)
+
+/-- Ordinary cubic arm representations also give two distinct diagrams apiece at
+`2^(2*n-2)`. Swapping their first two coordinates puts them in the required order. -/
+theorem twice_ncard_cubic_arm_representations_le_dyadic {n : ℕ} (hn : 0 < n) :
+    2 * (cubicArmRepresentations n).ncard ≤
+      Set.ncard {μ : YoungDiagram | subdiagramCount μ = 2 ^ (2 * n - 2)} := by
+  let swap (z : ℕ × ℕ × ℕ) := (z.2.1, z.1, z.2.2)
+  have hinj : Function.Injective swap :=
+    (show Function.Involutive swap from fun _ => rfl).injective
+  have hc : (cubicArmRepresentations n).ncard ≤ (dyadicCubicRepresentations (2*n-2)).ncard := by
+    apply Set.ncard_le_ncard_of_injOn swap _ hinj.injOn (dyadicCubicRepresentations_finite _)
+    intro z hz
+    obtain ⟨hu, huv, _, hL, he⟩ := hz
+    change 2 ≤ z.2.1 ∧ 0 < z.1 ∧ 0 < z.2.2 ∧
+      (2*n-2)+1 = z.2.1 + z.1 + z.2.1*z.1*z.2.2
+    refine ⟨by omega, hu, hL, ?_⟩
+    rw [add_comm z.2.1 z.1, mul_comm z.2.1 z.1]
+    omega
+  exact (Nat.mul_le_mul_left 2 hc).trans (twice_ncard_dyadic_cubic_representations_le _)
+
+end CubicFibers
 
 end A116473FirstRow
