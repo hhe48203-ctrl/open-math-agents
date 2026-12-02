@@ -2406,63 +2406,69 @@ section PellResidueLifting
 
 open Pell
 
-private def threeRowsPeriodEquation (R l a b : ℤ) : Prop :=
+private def threeRowsScaledEquation (d R l a b : ℤ) : Prop :=
   let q := 2 * b + 1
   let x := 4 * (a + 1) - q
-  x * (3 * x + 96 * R - l * q) = q ^ 2 + l + 2
+  x * (3 * d * x + 96 * R - l * q) = d * q ^ 2 + l + 2 * d
 
-private theorem discriminant_not_square {l : ℤ} (hl : 6 ≤ l) :
-    ¬ IsSquare (l ^ 2 + 12) := by
+private theorem scaled_discriminant_not_square {d l : ℤ} (hd : 0 < d)
+    (hl : 6 * d ^ 2 ≤ l) : ¬ IsSquare (l ^ 2 + 12 * d ^ 2) := by
   rintro ⟨t, ht⟩
-  have he : |t| ^ 2 = l ^ 2 + 12 := by rw [sq_abs, sq, ← ht]
+  have he : |t| ^ 2 = l ^ 2 + 12 * d ^ 2 := by rw [sq_abs, sq, ← ht]
+  have hd2 : 0 < d ^ 2 := sq_pos_of_ne_zero hd.ne'
+  have hl₀ : 0 ≤ l := by linarith
   have hl' : l < |t| := by
     by_contra! hle
     have h := pow_le_pow_left₀ (abs_nonneg t) hle 2
     rw [he] at h
-    omega
+    linarith
   have h := pow_le_pow_left₀ (show 0 ≤ l + 1 by omega) (show l + 1 ≤ |t| by omega) 2
   rw [he] at h
   nlinarith
 
+set_option maxHeartbeats 800000 in
 /-- A positive seed for the three-row equation lifts to arbitrarily large rows in the
 same congruence classes. -/
-private theorem lift_threeRowsPeriodEquation (R l : ℤ) (hl : 6 ≤ l)
-    {a₀ b₀ : ℕ} (hab : b₀ ≤ a₀) (hseed : threeRowsPeriodEquation R l a₀ b₀)
-    (hu₀ : 0 < (l ^ 2 + 12) * (2 * (b₀ : ℤ) + 1) - 96 * R * l)
-    (hz₀ : 0 < 6 * (4 * ((a₀ : ℤ) + 1) - (2 * (b₀ : ℤ) + 1)) + 96 * R -
+private theorem lift_threeRowsScaledEquation (den : ℕ) (hden : 0 < den) (R l : ℤ)
+    (hl : 6 * (den : ℤ) ^ 2 ≤ l)
+    {a₀ b₀ : ℕ} (hab : b₀ ≤ a₀) (hseed : threeRowsScaledEquation den R l a₀ b₀)
+    (hu₀ : 0 < (l ^ 2 + 12 * (den : ℤ) ^ 2) * (2 * (b₀ : ℤ) + 1) - 96 * R * l)
+    (hz₀ : 0 < 6 * (den : ℤ) * (4 * ((a₀ : ℤ) + 1) - (2 * (b₀ : ℤ) + 1)) + 96 * R -
       l * (2 * (b₀ : ℤ) + 1))
     (P : ℕ) (hP : 0 < P) (N : ℕ) :
     ∃ a b : ℕ, b₀ + N ≤ b ∧ b ≤ a ∧ a₀ ≡ a [MOD P] ∧ b₀ ≡ b [MOD P] ∧
-      threeRowsPeriodEquation R l a b := by
-  let D := l ^ 2 + 12
+      threeRowsScaledEquation den R l a b := by
+  let d : ℤ := den
+  have hd : 0 < d := by dsimp [d]; exact_mod_cast hden
+  let D := l ^ 2 + 12 * d ^ 2
   let B := 96 * R * l
-  let C := (96 * R) ^ 2 + 12 * (l + 2)
+  let C := (96 * R) ^ 2 + 12 * d * (l + 2 * d)
   let q₀ := 2 * (b₀ : ℤ) + 1
   let x₀ := 4 * ((a₀ : ℤ) + 1) - q₀
   let u₀ := D * q₀ - B
-  let z₀ := 6 * x₀ + 96 * R - l * q₀
+  let z₀ := 6 * d * x₀ + 96 * R - l * q₀
   have hD : 0 < D := by dsimp [D]; positivity
-  have hDsq : ¬ IsSquare D := discriminant_not_square hl
+  have hDsq : ¬ IsSquare D := scaled_discriminant_not_square hd hl
   have hs : u₀ ^ 2 - D * z₀ ^ 2 = B ^ 2 - D * C := by
-    change x₀ * (3 * x₀ + 96 * R - l * q₀) = q₀ ^ 2 + l + 2 at hseed
+    change x₀ * (3 * d * x₀ + 96 * R - l * q₀) = d * q₀ ^ 2 + l + 2 * d at hseed
     dsimp only [u₀, z₀, B, C]
-    have hD' : D = l ^ 2 + 12 := rfl
-    linear_combination -12 * D * hseed + D * q₀ ^ 2 * hD'
-  let L := 24 * D.natAbs * P
-  have hcastL : (L : ℤ) = 24 * D * (P : ℤ) := by dsimp [L]; push_cast; rw [abs_of_nonneg hD.le]
-  have hL : 0 < L := Nat.mul_pos (Nat.mul_pos (by decide) (Int.natAbs_pos.mpr hD.ne')) hP
+    have hD' : D = l ^ 2 + 12 * d ^ 2 := rfl
+    linear_combination -12 * d * D * hseed + D * q₀ ^ 2 * hD'
+  let L := 24 * den * D.natAbs * P
+  have hcastL : (L : ℤ) = 24 * d * D * (P : ℤ) := by dsimp [L]; push_cast; rw [abs_of_nonneg hD.le]
+  have hL : 0 < L := Nat.mul_pos (Nat.mul_pos (Nat.mul_pos (by decide) hden) (Int.natAbs_pos.mpr hD.ne')) hP
   have : NeZero L := ⟨hL.ne'⟩
   obtain ⟨u, z, hu, hz, hum, hzm, hnorm⟩ :=
     pell_orbit hD hDsq L u₀ z₀ hu₀ hz₀ (D.natAbs * (2 * N))
   obtain ⟨j, hj⟩ := hum.symm.dvd
   obtain ⟨k, hk⟩ := hzm.symm.dvd
   rw [hcastL] at hj hk
-  let q := q₀ + 24 * (P : ℤ) * j
+  let q := q₀ + 24 * d * (P : ℤ) * j
   let x := x₀ + 4 * (P : ℤ) * (D * k + l * j)
   have huq : u = D * q - B := by
     dsimp only [q, u₀] at *
     linear_combination hj
-  have hzq : z = 6 * x + 96 * R - l * q := by
+  have hzq : z = 6 * d * x + 96 * R - l * q := by
     dsimp only [x, q, z₀] at *
     linear_combination hk
   have hq : q₀ + 2 * (N : ℤ) ≤ q := by
@@ -2473,22 +2479,31 @@ private theorem lift_threeRowsPeriodEquation (R l : ℤ) (hl : 6 ≤ l)
     apply (mul_le_mul_iff_right₀ hD).mp
     nlinarith
   have hx : x₀ + (q - q₀) ≤ x := by
-    have hh := mul_nonneg (show 0 ≤ l - 6 by omega) (show 0 ≤ q - q₀ by omega)
-    dsimp only [z₀] at hz
-    nlinarith
+    have hl' : 6 * d ≤ l := by
+      nlinarith only [hl, mul_nonneg hd.le (show 0 ≤ d - 1 by omega)]
+    have hh := mul_le_mul_of_nonneg_right hl' (show 0 ≤ q - q₀ by omega)
+    have hz' : 6 * d * x₀ + l * (q - q₀) ≤ 6 * d * x := by
+      dsimp only [z₀] at hz
+      linarith only [hz, hzq]
+    have hmul : 6 * d * (x₀ + (q - q₀)) ≤ 6 * d * x := calc
+      6 * d * (x₀ + (q - q₀)) = 6 * d * x₀ + (6 * d) * (q - q₀) := by ring
+      _ ≤ 6 * d * x₀ + l * (q - q₀) := add_le_add_right hh _
+      _ ≤ 6 * d * x := hz'
+    exact (mul_le_mul_iff_right₀ (show 0 < 6 * d by positivity)).mp hmul
   have hzsq : z ^ 2 = D * q ^ 2 - 2 * B * q + C := by
     rw [huq, hs] at hnorm
     have he : D * (z ^ 2 - (D * q ^ 2 - 2 * B * q + C)) = 0 := by
       linear_combination -hnorm
     exact sub_eq_zero.mp ((mul_eq_zero.mp he).resolve_left hD.ne')
-  have hxy : x * (3 * x + 96 * R - l * q) = q ^ 2 + l + 2 := by
+  have hxy : x * (3 * d * x + 96 * R - l * q) = d * q ^ 2 + l + 2 * d := by
     rw [hzq] at hzsq
     dsimp only [D, B, C] at hzsq
-    have he : 12 * (x * (3 * x + 96 * R - l * q) - (q ^ 2 + l + 2)) = 0 := by
+    have he : 12 * d * (x * (3 * d * x + 96 * R - l * q) - (d * q ^ 2 + l + 2 * d)) = 0 := by
       linear_combination hzsq
-    omega
-  let a := (a₀ : ℤ) + (P : ℤ) * (D * k + l * j + 6 * j)
-  let b := (b₀ : ℤ) + 12 * (P : ℤ) * j
+    have hf := (mul_eq_zero.mp he).resolve_left (show 12 * d ≠ 0 by positivity)
+    exact sub_eq_zero.mp hf
+  let a := (a₀ : ℤ) + (P : ℤ) * (D * k + l * j + 6 * d * j)
+  let b := (b₀ : ℤ) + 12 * d * (P : ℤ) * j
   have hqb : q = 2 * b + 1 := by dsimp only [q, q₀, b]; ring
   have hxa : x = 4 * (a + 1) - q := by dsimp only [x, x₀, a, q]; ring
   have hb : (b₀ : ℤ) + (N : ℤ) ≤ b := by dsimp only [q₀] at hq; omega
@@ -2496,9 +2511,9 @@ private theorem lift_threeRowsPeriodEquation (R l : ℤ) (hl : 6 ≤ l)
   have hbcast : (b.toNat : ℤ) = b := Int.toNat_of_nonneg (by omega)
   have hacast : (a.toNat : ℤ) = a := Int.toNat_of_nonneg (by omega)
   have ham : (a₀ : ℤ) ≡ a [ZMOD (P : ℤ)] := Int.modEq_iff_dvd.mpr
-    ⟨D * k + l * j + 6 * j, by dsimp only [a]; ring⟩
+    ⟨D * k + l * j + 6 * d * j, by dsimp only [a]; ring⟩
   have hbm : (b₀ : ℤ) ≡ b [ZMOD (P : ℤ)] := Int.modEq_iff_dvd.mpr
-    ⟨12 * j, by dsimp only [b]; ring⟩
+    ⟨12 * d * j, by dsimp only [b]; ring⟩
   refine ⟨a.toNat, b.toNat, ?_, ?_, ?_, ?_, ?_⟩
   · exact_mod_cast (show (b₀ : ℤ) + (N : ℤ) ≤ (b.toNat : ℤ) by rwa [hbcast])
   · exact_mod_cast (show (b.toNat : ℤ) ≤ (a.toNat : ℤ) by rwa [hbcast, hacast])
@@ -2506,14 +2521,14 @@ private theorem lift_threeRowsPeriodEquation (R l : ℤ) (hl : 6 ≤ l)
     rwa [hacast]
   · apply Int.natCast_modEq_iff.mp
     rwa [hbcast]
-  · dsimp only [threeRowsPeriodEquation]
+  · dsimp only [threeRowsScaledEquation]
     rw [hacast, hbcast, ← hqb, ← hxa]
     exact hxy
 
-private theorem three_rows_match_of_lift_equation (r : ℕ) {a b : ℕ} (hab : b ≤ a) (l : ℤ)
-    (he : threeRowsPeriodEquation (r : ℤ) l a b)
-    (hk : (24 : ℤ) ∣ (l + 6) * (2 * (b : ℤ) + 1) - 96 * (r : ℤ) - 12) :
-    subdiagramCount (fromRows [a,b,1]) ∣ tailBase (fromRows [a,b,1]) + r := by
+private theorem three_rows_scaled_moment_of_lift_equation (d R : ℤ) {a b : ℕ} (hab : b ≤ a)
+    (l : ℤ) (he : threeRowsScaledEquation d R l a b)
+    (hk : (24 : ℤ) ∣ (l + 6 * d) * (2 * (b : ℤ) + 1) - 96 * R - 12 * d) :
+    (subdiagramCount (fromRows [a,b,1]) : ℤ) ∣ d * firstRowSum (fromRows [a,b,1]) - R := by
   let μ := fromRows [a,b,1]
   have hC : (subdiagramCount μ : ℤ) + (b : ℤ) * (b + 1) =
       ((a : ℤ) + 1) * (2 * (b : ℤ) + 1) := by
@@ -2521,95 +2536,184 @@ private theorem three_rows_match_of_lift_equation (r : ℕ) {a b : ℕ} (hab : b
   have hS : 6 * (firstRowSum μ : ℤ) + 2 * (b : ℤ) ^ 3 =
       3 * (2 * (b : ℤ) + 1) * (a : ℤ) * ((a : ℤ) + 1) + 2 * (b : ℤ) := by
     exact_mod_cast (three_rows_moments a b hab).2
-  let K := (l + 6) * (2 * (b : ℤ) + 1) - 96 * (r : ℤ) - 12
-  have hh : 4 * (24 * ((firstRowSum μ : ℤ) - (r : ℤ)) - (subdiagramCount μ : ℤ) * K) = 0 := by
-    dsimp only [threeRowsPeriodEquation] at he
+  let K := (l + 6 * d) * (2 * (b : ℤ) + 1) - 96 * R - 12 * d
+  have hh : 4 * (24 * (d * (firstRowSum μ : ℤ) - R) - (subdiagramCount μ : ℤ) * K) = 0 := by
+    dsimp only [threeRowsScaledEquation] at he
     dsimp only [K]
-    linear_combination 16 * hS - 4 * ((l + 6) * (2 * (b : ℤ) + 1) - 96 * (r : ℤ) - 12) * hC + (2 * (b : ℤ) + 1) * he
+    linear_combination 16 * d * hS - 4 * ((l + 6 * d) * (2 * (b : ℤ) + 1) - 96 * R - 12 * d) * hC + (2 * (b : ℤ) + 1) * he
   obtain ⟨t, ht⟩ := hk
   have ht' : K = 24 * t := ht
   rw [ht'] at hh
-  have hh' : (firstRowSum μ : ℤ) - (r : ℤ) = (subdiagramCount μ : ℤ) * t := by
-    have he' : 96 * ((firstRowSum μ : ℤ) - (r : ℤ) - (subdiagramCount μ : ℤ) * t) = 0 := by
+  have hh' : d * (firstRowSum μ : ℤ) - R = (subdiagramCount μ : ℤ) * t := by
+    have he' : 96 * (d * (firstRowSum μ : ℤ) - R - (subdiagramCount μ : ℤ) * t) = 0 := by
       linear_combination hh
     omega
-  apply (dvd_tailBase_add_iff μ r).mpr
-  apply Int.natCast_modEq_iff.mp
-  apply Int.modEq_iff_dvd.mpr
-  exact ⟨-t, by rw [mul_neg]; omega⟩
+  exact ⟨t, hh'⟩
 
-private theorem subdiagramCount_three_rows_modEq {a₀ b₀ a b P : ℕ}
+
+private theorem tailBase_scaled_modEq {d R : ℤ} (μ : YoungDiagram)
+    (h : (subdiagramCount μ : ℤ) ∣ d * (firstRowSum μ : ℤ) - R) :
+    d * (tailBase μ : ℤ) ≡ -R [ZMOD (subdiagramCount μ : ℤ)] := by
+  have hs : (subdiagramCount μ : ℤ) ∣ (tailBase μ : ℤ) + (firstRowSum μ : ℤ) := by
+    rw [← Int.natCast_add, Int.natCast_dvd_natCast]
+    change subdiagramCount μ ∣ subdiagramCount (prependRow (tailWidth μ) μ (tailWidth_le μ)) + firstRowSum μ
+    rw [subdiagramCount_prependRow_add_firstRowSum]
+    exact dvd_mul_left _ _
+  have hdiv := (hs.mul_left d).sub h
+  rw [Int.modEq_iff_dvd, show -R - d * (tailBase μ : ℤ) =
+    -(d * ((tailBase μ : ℤ) + (firstRowSum μ : ℤ)) - (d * (firstRowSum μ : ℤ) - R)) by ring]
+  exact hdiv.neg_right
+
+private lemma subdiagramCount_three_rows_modEq {a₀ b₀ a b P : ℕ}
     (hfits₀ : b₀ ≤ a₀) (hfits : b ≤ a) (ha : a₀ ≡ a [MOD P]) (hb : b₀ ≡ b [MOD P]) :
     subdiagramCount (fromRows [a₀,b₀,1]) ≡ subdiagramCount (fromRows [a,b,1]) [MOD P] := by
   have hh := (ha.add_right 1).mul ((hb.mul_left 2).add_right 1)
   rw [← (three_rows_moments a₀ b₀ hfits₀).1, ← (three_rows_moments a b hfits).1] at hh
   exact (hb.mul (hb.add_right 1)).add_right_cancel hh
 
-private structure ThreeRowResidueSeed (r : ℕ) where
+private structure ThreeRowScaledSeed (d : ℕ) (R : ℤ) where
   a : ℕ
   b : ℕ
   l : ℤ
-  hl : 6 ≤ l
+  hl : 6 * (d : ℤ) ^ 2 ≤ l
   fits : b ≤ a
-  equation : threeRowsPeriodEquation (r : ℤ) l a b
-  orbit_x_pos : 0 < (l ^ 2 + 12) * (2 * (b : ℤ) + 1) - 96 * (r : ℤ) * l
-  orbit_y_pos : 0 < 6 * (4 * ((a : ℤ) + 1) - (2 * (b : ℤ) + 1)) + 96 * (r : ℤ) -
+  equation : threeRowsScaledEquation d R l a b
+  orbit_x_pos : 0 < (l ^ 2 + 12 * (d : ℤ) ^ 2) * (2 * (b : ℤ) + 1) - 96 * R * l
+  orbit_y_pos : 0 < 6 * (d : ℤ) * (4 * ((a : ℤ) + 1) - (2 * (b : ℤ) + 1)) + 96 * R -
     l * (2 * (b : ℤ) + 1)
-  congruence : (24 : ℤ) ∣ (l + 6) * (2 * (b : ℤ) + 1) - 96 * (r : ℤ) - 12
+  congruence : (24 : ℤ) ∣ (l + 6 * (d : ℤ)) * (2 * (b : ℤ) + 1) - 96 * R - 12 * (d : ℤ)
 
-private theorem infinite_lifts_of_threeRowResidueSeed {r : ℕ} (s : ThreeRowResidueSeed r)
-    (P : ℕ) (hP : 0 < P) :
-    {μ : YoungDiagram | subdiagramCount μ ∣ tailBase μ + r ∧
+private theorem infinite_scaled_lifts {d : ℕ} {R : ℤ} (s : ThreeRowScaledSeed d R)
+    (hd : 0 < d) (P : ℕ) (hP : 0 < P) :
+    {μ : YoungDiagram | (d : ℤ) * (tailBase μ : ℤ) ≡ -R [ZMOD (subdiagramCount μ : ℤ)] ∧
       subdiagramCount (fromRows [s.a,s.b,1]) ≡ subdiagramCount μ [MOD P]}.Infinite := by
-  let T : Set YoungDiagram := {μ | subdiagramCount μ ∣ tailBase μ + r ∧
-    subdiagramCount (fromRows [s.a,s.b,1]) ≡ subdiagramCount μ [MOD P]}
+  let T : Set YoungDiagram :=
+    {μ | (d : ℤ) * (tailBase μ : ℤ) ≡ -R [ZMOD (subdiagramCount μ : ℤ)] ∧
+      subdiagramCount (fromRows [s.a,s.b,1]) ≡ subdiagramCount μ [MOD P]}
   intro hf
   obtain ⟨B, hB⟩ := (hf.image fun μ => μ.rowLen 0).bddAbove
   obtain ⟨a, b, hsize, hfits, ha, hb, he⟩ :=
-    lift_threeRowsPeriodEquation (r : ℤ) s.l s.hl s.fits s.equation s.orbit_x_pos
+    lift_threeRowsScaledEquation d hd R s.l s.hl s.fits s.equation s.orbit_x_pos
       s.orbit_y_pos (24 * P) (Nat.mul_pos (by decide) hP) (B + 1)
   have hmod : (s.b : ℤ) ≡ (b : ℤ) [ZMOD 24] := by
     apply Int.natCast_modEq_iff.mpr
     exact hb.of_dvd (dvd_mul_right 24 P)
-  have hz := (((hmod.mul_left 2).add_right 1).mul_left (s.l + 6)).sub_right (96 * (r : ℤ))
-  have hh := (hz.sub_right 12).symm.trans (Int.modEq_zero_iff_dvd.mpr s.congruence)
+  have hz := (((hmod.mul_left 2).add_right 1).mul_left (s.l + 6 * (d : ℤ))).sub_right (96 * R)
+  have hh := (hz.sub_right (12 * (d : ℤ))).symm.trans (Int.modEq_zero_iff_dvd.mpr s.congruence)
   let μ := fromRows [a,b,1]
   have hμ : μ ∈ T := by
-    refine ⟨three_rows_match_of_lift_equation r hfits s.l he (Int.modEq_zero_iff_dvd.mp hh), ?_⟩
+    refine ⟨tailBase_scaled_modEq μ (three_rows_scaled_moment_of_lift_equation d R hfits
+      s.l he (Int.modEq_zero_iff_dvd.mp hh)), ?_⟩
     exact (subdiagramCount_three_rows_modEq s.fits hfits ha hb).of_dvd (dvd_mul_left P 24)
   have hw := hB (Set.mem_image_of_mem (fun μ : YoungDiagram => μ.rowLen 0) hμ)
   change μ.rowLen 0 ≤ B at hw
   rw [show μ.rowLen 0 = a from rowLen_fromRows_cons _ _] at hw
   omega
 
+private abbrev ThreeRowResidueSeed (r : ℕ) := ThreeRowScaledSeed 1 (r : ℤ)
+
+private theorem infinite_lifts_of_threeRowResidueSeed {r : ℕ} (s : ThreeRowResidueSeed r)
+    (P : ℕ) (hP : 0 < P) :
+    {μ : YoungDiagram | subdiagramCount μ ∣ tailBase μ + r ∧
+      subdiagramCount (fromRows [s.a,s.b,1]) ≡ subdiagramCount μ [MOD P]}.Infinite := by
+  apply (infinite_scaled_lifts s (by decide) P hP).mono
+  rintro μ ⟨hm, hc⟩
+  refine ⟨?_, hc⟩
+  rw [Nat.cast_one, one_mul, Int.modEq_iff_dvd, show -(r : ℤ) - (tailBase μ : ℤ) =
+    -((tailBase μ : ℤ) + r) by ring, Int.dvd_neg, ← Int.natCast_add, Int.natCast_dvd_natCast] at hm
+  exact hm
+
+private def positiveHalfResidueSeed : ThreeRowScaledSeed 2 (-1) where
+  a := 480
+  b := 63
+  l := 84
+  hl := by norm_num
+  fits := by decide
+  equation := by norm_num [threeRowsScaledEquation]
+  orbit_x_pos := by norm_num
+  orbit_y_pos := by norm_num
+  congruence := ⟨511, by norm_num⟩
+
+private def negativeHalfResidueSeed (r : ℕ) (hr : 0 < r) : ThreeRowScaledSeed 2 (r : ℤ) where
+  a := r + 3
+  b := 2
+  l := 24 * (r : ℤ) + 12
+  hl := by norm_num; omega
+  fits := by omega
+  equation := by simp only [threeRowsScaledEquation, Nat.cast_add, Nat.cast_ofNat]; ring
+  orbit_x_pos := by
+    push_cast
+    nlinarith [sq_nonneg (r : ℤ)]
+  orbit_y_pos := by push_cast; omega
+  congruence := ⟨(r : ℤ) + 4, by push_cast; ring⟩
+
+private theorem infinite_odd_period_scaled_residue (s : ThreeRowScaledSeed 2 r)
+    (hp : subdiagramCount (fromRows [s.a,s.b,1]) ≡ 1 [MOD 2]) :
+    {μ : YoungDiagram | (subdiagramCount μ).Coprime 2 ∧
+      2 * (tailBase μ : ℤ) ≡ -r [ZMOD (subdiagramCount μ : ℤ)]}.Infinite := by
+  apply (infinite_scaled_lifts s (by decide) 2 (by decide)).mono
+  rintro μ ⟨hm, hc⟩
+  exact ⟨Nat.coprime_of_mul_modEq_one 1 (by simpa only [Nat.mul_one] using hc.symm.trans hp),
+    by simpa only [Nat.cast_ofNat] using hm⟩
+
+/-- Infinitely many odd-period tails have doubled residue one. -/
+theorem infinite_positive_half_residue_matches :
+    {μ : YoungDiagram | (subdiagramCount μ).Coprime 2 ∧
+      2 * (tailBase μ : ℤ) ≡ 1 [ZMOD (subdiagramCount μ : ℤ)]}.Infinite := by
+  have hC : subdiagramCount (fromRows [480,63,1]) = 57055 := by
+    have h := (three_rows_moments 480 63 (by decide)).1
+    generalize subdiagramCount (fromRows [480,63,1]) = C at h ⊢
+    norm_num at h
+    omega
+  have hp : subdiagramCount (fromRows [positiveHalfResidueSeed.a, positiveHalfResidueSeed.b, 1]) ≡
+      1 [MOD 2] := by
+    change subdiagramCount (fromRows [480,63,1]) ≡ 1 [MOD 2]
+    rw [hC]
+    decide
+  simpa only [neg_neg] using infinite_odd_period_scaled_residue positiveHalfResidueSeed hp
+
+/-- Each strictly negative nonintegral half-integer has infinitely many odd-period tails. -/
+theorem infinite_negative_half_residue_matches (r : ℕ) (hr : r % 2 = 1) :
+    {μ : YoungDiagram | (subdiagramCount μ).Coprime 2 ∧
+      2 * (tailBase μ : ℤ) ≡ -(r : ℤ) [ZMOD (subdiagramCount μ : ℤ)]}.Infinite := by
+  have hpos : 0 < r := by omega
+  apply infinite_odd_period_scaled_residue (negativeHalfResidueSeed r hpos)
+  change subdiagramCount (fromRows [r+3,2,1]) ≡ 1 [MOD 2]
+  have hC : subdiagramCount (fromRows [r+3,2,1]) = 5*r+14 := by
+    have h := (three_rows_moments (r+3) 2 (by omega)).1
+    omega
+  rw [hC]
+  change (5 * r + 14) % 2 = 1 % 2
+  omega
+
 private def evenNegativeResidueSeed (t : ℕ) (ht : 0 < t) : ThreeRowResidueSeed (2 * t) where
   a := 2 * t
   b := 1
   l := 72 * (t : ℤ) - 2
-  hl := by omega
+  hl := by norm_num; omega
   fits := by omega
   equation := by
-    simp only [threeRowsPeriodEquation, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one]
+    simp only [threeRowsScaledEquation, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one]
     ring
   orbit_x_pos := by
     push_cast
     nlinarith [mul_nonneg (show 0 ≤ (t : ℤ) by omega) (show 0 ≤ (t : ℤ) by omega)]
-  orbit_y_pos := by push_cast; omega
+  orbit_y_pos := by push_cast; norm_num; omega
   congruence := ⟨(t : ℤ), by push_cast; ring⟩
 
 private def oddNegativeResidueSeed (t : ℕ) : ThreeRowResidueSeed (2 * t + 1) where
   a := 2 * t + 10
   b := 4
   l := 24 * (t : ℤ) + 22
-  hl := by omega
+  hl := by norm_num; omega
   fits := by omega
   equation := by
-    simp only [threeRowsPeriodEquation, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one]
+    simp only [threeRowsScaledEquation, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one]
     ring
   orbit_x_pos := by
     push_cast
     nlinarith [mul_nonneg (show 0 ≤ (t : ℤ) by omega) (show 0 ≤ (t : ℤ) by omega)]
-  orbit_y_pos := by push_cast; omega
+  orbit_y_pos := by push_cast; norm_num; omega
   congruence := ⟨(t : ℤ) + 6, by push_cast; ring⟩
 
 /-- The starting period of the odd-period Pell construction for the residue `-r`. -/
@@ -3211,5 +3315,105 @@ theorem infinite_profile_matches_of_bounded_prime_residues (R : ResidueProfile) 
     · exact hp.2.trans (Nat.mod_eq_of_lt hzp).symm
 
 end UnboundedAgreement
+
+section HalfIntegerProfiles
+
+open Filter
+
+private theorem tailMatches_of_scaled_modEq {d n : ℕ} {z : ℤ} {μ : YoungDiagram}
+    (hcop : (subdiagramCount μ).Coprime d)
+    (h₁ : (d : ℤ) * (tailBase μ : ℤ) ≡ z [ZMOD (subdiagramCount μ : ℤ)])
+    (h₂ : (d : ℤ) * (n : ℤ) ≡ z [ZMOD (subdiagramCount μ : ℤ)]) : tailMatches μ n := by
+  have h := h₁.trans h₂.symm
+  rw [← Int.natCast_mul, ← Int.natCast_mul, Int.natCast_modEq_iff] at h
+  exact Nat.ModEq.cancel_left_of_coprime hcop h
+
+private theorem profileMatches_of_scaled_modEq (R : ResidueProfile) {d : ℕ} {z : ℤ} {μ : YoungDiagram}
+    (hcop : (subdiagramCount μ).Coprime d)
+    (h₁ : (d : ℤ) * (tailBase μ : ℤ) ≡ z [ZMOD (subdiagramCount μ : ℤ)])
+    (h₂ : (d : ℤ) * (R.value (subdiagramCount μ) : ℤ) ≡ z [ZMOD (subdiagramCount μ : ℤ)]) :
+    profileMatches R μ := by
+  have h := tailMatches_of_scaled_modEq hcop h₁ h₂
+  unfold tailMatches Nat.ModEq at h
+  rwa [Nat.mod_eq_of_lt (R.value_lt _ (count_pos μ))] at h
+
+/-- If a profile takes the value `z / 2` at every odd modulus, it matches infinitely
+many tails. This includes both signs and permits an arbitrary component at two. -/
+theorem infinite_profile_matches_agree_with_half_integer (R : ResidueProfile) (z : ℤ)
+    (h : ∀ m : ℕ, 0 < m → m.Coprime 2 → 2 * (R.value m : ℤ) ≡ z [ZMOD (m : ℤ)]) :
+    {μ | profileMatches R μ}.Infinite := by
+  by_cases hz : 2 ∣ z
+  · obtain ⟨t, rfl⟩ := hz
+    apply (infinite_integer_profile_matches_prime_to_six t).mono
+    rintro μ ⟨hc, hm⟩
+    have hcop := hc.coprime_dvd_right (show 2 ∣ 6 by decide)
+    apply profileMatches_of_scaled_modEq R hcop
+      ((profileMatches_integer_iff _ _).mp hm |>.mul_left 2)
+    exact h _ (count_pos μ) hcop
+  by_cases hone : z = 1
+  · subst z
+    apply infinite_positive_half_residue_matches.mono
+    rintro μ ⟨hc, hm⟩
+    exact profileMatches_of_scaled_modEq R hc hm (h _ (count_pos μ) hc)
+  by_cases hneg : z < 0
+  · let r := (-z).toNat
+    have he : z = -(r : ℤ) := by dsimp [r]; omega
+    have hodd : r % 2 = 1 := by
+      by_contra hn
+      apply hz
+      have hr : r % 2 = 0 := by omega
+      obtain ⟨k, hk⟩ := Nat.dvd_of_mod_eq_zero hr
+      refine ⟨-(k : ℤ), ?_⟩
+      rw [he, hk]
+      push_cast
+      ring
+    apply (infinite_negative_half_residue_matches r hodd).mono
+    rintro μ ⟨hc, hm⟩
+    exact profileMatches_of_scaled_modEq R hc hm (he ▸ h _ (count_pos μ) hc)
+  have hz0 : z ≠ 0 := fun hz0 => hz (hz0 ▸ dvd_zero _)
+  let j := z.toNat
+  have hcast : (j : ℤ) = z := Int.toNat_of_nonneg (by omega)
+  have hj : 2 ≤ j := by omega
+  apply infinite_profile_matches_of_unbounded_half_integer_agreement R j hj
+  intro B
+  let w := 2 * (j - 1)
+  have hw : 0 < w := Nat.mul_pos (by decide) (by omega)
+  let m := (B + 1) * w + 1
+  have hm : B < m := by
+    have hb : (B + 1) * 1 ≤ (B + 1) * w := Nat.mul_le_mul_left _ hw
+    dsimp [m]
+    omega
+  have hmod : m ≡ 1 [MOD w] := by simp [m, Nat.ModEq]
+  have hc : m.Coprime w := Nat.coprime_of_mul_modEq_one 1
+    (by simpa only [Nat.mul_one] using hmod)
+  have hcop := hc.coprime_dvd_right (dvd_mul_right 2 (j - 1))
+  have hval := h m (Nat.zero_le B |>.trans_lt hm) hcop
+  refine ⟨m, hm, hc, Int.natCast_modEq_iff.mp ?_⟩
+  simpa only [Nat.cast_ofNat, Int.natCast_mul, hcast] using hval
+
+/-- The multiplicities diverge along powers of two whose exponents are one less than factorials. -/
+theorem tendsto_fiber_along_two_pow_factorial_pred :
+    Tendsto (fun j : ℕ => Set.ncard {μ : YoungDiagram | subdiagramCount μ = 2 ^ (j.factorial - 1)})
+      atTop atTop := by
+  apply tendsto_fiber_of_eventual_tail_matches infinite_positive_half_residue_matches
+  · refine tendsto_atTop.mpr fun k => ?_
+    filter_upwards [eventually_ge_atTop (k + 1)] with j hj
+    have hle := Nat.self_le_factorial j
+    exact (show k ≤ j.factorial - 1 by omega).trans (Nat.lt_pow_self (by decide : 1 < 2)).le
+  · rintro μ ⟨hc, hμ⟩
+    let m := subdiagramCount μ
+    have heuler := Nat.ModEq.pow_totient hc.symm
+    filter_upwards [eventually_ge_atTop m.totient] with j hj
+    obtain ⟨k, hk⟩ := Nat.dvd_factorial (Nat.totient_pos.mpr (count_pos μ)) hj
+    have hp : 2 ^ j.factorial ≡ 1 [MOD m] := by
+      rw [hk, pow_mul]
+      simpa only [one_pow] using heuler.pow k
+    apply tailMatches_of_scaled_modEq hc hμ
+    rw [← Int.natCast_mul]
+    apply Int.natCast_modEq_iff.mpr
+    rw [← pow_succ', Nat.sub_add_cancel (Nat.factorial_pos j)]
+    exact hp
+
+end HalfIntegerProfiles
 
 end A116473FirstRow
