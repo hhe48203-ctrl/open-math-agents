@@ -6866,4 +6866,286 @@ theorem rank_two_tail_cover_obstruction :
 
 end RankTwoTailObstruction
 
+section RankTwoFactorization
+
+private theorem durfeeArm_zero (μ : YoungDiagram) : durfeeArm μ 0 = ⊥ := by
+  apply SetLike.ext
+  rintro ⟨i,j⟩
+  simp
+
+private theorem durfeeArm_one (μ : YoungDiagram) :
+    durfeeArm μ 1 = fromRows [μ.rowLen 0 - 1] := by
+  apply SetLike.ext
+  rintro ⟨i,j⟩
+  cases i with
+  | zero =>
+    rw [mem_durfeeArm, YoungDiagram.mem_iff_lt_rowLen]
+    simp only [fromRows, mem_prependRow_zero]
+    omega
+  | succ i => simp [fromRows]
+
+private theorem durfeeArm_two (μ : YoungDiagram) :
+    durfeeArm μ 2 = fromRows [μ.rowLen 0 - 2, μ.rowLen 1 - 2] := by
+  have hw : (fromRows [μ.rowLen 1 - 2]).rowLen 0 ≤ μ.rowLen 0 - 2 := by
+    simpa only [rowLen_fromRows_cons] using Nat.sub_le_sub_right (μ.rowLen_anti 0 1 (by decide)) 2
+  rw [fromRows_prependRow _ _ hw]
+  apply SetLike.ext
+  rintro ⟨i,j⟩
+  cases i with
+  | zero =>
+    rw [mem_durfeeArm, YoungDiagram.mem_iff_lt_rowLen, mem_prependRow_zero]
+    omega
+  | succ i =>
+    rw [mem_prependRow_succ]
+    cases i with
+    | zero =>
+      rw [mem_durfeeArm, YoungDiagram.mem_iff_lt_rowLen, YoungDiagram.mem_iff_lt_rowLen,
+        rowLen_fromRows_cons]
+      change (j + 2 < μ.rowLen 1 ∧ 1 < 2) ↔ j < μ.rowLen 1 - 2
+      omega
+    | succ i => simp [fromRows]
+
+private theorem durfeeArm_one_count (μ : YoungDiagram) (h : 0 < μ.rowLen 0) :
+    subdiagramCount (durfeeArm μ 1) = μ.rowLen 0 := by
+  rw [durfeeArm_one, count_single_row, Nat.sub_add_cancel h]
+
+private theorem durfeeArm_two_count (μ : YoungDiagram) (h : 2 ≤ μ.rowLen 1) :
+    2 * subdiagramCount (durfeeArm μ 2) = (μ.rowLen 1 - 1) * (2 * μ.rowLen 0 - μ.rowLen 1) := by
+  have hw := μ.rowLen_anti 0 1 (by decide)
+  rw [durfeeArm_two, show μ.rowLen 0 - 2 = (μ.rowLen 1 - 2) + (μ.rowLen 0 - μ.rowLen 1) by omega,
+    twice_count_two_rows, show μ.rowLen 1 - 2 + 1 = μ.rowLen 1 - 1 by omega,
+    show μ.rowLen 1 - 2 + 2 + 2 * (μ.rowLen 0 - μ.rowLen 1) = 2 * μ.rowLen 0 - μ.rowLen 1 by omega]
+
+private theorem durfeeRank_two_rowLen_one {μ : YoungDiagram} (h : durfeeRank μ = 2) :
+    2 ≤ μ.rowLen 1 := by
+  have hc := (mem_diag_iff_lt_durfeeRank μ 1).mpr (h ▸ (by decide : 1 < 2))
+  exact YoungDiagram.mem_iff_lt_rowLen.mp hc
+
+private theorem durfeeRank_transpose (μ : YoungDiagram) : durfeeRank μ.transpose = durfeeRank μ := by
+  apply eq_of_lt_iff_lt
+  intro k
+  rw [← mem_diag_iff_lt_durfeeRank, ← mem_diag_iff_lt_durfeeRank, YoungDiagram.mem_transpose,
+    Prod.swap_prod_mk]
+
+/-- For Durfee rank two, the first two row lengths and column lengths determine
+the exact subdiagram count by a quartic polynomial. -/
+theorem subdiagramCount_durfeeRank_two (μ : YoungDiagram) (h : durfeeRank μ = 2) :
+    let a := μ.rowLen 0
+    let b := μ.rowLen 1
+    let c := μ.colLen 0
+    let d := μ.colLen 1
+    4 * subdiagramCount μ = 4 + 4 * a * c + (b - 1) * (2 * a - b) * (d - 1) * (2 * c - d) := by
+  have hb := durfeeRank_two_rowLen_one h
+  have hd := durfeeRank_two_rowLen_one ((durfeeRank_transpose μ).trans h)
+  have ha : 0 < μ.rowLen 0 := (by omega : 0 < μ.rowLen 1).trans_le (μ.rowLen_anti 0 1 (by decide))
+  have hc : 0 < μ.transpose.rowLen 0 := (by omega : 0 < μ.transpose.rowLen 1).trans_le
+    (μ.transpose.rowLen_anti 0 1 (by decide))
+  have hA := durfeeArm_two_count μ hb
+  have hB := durfeeArm_two_count μ.transpose hd
+  have hsum := subdiagramCount_eq_sum_durfee μ
+  rw [h] at hsum
+  simp only [show 2 + 1 = 3 by decide, Finset.sum_range_succ, Finset.sum_range_zero, zero_add,
+    durfeeArm_zero, subdiagramCount_bot, one_mul, durfeeArm_one_count μ ha,
+    durfeeArm_one_count μ.transpose hc] at hsum
+  rw [YoungDiagram.rowLen_transpose, YoungDiagram.rowLen_transpose] at hB
+  rw [YoungDiagram.rowLen_transpose] at hsum
+  dsimp only
+  rw [hsum]
+  calc
+    _ = 4 + 4 * μ.rowLen 0 * μ.colLen 0 +
+        (2 * subdiagramCount (durfeeArm μ 2)) * (2 * subdiagramCount (durfeeArm μ.transpose 2)) := by ring
+    _ = _ := by rw [hA, hB]; ring
+
+/-- With the second row and column lengths fixed, the exact rank-two count is
+equivalent to an affine factorization. -/
+theorem subdiagramCount_durfeeRank_two_factorization (μ : YoungDiagram) (h : durfeeRank μ = 2) (n : ℕ) :
+    let a : ℤ := μ.rowLen 0
+    let b : ℤ := μ.rowLen 1
+    let c : ℤ := μ.colLen 0
+    let d : ℤ := μ.colLen 1
+    let p := (b - 1) * (d - 1)
+    subdiagramCount μ = n ↔
+      (2 * (p + 1) * a - p * b) * (2 * (p + 1) * c - p * d) =
+        4 * (p + 1) * ((n : ℤ) - 1) - p * b * d := by
+  let a : ℤ := μ.rowLen 0
+  let b : ℤ := μ.rowLen 1
+  let c : ℤ := μ.colLen 0
+  let d : ℤ := μ.colLen 1
+  let p := (b - 1) * (d - 1)
+  have hb := durfeeRank_two_rowLen_one h
+  have hd : 2 ≤ μ.colLen 1 := by
+    simpa only [YoungDiagram.rowLen_transpose] using
+      durfeeRank_two_rowLen_one ((durfeeRank_transpose μ).trans h)
+  have hab := μ.rowLen_anti 0 1 (by decide)
+  have hcd := μ.colLen_anti 0 1 (by decide)
+  have hpoly := subdiagramCount_durfeeRank_two μ h
+  dsimp only at hpoly
+  have he : 4 * (subdiagramCount μ : ℤ) = 4 + 4 * a*c + (b-1)*(2*a-b)*(d-1)*(2*c-d) := by
+    have hba : μ.rowLen 1 ≤ 2 * μ.rowLen 0 := by omega
+    have hdc : μ.colLen 1 ≤ 2 * μ.colLen 0 := by omega
+    have he := congrArg (fun v : ℕ => (v : ℤ)) hpoly
+    dsimp only [a,b,c,d]
+    simpa only [Nat.cast_mul, Nat.cast_add, Nat.cast_ofNat, Nat.cast_one,
+      Nat.cast_sub (show 1 ≤ μ.rowLen 1 by omega), Nat.cast_sub hba,
+      Nat.cast_sub (show 1 ≤ μ.colLen 1 by omega), Nat.cast_sub hdc] using he
+  have hp : 0 ≤ p := by
+    have hb' : 2 ≤ b := by dsimp only [b]; exact_mod_cast hb
+    have hd' : 2 ≤ d := by dsimp only [d]; exact_mod_cast hd
+    exact mul_nonneg (by omega) (by omega)
+  have hprod : (2 * (p + 1) * a - p * b) * (2 * (p + 1) * c - p * d) =
+      4 * (p + 1) * ((subdiagramCount μ : ℤ) - 1) - p * b * d := by
+    dsimp only [p]
+    linear_combination -((b - 1) * (d - 1) + 1) * he
+  change subdiagramCount μ = n ↔
+    (2 * (p + 1) * a - p * b) * (2 * (p + 1) * c - p * d) =
+      4 * (p + 1) * ((n : ℤ) - 1) - p * b * d
+  constructor
+  · intro hn
+    rwa [hn] at hprod
+  · intro heq
+    have hcanc : (4 * (p + 1)) * ((subdiagramCount μ : ℤ) - n) = 0 := by
+      linear_combination heq - hprod
+    have hzero := (mul_eq_zero.mp hcanc).resolve_left (by positivity)
+    exact_mod_cast sub_eq_zero.mp hzero
+
+private theorem twoRow_arm_fits {μ : YoungDiagram} {a b : ℕ}
+    (hμ : ∀ i < 2, a ≤ μ.rowLen i) : fromRows [a - 2, b - 2] ≤ durfeeArm μ 2 := by
+  rintro ⟨i,j⟩ hp
+  have hi : i < 2 := by simpa using rowIndex_lt_length hp
+  have hj : j < a - 2 := (YoungDiagram.mem_iff_lt_rowLen.mp hp).trans_le
+    (by simpa only [rowLen_fromRows_cons] using (fromRows [a - 2,b - 2]).rowLen_anti 0 i (Nat.zero_le _))
+  exact mem_durfeeArm.mpr ⟨YoungDiagram.mem_iff_lt_rowLen.mpr (by have := hμ i hi; omega), hi⟩
+
+private theorem rankTwo_rowLen_from_arm {μ : YoungDiagram} {a b : ℕ} (hμ : durfeeRank μ = 2)
+    (hb : 2 ≤ b) (hba : b ≤ a) (h : durfeeArm μ 2 = fromRows [a - 2, b - 2]) :
+    μ.rowLen 0 = a ∧ μ.rowLen 1 = b := by
+  have hlen (i : ℕ) (hi : i < 2) : μ.rowLen i = 2 + (durfeeArm μ 2).rowLen i := by
+    have hbase : 2 ≤ μ.rowLen i := (durfeeRank_two_rowLen_one hμ).trans (μ.rowLen_anti i 1 (by omega))
+    have he : (durfeeArm μ 2).rowLen i = μ.rowLen i - 2 := by
+      apply eq_of_lt_iff_lt
+      intro j
+      rw [← YoungDiagram.mem_iff_lt_rowLen, mem_durfeeArm, YoungDiagram.mem_iff_lt_rowLen,
+        and_iff_left hi]
+      omega
+    rw [he]
+    omega
+  constructor
+  · rw [hlen 0 (by decide), h, rowLen_fromRows_cons]
+    omega
+  · rw [hlen 1 (by decide), h]
+    have he : (fromRows [a - 2, b - 2]).rowLen 1 = b - 2 := by
+      have hd : (dropFirstRow (fromRows [a-2,b-2])).rowLen 0 = (fromRows [a-2,b-2]).rowLen 1 := by
+        apply eq_of_lt_iff_lt
+        intro j
+        rw [← YoungDiagram.mem_iff_lt_rowLen, mem_dropFirstRow, YoungDiagram.mem_iff_lt_rowLen]
+      rw [← hd, rowLen_one_two_rows _ _ (Nat.sub_le_sub_right hba 2)]
+    rw [he]
+    omega
+
+private theorem exists_rankTwo_with_dimensions {a b c d : ℕ}
+    (hb : 2 ≤ b) (hba : b ≤ a) (hd : 2 ≤ d) (hdc : d ≤ c) :
+    ∃ μ : YoungDiagram, durfeeRank μ = 2 ∧ μ.rowLen 0 = a ∧ μ.rowLen 1 = b ∧
+      μ.colLen 0 = c ∧ μ.colLen 1 = d := by
+  let rect := fromRows (List.replicate c a)
+  let A := fromRows [a - 2, b - 2]
+  let B := fromRows [c - 2, d - 2]
+  have hr : 2 ≤ durfeeRank rect := (mem_diag_iff_lt_durfeeRank rect 1).mp
+    (mem_replicated_rows.mpr ⟨by omega, by omega⟩)
+  have hA : A ≤ durfeeArm rect 2 := twoRow_arm_fits fun i hi => by
+    apply Nat.le_of_not_gt
+    intro hn
+    have hc : (i, rect.rowLen i) ∈ rect := mem_replicated_rows.mpr ⟨by omega, hn⟩
+    exact (lt_irrefl _) (YoungDiagram.mem_iff_lt_rowLen.mp hc)
+  have hB : B ≤ durfeeArm rect.transpose 2 := twoRow_arm_fits fun i hi => by
+    apply Nat.le_of_not_gt
+    intro hn
+    have hc : (i, rect.transpose.rowLen i) ∈ rect.transpose := by
+      rw [YoungDiagram.mem_transpose, Prod.swap_prod_mk]
+      exact mem_replicated_rows.mpr ⟨hn, by omega⟩
+    exact (lt_irrefl _) (YoungDiagram.mem_iff_lt_rowLen.mp hc)
+  let μ := assembleDurfee rect 2 A B
+  have hrank : durfeeRank μ = 2 := durfeeRank_assembleDurfee hr
+  have heA : durfeeArm μ 2 = A := durfeeArm_assembleDurfee hA
+  have heB : durfeeArm μ.transpose 2 = B := by
+    change durfeeArm (assembleDurfee rect 2 A B).transpose 2 = B
+    rw [assembleDurfee_transpose, durfeeArm_assembleDurfee hB]
+  obtain ⟨ha, hb'⟩ := rankTwo_rowLen_from_arm hrank hb hba heA
+  obtain ⟨hc, hd'⟩ := rankTwo_rowLen_from_arm ((durfeeRank_transpose μ).trans hrank) hd hdc heB
+  exact ⟨μ, hrank, ha, hb', by simpa only [YoungDiagram.rowLen_transpose] using hc,
+    by simpa only [YoungDiagram.rowLen_transpose] using hd'⟩
+
+/-- The quartic equation realizes exactly the counts of diagrams with the given
+first two row and column lengths and Durfee rank two. -/
+theorem exists_rankTwo_of_count_iff {a b c d n : ℕ}
+    (hb : 2 ≤ b) (hba : b ≤ a) (hd : 2 ≤ d) (hdc : d ≤ c) :
+    (∃ μ : YoungDiagram, durfeeRank μ = 2 ∧ μ.rowLen 0 = a ∧ μ.rowLen 1 = b ∧
+      μ.colLen 0 = c ∧ μ.colLen 1 = d ∧ subdiagramCount μ = n) ↔
+      4 * n = 4 + 4 * a * c + (b - 1) * (2 * a - b) * (d - 1) * (2 * c - d) := by
+  constructor
+  · rintro ⟨μ, hμ, ha, hb', hc, hd', hn⟩
+    have he := subdiagramCount_durfeeRank_two μ hμ
+    dsimp only at he
+    rwa [hn, ha, hb', hc, hd'] at he
+  · intro he
+    obtain ⟨μ, hμ, ha, hb', hc, hd'⟩ := exists_rankTwo_with_dimensions hb hba hd hdc
+    have hcount := subdiagramCount_durfeeRank_two μ hμ
+    dsimp only at hcount
+    rw [ha, hb', hc, hd', ← he] at hcount
+    exact ⟨μ, hμ, ha, hb', hc, hd', Nat.eq_of_mul_eq_mul_left (by decide : 0 < 4) hcount⟩
+
+/-- Exact factor pairs, with divisibility and size constraints, decide whether a
+rank-two diagram of count `n` exists with second row `b` and second column `d`. -/
+theorem exists_rankTwo_of_factors_iff {b d n : ℕ} (hb : 2 ≤ b) (hd : 2 ≤ d) :
+    let p : ℤ := ((b : ℤ) - 1) * ((d : ℤ) - 1)
+    (∃ μ : YoungDiagram, durfeeRank μ = 2 ∧ μ.rowLen 1 = b ∧ μ.colLen 1 = d ∧
+      subdiagramCount μ = n) ↔
+      ∃ x y : ℤ,
+        x * y = 4 * (p + 1) * ((n : ℤ) - 1) - p * b * d ∧
+        2 * (p + 1) ∣ x + p * b ∧ 2 * (p + 1) ∣ y + p * d ∧
+        (p + 2) * b ≤ x ∧ (p + 2) * d ≤ y := by
+  let p : ℤ := ((b : ℤ) - 1) * ((d : ℤ) - 1)
+  let L := 2 * (p + 1)
+  have pb : 1 ≤ (b : ℤ) := by exact_mod_cast (show 1 ≤ b by omega)
+  have pd : 1 ≤ (d : ℤ) := by exact_mod_cast (show 1 ≤ d by omega)
+  have hp : 0 ≤ p := mul_nonneg (by omega) (by omega)
+  have hL : 0 < L := by dsimp [L]; positivity
+  change (∃ μ : YoungDiagram, durfeeRank μ = 2 ∧ μ.rowLen 1 = b ∧ μ.colLen 1 = d ∧
+      subdiagramCount μ = n) ↔
+    ∃ x y : ℤ, x * y = 4 * (p + 1) * ((n : ℤ) - 1) - p * b * d ∧
+      L ∣ x + p * b ∧ L ∣ y + p * d ∧ (p + 2) * b ≤ x ∧ (p + 2) * d ≤ y
+  constructor
+  · rintro ⟨μ, hμ, hb', hd', hn⟩
+    let a : ℤ := μ.rowLen 0
+    let c : ℤ := μ.colLen 0
+    have ha : (b : ℤ) ≤ a := by
+      dsimp [a]
+      exact_mod_cast (hb' ▸ μ.rowLen_anti 0 1 (by decide))
+    have hc : (d : ℤ) ≤ c := by
+      dsimp [c]
+      exact_mod_cast (hd' ▸ μ.colLen_anti 0 1 (by decide))
+    refine ⟨L*a-p*b, L*c-p*d, ?_, ⟨a, by ring⟩, ⟨c, by ring⟩, ?_, ?_⟩
+    · have he := (subdiagramCount_durfeeRank_two_factorization μ hμ n).mp hn
+      rw [hb', hd'] at he
+      exact he
+    · have h := mul_le_mul_of_nonneg_left ha hL.le
+      dsimp only [L] at *
+      linarith only [h]
+    · have h := mul_le_mul_of_nonneg_left hc hL.le
+      dsimp only [L] at *
+      linarith only [h]
+  · rintro ⟨x,y,hprod,⟨a,ha⟩,⟨c,hc⟩,hx,hy⟩
+    have hba : (b : ℤ) ≤ a := le_of_mul_le_mul_left (by dsimp only [L] at *; linarith only [ha, hx]) hL
+    have hdc : (d : ℤ) ≤ c := le_of_mul_le_mul_left (by dsimp only [L] at *; linarith only [hc, hy]) hL
+    have ha' : (a.toNat : ℤ) = a := Int.toNat_of_nonneg (by omega)
+    have hc' : (c.toNat : ℤ) = c := Int.toNat_of_nonneg (by omega)
+    obtain ⟨μ, hμ, hma, hmb, hmc, hmd⟩ := exists_rankTwo_with_dimensions hb
+      (by exact_mod_cast (ha' ▸ hba)) hd (by exact_mod_cast (hc' ▸ hdc))
+    refine ⟨μ, hμ, hmb, hmd, (subdiagramCount_durfeeRank_two_factorization μ hμ n).mpr ?_⟩
+    rw [hma, hmb, hmc, hmd, ha', hc']
+    change (L*a-p*b) * (L*c-p*d) = _
+    rw [show L*a-p*b = x by linarith only [ha], show L*c-p*d = y by linarith only [hc]]
+    exact hprod
+
+end RankTwoFactorization
+
 end A116473FirstRow
