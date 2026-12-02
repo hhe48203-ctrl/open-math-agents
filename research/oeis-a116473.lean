@@ -1,3 +1,4 @@
+import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.Combinatorics.Young.YoungDiagram
 import Mathlib.Data.Set.Card
 import Mathlib.Algebra.BigOperators.Fin
@@ -1213,27 +1214,33 @@ theorem tendsto_of_infinite_profile_matches (hc : ∀ r : ResidueProfile, {μ | 
       Filter.atTop Filter.atTop :=
   tendsto_of_tail_covers (all_tail_covers_iff_infinite_profile_matches.mpr hc)
 
-/-- A sequence of targets that grows and converges to an infinitely matched profile has
-unboundedly growing fibers. -/
+private theorem tendsto_fiber_of_eventual_tail_matches {ι : Type*} {l : Filter ι} {f : ι → ℕ}
+    {s : Set YoungDiagram} (hinf : s.Infinite) (hg : Tendsto f l atTop)
+    (hm : ∀ μ ∈ s, ∀ᶠ i in l, tailMatches μ (f i)) :
+    Tendsto (fun i => Set.ncard {μ : YoungDiagram | subdiagramCount μ = f i}) l atTop := by
+  apply tendsto_atTop.mpr
+  intro k
+  obtain ⟨T, hT, hsize⟩ := hinf.exists_subset_card_eq k
+  have hb : ∀ᶠ i in l, T.sup tailBase ≤ f i := (tendsto_atTop.mp hg) _
+  have ht : ∀ᶠ i in l, ∀ μ ∈ T, tailMatches μ (f i) :=
+    (Filter.eventually_all_finset T).mpr fun μ hμ => hm μ (hT hμ)
+  filter_upwards [hb, ht] with i hi hmod
+  have hs : {μ | μ ∈ T ∧ tailMatches μ (f i)} = (T : Set YoungDiagram) := by
+    ext μ
+    exact ⟨And.left, fun hμ => ⟨hμ, hmod μ hμ⟩⟩
+  have h := twice_ncard_matching_tails_le T hi
+  rw [hs, Set.ncard_coe_finset, hsize] at h
+  omega
+
+/-- A growing sequence converging to an infinitely matched profile has growing fibers. -/
 theorem tendsto_fiber_along_profile {ι : Type*} {l : Filter ι} {f : ι → ℕ}
     (r : ResidueProfile) (hmatch : {μ | profileMatches r μ}.Infinite)
     (hg : Tendsto f l atTop)
     (hr : ∀ m : ℕ, 0 < m → ∀ᶠ i in l, f i % m = r.value m) :
     Tendsto (fun i => Set.ncard {μ : YoungDiagram | subdiagramCount μ = f i}) l atTop := by
-  apply tendsto_atTop.mpr
-  intro k
-  obtain ⟨T, hT, hsize⟩ := hmatch.exists_subset_card_eq k
-  have hb : ∀ᶠ i in l, T.sup tailBase ≤ f i := (tendsto_atTop.mp hg) _
-  have hm : ∀ᶠ i in l, ∀ μ ∈ T, f i % subdiagramCount μ = r.value (subdiagramCount μ) :=
-    (Filter.eventually_all_finset T).mpr fun μ _ => hr _ (count_pos μ)
-  filter_upwards [hb, hm] with i hi hmod
-  have hs : {μ | μ ∈ T ∧ tailMatches μ (f i)} = (T : Set YoungDiagram) := by
-    ext μ
-    refine ⟨And.left, fun hμ => ⟨hμ, ?_⟩⟩
-    exact (hT hμ : profileMatches r μ).trans (hmod μ hμ).symm
-  have h := twice_ncard_matching_tails_le T hi
-  rw [hs, Set.ncard_coe_finset, hsize] at h
-  omega
+  apply tendsto_fiber_of_eventual_tail_matches hmatch hg
+  intro μ hμ
+  exact (hr _ (count_pos μ)).mono fun _ h => hμ.trans h.symm
 
 end ResidueProfiles
 
@@ -2297,109 +2304,6 @@ private theorem pell_orbit {D : ℤ} (hD : 0 < D) (hDsq : ¬IsSquare D)
       _ = (u₀ ^ 2 - D * z₀ ^ 2) * (x ^ 2 - D * y ^ 2) := by ring
       _ = _ := by rw [show x ^ 2 - D * y ^ 2 = 1 from (s ^ N).prop, mul_one]
 
-/-- The quadratic obtained by clearing the denominator in the three-row count congruence. -/
-private def negativeResidueQuadratic (r a b : ℤ) : ℤ :=
-  3 * (a + 1) * (a - 2 * (r * (2 * b - 3) + b)) +
-    6 * r * (b ^ 2 - b - 1) + 2 * b * (b + 1)
-
-/-- The three-row quadratic has solutions with an arbitrarily large middle row. -/
-private theorem unbounded_negativeResidueQuadratic (r : ℕ) (hr : 0 < r) (N : ℕ) :
-    ∃ a b : ℕ, N ≤ b ∧ 2 ≤ b ∧ b ≤ a ∧ negativeResidueQuadratic r a b = 0 := by
-  let R : ℤ := r
-  have hR : 1 ≤ R := by dsimp [R]; omega
-  let ℓ := 24 * R + 6
-  let D := ℓ ^ 2 + 12
-  let B := 96 * R * ℓ
-  let C := (96 * R) ^ 2 + 12 * (ℓ + 2)
-  let x₀ := 8 * R + 11
-  let u₀ := 5 * D - B
-  let z₀ := 6 * x₀ + 96 * R - 5 * ℓ
-  have hℓ : 30 ≤ ℓ := by dsimp [ℓ]; omega
-  have hD : 0 < D := by dsimp [D]; positivity
-  have hDsq : ¬IsSquare D := by
-    rintro ⟨t, ht⟩
-    have he : |t| ^ 2 = D := by rw [sq_abs, sq, ← ht]
-    have hl : ℓ < |t| := by
-      by_contra! h
-      have h' := pow_le_pow_left₀ (abs_nonneg t) h 2
-      rw [he] at h'
-      dsimp [D] at h'
-      omega
-    have h' := pow_le_pow_left₀ (show 0 ≤ ℓ + 1 by omega) (show ℓ + 1 ≤ |t| by omega) 2
-    rw [he] at h'
-    dsimp [D] at h'
-    nlinarith
-  have hu₀ : 0 < u₀ := by
-    dsimp [u₀, D, B, ℓ]
-    nlinarith [mul_pos (show 0 < R by omega) (show 0 < R by omega)]
-  have hz₀ : 0 < z₀ := by dsimp [z₀, x₀, ℓ]; omega
-  let L := 24 * D.natAbs
-  have hcastL : (L : ℤ) = 24 * D := by dsimp [L]; push_cast; rw [abs_of_nonneg hD.le]
-  have : NeZero L := ⟨by intro h; rw [h] at hcastL; norm_num at hcastL; omega⟩
-  obtain ⟨u, z, hu, hz, hum, hzm, hnorm⟩ :=
-    pell_orbit hD hDsq L u₀ z₀ hu₀ hz₀ (D.natAbs * (2 * N))
-  obtain ⟨j, hj⟩ := hum.symm.dvd
-  obtain ⟨k, hk⟩ := hzm.symm.dvd
-  rw [hcastL] at hj hk
-  let q := 5 + 24 * j
-  let x := x₀ + 4 * (D * k + ℓ * j)
-  let y := 3 * x + 96 * R - ℓ * q
-  have huq : u = D * q - B := by
-    dsimp [u₀] at hj
-    dsimp [q]
-    linear_combination hj
-  have hzq : z = 6 * x + 96 * R - ℓ * q := by
-    dsimp [z₀] at hk
-    dsimp [x, q]
-    linear_combination hk
-  have hqbound : 5 + 2 * (N : ℤ) ≤ q := by
-    rw [huq] at hu
-    dsimp only [u₀] at hu
-    push_cast at hu
-    rw [abs_of_nonneg hD.le] at hu
-    apply (mul_le_mul_iff_right₀ hD).mp
-    nlinarith
-  have hseed : u₀ ^ 2 - D * z₀ ^ 2 = B ^ 2 - D * C := by
-    dsimp [u₀, z₀, x₀, B, C, D, ℓ]
-    ring
-  have hzsq : z ^ 2 = D * q ^ 2 - 2 * B * q + C := by
-    rw [huq, hseed] at hnorm
-    have he : D * (z ^ 2 - (D * q ^ 2 - 2 * B * q + C)) = 0 := by
-      linear_combination -hnorm
-    exact sub_eq_zero.mp ((mul_eq_zero.mp he).resolve_left hD.ne')
-  have hxy : x * y = q ^ 2 + ℓ + 2 := by
-    rw [hzq] at hzsq
-    dsimp only [D, B, C] at hzsq
-    have he : 12 * (x * y - (q ^ 2 + ℓ + 2)) = 0 := by
-      dsimp only [y]
-      linear_combination hzsq
-    omega
-  have hxq : q + 2 ≤ x := by
-    have hmul := mul_le_mul_of_nonneg_left (show 5 ≤ q by omega) (show 0 ≤ ℓ - 6 by omega)
-    have he : 5 * (ℓ - 6) ≥ 96 * R + 12 := by dsimp [ℓ]; omega
-    linarith
-  let b := 2 + 12 * j
-  let a := 2 * R + 3 + D * k + ℓ * j + 6 * j
-  have hqb : q = 2 * b + 1 := by dsimp [q, b]; ring
-  have hxa : x = 4 * (a + 1) - q := by dsimp [x, x₀, a, q]; ring
-  have hb : (N : ℤ) + 2 ≤ b := by omega
-  have ha : b ≤ a := by omega
-  have hquad : negativeResidueQuadratic R a b = 0 := by
-    have he : 16 * negativeResidueQuadratic R a b = 0 := by
-      dsimp only [y] at hxy
-      rw [hxa, hqb] at hxy
-      dsimp only [ℓ] at hxy
-      unfold negativeResidueQuadratic
-      linear_combination hxy
-    omega
-  refine ⟨a.toNat, b.toNat, ?_, ?_, ?_, ?_⟩
-  · exact_mod_cast (show (N : ℤ) ≤ (b.toNat : ℤ) by rw [Int.toNat_of_nonneg (by omega)]; omega)
-  · exact_mod_cast (show (2 : ℤ) ≤ (b.toNat : ℤ) by rw [Int.toNat_of_nonneg (by omega)]; omega)
-  · exact_mod_cast (show (b.toNat : ℤ) ≤ (a.toNat : ℤ) by
-      rw [Int.toNat_of_nonneg (by omega), Int.toNat_of_nonneg (by omega)]
-      exact ha)
-  · rwa [Int.toNat_of_nonneg (by omega), Int.toNat_of_nonneg (by omega)]
-
 private theorem firstRowSum_prependRow (μ : YoungDiagram) {w : ℕ} (hw : μ.rowLen 0 ≤ w) :
     firstRowSum (prependRow w μ hw) =
       ∑ k ∈ Finset.range (w + 1), k * subdiagramCount (capWidth k μ) := by
@@ -2498,35 +2402,261 @@ private theorem three_rows_moments (a b : ℕ) (hab : b ≤ a) :
   simp_rw [subdiagramCount_capWidth_two_rows]
   exact ⟨count_width_capped_sum hab, firstRowSum_width_capped_sum hab⟩
 
-/-- Every fixed negative integer is matched by infinitely many distinct three-row tails. -/
-theorem infinite_negative_residue_matches (r : ℕ) (hr : 0 < r) :
-    {μ : YoungDiagram | subdiagramCount μ ∣ tailBase μ + r}.Infinite := by
-  let s : Set YoungDiagram := {μ | subdiagramCount μ ∣ tailBase μ + r}
-  intro hf
-  obtain ⟨B, hB⟩ := (hf.image fun μ => μ.rowLen 0).bddAbove
-  obtain ⟨a, b, hb, _, hab, hquad⟩ := unbounded_negativeResidueQuadratic r hr (B + 1)
-  let μ := fromRows [a, b, 1]
+section PellResidueLifting
+
+open Pell
+
+private def threeRowsPeriodEquation (R l a b : ℤ) : Prop :=
+  let q := 2 * b + 1
+  let x := 4 * (a + 1) - q
+  x * (3 * x + 96 * R - l * q) = q ^ 2 + l + 2
+
+private theorem discriminant_not_square {l : ℤ} (hl : 6 ≤ l) :
+    ¬ IsSquare (l ^ 2 + 12) := by
+  rintro ⟨t, ht⟩
+  have he : |t| ^ 2 = l ^ 2 + 12 := by rw [sq_abs, sq, ← ht]
+  have hl' : l < |t| := by
+    by_contra! hle
+    have h := pow_le_pow_left₀ (abs_nonneg t) hle 2
+    rw [he] at h
+    omega
+  have h := pow_le_pow_left₀ (show 0 ≤ l + 1 by omega) (show l + 1 ≤ |t| by omega) 2
+  rw [he] at h
+  nlinarith
+
+/-- A positive seed for the three-row equation lifts to arbitrarily large rows in the
+same congruence classes. -/
+private theorem lift_threeRowsPeriodEquation (R l : ℤ) (hl : 6 ≤ l)
+    {a₀ b₀ : ℕ} (hab : b₀ ≤ a₀) (hseed : threeRowsPeriodEquation R l a₀ b₀)
+    (hu₀ : 0 < (l ^ 2 + 12) * (2 * (b₀ : ℤ) + 1) - 96 * R * l)
+    (hz₀ : 0 < 6 * (4 * ((a₀ : ℤ) + 1) - (2 * (b₀ : ℤ) + 1)) + 96 * R -
+      l * (2 * (b₀ : ℤ) + 1))
+    (P : ℕ) (hP : 0 < P) (N : ℕ) :
+    ∃ a b : ℕ, b₀ + N ≤ b ∧ b ≤ a ∧ a₀ ≡ a [MOD P] ∧ b₀ ≡ b [MOD P] ∧
+      threeRowsPeriodEquation R l a b := by
+  let D := l ^ 2 + 12
+  let B := 96 * R * l
+  let C := (96 * R) ^ 2 + 12 * (l + 2)
+  let q₀ := 2 * (b₀ : ℤ) + 1
+  let x₀ := 4 * ((a₀ : ℤ) + 1) - q₀
+  let u₀ := D * q₀ - B
+  let z₀ := 6 * x₀ + 96 * R - l * q₀
+  have hD : 0 < D := by dsimp [D]; positivity
+  have hDsq : ¬ IsSquare D := discriminant_not_square hl
+  have hs : u₀ ^ 2 - D * z₀ ^ 2 = B ^ 2 - D * C := by
+    change x₀ * (3 * x₀ + 96 * R - l * q₀) = q₀ ^ 2 + l + 2 at hseed
+    dsimp only [u₀, z₀, B, C]
+    have hD' : D = l ^ 2 + 12 := rfl
+    linear_combination -12 * D * hseed + D * q₀ ^ 2 * hD'
+  let L := 24 * D.natAbs * P
+  have hcastL : (L : ℤ) = 24 * D * (P : ℤ) := by dsimp [L]; push_cast; rw [abs_of_nonneg hD.le]
+  have hL : 0 < L := Nat.mul_pos (Nat.mul_pos (by decide) (Int.natAbs_pos.mpr hD.ne')) hP
+  have : NeZero L := ⟨hL.ne'⟩
+  obtain ⟨u, z, hu, hz, hum, hzm, hnorm⟩ :=
+    pell_orbit hD hDsq L u₀ z₀ hu₀ hz₀ (D.natAbs * (2 * N))
+  obtain ⟨j, hj⟩ := hum.symm.dvd
+  obtain ⟨k, hk⟩ := hzm.symm.dvd
+  rw [hcastL] at hj hk
+  let q := q₀ + 24 * (P : ℤ) * j
+  let x := x₀ + 4 * (P : ℤ) * (D * k + l * j)
+  have huq : u = D * q - B := by
+    dsimp only [q, u₀] at *
+    linear_combination hj
+  have hzq : z = 6 * x + 96 * R - l * q := by
+    dsimp only [x, q, z₀] at *
+    linear_combination hk
+  have hq : q₀ + 2 * (N : ℤ) ≤ q := by
+    rw [huq] at hu
+    dsimp only [u₀] at hu
+    push_cast at hu
+    rw [abs_of_nonneg hD.le] at hu
+    apply (mul_le_mul_iff_right₀ hD).mp
+    nlinarith
+  have hx : x₀ + (q - q₀) ≤ x := by
+    have hh := mul_nonneg (show 0 ≤ l - 6 by omega) (show 0 ≤ q - q₀ by omega)
+    dsimp only [z₀] at hz
+    nlinarith
+  have hzsq : z ^ 2 = D * q ^ 2 - 2 * B * q + C := by
+    rw [huq, hs] at hnorm
+    have he : D * (z ^ 2 - (D * q ^ 2 - 2 * B * q + C)) = 0 := by
+      linear_combination -hnorm
+    exact sub_eq_zero.mp ((mul_eq_zero.mp he).resolve_left hD.ne')
+  have hxy : x * (3 * x + 96 * R - l * q) = q ^ 2 + l + 2 := by
+    rw [hzq] at hzsq
+    dsimp only [D, B, C] at hzsq
+    have he : 12 * (x * (3 * x + 96 * R - l * q) - (q ^ 2 + l + 2)) = 0 := by
+      linear_combination hzsq
+    omega
+  let a := (a₀ : ℤ) + (P : ℤ) * (D * k + l * j + 6 * j)
+  let b := (b₀ : ℤ) + 12 * (P : ℤ) * j
+  have hqb : q = 2 * b + 1 := by dsimp only [q, q₀, b]; ring
+  have hxa : x = 4 * (a + 1) - q := by dsimp only [x, x₀, a, q]; ring
+  have hb : (b₀ : ℤ) + (N : ℤ) ≤ b := by dsimp only [q₀] at hq; omega
+  have ha : b ≤ a := by dsimp only [x₀, q₀] at hx; omega
+  have hbcast : (b.toNat : ℤ) = b := Int.toNat_of_nonneg (by omega)
+  have hacast : (a.toNat : ℤ) = a := Int.toNat_of_nonneg (by omega)
+  have ham : (a₀ : ℤ) ≡ a [ZMOD (P : ℤ)] := Int.modEq_iff_dvd.mpr
+    ⟨D * k + l * j + 6 * j, by dsimp only [a]; ring⟩
+  have hbm : (b₀ : ℤ) ≡ b [ZMOD (P : ℤ)] := Int.modEq_iff_dvd.mpr
+    ⟨12 * j, by dsimp only [b]; ring⟩
+  refine ⟨a.toNat, b.toNat, ?_, ?_, ?_, ?_, ?_⟩
+  · exact_mod_cast (show (b₀ : ℤ) + (N : ℤ) ≤ (b.toNat : ℤ) by rwa [hbcast])
+  · exact_mod_cast (show (b.toNat : ℤ) ≤ (a.toNat : ℤ) by rwa [hbcast, hacast])
+  · apply Int.natCast_modEq_iff.mp
+    rwa [hacast]
+  · apply Int.natCast_modEq_iff.mp
+    rwa [hbcast]
+  · dsimp only [threeRowsPeriodEquation]
+    rw [hacast, hbcast, ← hqb, ← hxa]
+    exact hxy
+
+private theorem three_rows_match_of_lift_equation (r : ℕ) {a b : ℕ} (hab : b ≤ a) (l : ℤ)
+    (he : threeRowsPeriodEquation (r : ℤ) l a b)
+    (hk : (24 : ℤ) ∣ (l + 6) * (2 * (b : ℤ) + 1) - 96 * (r : ℤ) - 12) :
+    subdiagramCount (fromRows [a,b,1]) ∣ tailBase (fromRows [a,b,1]) + r := by
+  let μ := fromRows [a,b,1]
   have hC : (subdiagramCount μ : ℤ) + (b : ℤ) * (b + 1) =
       ((a : ℤ) + 1) * (2 * (b : ℤ) + 1) := by
     exact_mod_cast (three_rows_moments a b hab).1
   have hS : 6 * (firstRowSum μ : ℤ) + 2 * (b : ℤ) ^ 3 =
       3 * (2 * (b : ℤ) + 1) * (a : ℤ) * ((a : ℤ) + 1) + 2 * (b : ℤ) := by
     exact_mod_cast (three_rows_moments a b hab).2
-  let K : ℤ := (r : ℤ) * (2 * (b : ℤ) - 3) + (b : ℤ)
-  have he : 6 * ((firstRowSum μ : ℤ) - r - (subdiagramCount μ : ℤ) * K) = 0 := by
+  let K := (l + 6) * (2 * (b : ℤ) + 1) - 96 * (r : ℤ) - 12
+  have hh : 4 * (24 * ((firstRowSum μ : ℤ) - (r : ℤ)) - (subdiagramCount μ : ℤ) * K) = 0 := by
+    dsimp only [threeRowsPeriodEquation] at he
     dsimp only [K]
-    unfold negativeResidueQuadratic at hquad
-    linear_combination hS - 6 * ((r : ℤ) * (2 * (b : ℤ) - 3) + (b : ℤ)) * hC +
-      (2 * (b : ℤ) + 1) * hquad
-  have hm : μ ∈ s := by
-    apply (dvd_tailBase_add_iff μ r).mpr
-    apply Int.natCast_modEq_iff.mp
-    apply Int.modEq_iff_dvd.mpr
-    exact ⟨-K, by rw [mul_neg]; omega⟩
-  have hle : a ≤ B := by
-    have h := hB (Set.mem_image_of_mem (fun μ : YoungDiagram => μ.rowLen 0) hm)
-    simpa [μ] using h
-  exact (Nat.not_succ_le_self B) (hb.trans (hab.trans hle))
+    linear_combination 16 * hS - 4 * ((l + 6) * (2 * (b : ℤ) + 1) - 96 * (r : ℤ) - 12) * hC + (2 * (b : ℤ) + 1) * he
+  obtain ⟨t, ht⟩ := hk
+  have ht' : K = 24 * t := ht
+  rw [ht'] at hh
+  have hh' : (firstRowSum μ : ℤ) - (r : ℤ) = (subdiagramCount μ : ℤ) * t := by
+    have he' : 96 * ((firstRowSum μ : ℤ) - (r : ℤ) - (subdiagramCount μ : ℤ) * t) = 0 := by
+      linear_combination hh
+    omega
+  apply (dvd_tailBase_add_iff μ r).mpr
+  apply Int.natCast_modEq_iff.mp
+  apply Int.modEq_iff_dvd.mpr
+  exact ⟨-t, by rw [mul_neg]; omega⟩
+
+private theorem subdiagramCount_three_rows_modEq {a₀ b₀ a b P : ℕ}
+    (hfits₀ : b₀ ≤ a₀) (hfits : b ≤ a) (ha : a₀ ≡ a [MOD P]) (hb : b₀ ≡ b [MOD P]) :
+    subdiagramCount (fromRows [a₀,b₀,1]) ≡ subdiagramCount (fromRows [a,b,1]) [MOD P] := by
+  have hh := (ha.add_right 1).mul ((hb.mul_left 2).add_right 1)
+  rw [← (three_rows_moments a₀ b₀ hfits₀).1, ← (three_rows_moments a b hfits).1] at hh
+  exact (hb.mul (hb.add_right 1)).add_right_cancel hh
+
+private structure ThreeRowResidueSeed (r : ℕ) where
+  a : ℕ
+  b : ℕ
+  l : ℤ
+  hl : 6 ≤ l
+  fits : b ≤ a
+  equation : threeRowsPeriodEquation (r : ℤ) l a b
+  orbit_x_pos : 0 < (l ^ 2 + 12) * (2 * (b : ℤ) + 1) - 96 * (r : ℤ) * l
+  orbit_y_pos : 0 < 6 * (4 * ((a : ℤ) + 1) - (2 * (b : ℤ) + 1)) + 96 * (r : ℤ) -
+    l * (2 * (b : ℤ) + 1)
+  congruence : (24 : ℤ) ∣ (l + 6) * (2 * (b : ℤ) + 1) - 96 * (r : ℤ) - 12
+
+private theorem infinite_lifts_of_threeRowResidueSeed {r : ℕ} (s : ThreeRowResidueSeed r)
+    (P : ℕ) (hP : 0 < P) :
+    {μ : YoungDiagram | subdiagramCount μ ∣ tailBase μ + r ∧
+      subdiagramCount (fromRows [s.a,s.b,1]) ≡ subdiagramCount μ [MOD P]}.Infinite := by
+  let T : Set YoungDiagram := {μ | subdiagramCount μ ∣ tailBase μ + r ∧
+    subdiagramCount (fromRows [s.a,s.b,1]) ≡ subdiagramCount μ [MOD P]}
+  intro hf
+  obtain ⟨B, hB⟩ := (hf.image fun μ => μ.rowLen 0).bddAbove
+  obtain ⟨a, b, hsize, hfits, ha, hb, he⟩ :=
+    lift_threeRowsPeriodEquation (r : ℤ) s.l s.hl s.fits s.equation s.orbit_x_pos
+      s.orbit_y_pos (24 * P) (Nat.mul_pos (by decide) hP) (B + 1)
+  have hmod : (s.b : ℤ) ≡ (b : ℤ) [ZMOD 24] := by
+    apply Int.natCast_modEq_iff.mpr
+    exact hb.of_dvd (dvd_mul_right 24 P)
+  have hz := (((hmod.mul_left 2).add_right 1).mul_left (s.l + 6)).sub_right (96 * (r : ℤ))
+  have hh := (hz.sub_right 12).symm.trans (Int.modEq_zero_iff_dvd.mpr s.congruence)
+  let μ := fromRows [a,b,1]
+  have hμ : μ ∈ T := by
+    refine ⟨three_rows_match_of_lift_equation r hfits s.l he (Int.modEq_zero_iff_dvd.mp hh), ?_⟩
+    exact (subdiagramCount_three_rows_modEq s.fits hfits ha hb).of_dvd (dvd_mul_left P 24)
+  have hw := hB (Set.mem_image_of_mem (fun μ : YoungDiagram => μ.rowLen 0) hμ)
+  change μ.rowLen 0 ≤ B at hw
+  rw [show μ.rowLen 0 = a from rowLen_fromRows_cons _ _] at hw
+  omega
+
+private def evenNegativeResidueSeed (t : ℕ) (ht : 0 < t) : ThreeRowResidueSeed (2 * t) where
+  a := 2 * t
+  b := 1
+  l := 72 * (t : ℤ) - 2
+  hl := by omega
+  fits := by omega
+  equation := by
+    simp only [threeRowsPeriodEquation, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one]
+    ring
+  orbit_x_pos := by
+    push_cast
+    nlinarith [mul_nonneg (show 0 ≤ (t : ℤ) by omega) (show 0 ≤ (t : ℤ) by omega)]
+  orbit_y_pos := by push_cast; omega
+  congruence := ⟨(t : ℤ), by push_cast; ring⟩
+
+private def oddNegativeResidueSeed (t : ℕ) : ThreeRowResidueSeed (2 * t + 1) where
+  a := 2 * t + 10
+  b := 4
+  l := 24 * (t : ℤ) + 22
+  hl := by omega
+  fits := by omega
+  equation := by
+    simp only [threeRowsPeriodEquation, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one]
+    ring
+  orbit_x_pos := by
+    push_cast
+    nlinarith [mul_nonneg (show 0 ≤ (t : ℤ) by omega) (show 0 ≤ (t : ℤ) by omega)]
+  orbit_y_pos := by push_cast; omega
+  congruence := ⟨(t : ℤ) + 6, by push_cast; ring⟩
+
+/-- The starting period of the odd-period Pell construction for the residue `-r`. -/
+def negativeResidueSeedPeriod (r : ℕ) : ℕ :=
+  if r % 2 = 0 then 3 * r + 1 else 9 * r + 70
+
+/-- Every negative integer has infinitely many matching tails with period in the congruence
+class of its seed, at any prescribed modulus. -/
+theorem infinite_negative_residue_matches_period_modEq (r : ℕ) (hr : 0 < r) (P : ℕ) (hP : 0 < P) :
+    {μ : YoungDiagram | subdiagramCount μ ≡ negativeResidueSeedPeriod r [MOD P] ∧
+      subdiagramCount μ ∣ tailBase μ + r}.Infinite := by
+  have cover (s : ThreeRowResidueSeed r)
+      (hs : subdiagramCount (fromRows [s.a,s.b,1]) = negativeResidueSeedPeriod r) :
+      {μ : YoungDiagram | subdiagramCount μ ≡ negativeResidueSeedPeriod r [MOD P] ∧
+        subdiagramCount μ ∣ tailBase μ + r}.Infinite := by
+    apply (infinite_lifts_of_threeRowResidueSeed s P hP).mono
+    rintro μ ⟨hm, hc⟩
+    exact ⟨hs ▸ hc.symm, hm⟩
+  by_cases h : r % 2 = 0
+  · obtain ⟨t, rfl⟩ := Nat.dvd_of_mod_eq_zero h
+    have ht : 0 < t := by omega
+    apply cover (evenNegativeResidueSeed t ht)
+    have hc := (three_rows_moments (2 * t) 1 (by omega)).1
+    change subdiagramCount (fromRows [2 * t,1,1]) = negativeResidueSeedPeriod (2 * t)
+    rw [negativeResidueSeedPeriod, if_pos h]
+    omega
+  · obtain ⟨t, rfl⟩ : ∃ t : ℕ, r = 2 * t + 1 := ⟨r / 2, by omega⟩
+    apply cover (oddNegativeResidueSeed t)
+    have hc := (three_rows_moments (2 * t + 10) 4 (by omega)).1
+    change subdiagramCount (fromRows [2 * t + 10,4,1]) = negativeResidueSeedPeriod (2 * t + 1)
+    rw [negativeResidueSeedPeriod, if_neg h]
+    omega
+
+private theorem negativeResidueSeedPeriod_pos (r : ℕ) : 0 < negativeResidueSeedPeriod r := by
+  unfold negativeResidueSeedPeriod
+  split <;> omega
+
+theorem negativeResidueSeedPeriod_mod_six (r : ℕ) : negativeResidueSeedPeriod r ≡ 1 [MOD 6] := by
+  unfold negativeResidueSeedPeriod Nat.ModEq
+  split <;> omega
+
+end PellResidueLifting
+
+/-- Every fixed negative integer is matched by infinitely many distinct tails. -/
+theorem infinite_negative_residue_matches (r : ℕ) (hr : 0 < r) :
+    {μ : YoungDiagram | subdiagramCount μ ∣ tailBase μ + r}.Infinite :=
+  (infinite_negative_residue_matches_period_modEq r hr 1 (by decide)).mono fun _ h => h.2
 
 private theorem tailMatches_iff_dvd_add_firstRowSum (μ : YoungDiagram) (n : ℕ) :
     tailMatches μ n ↔ subdiagramCount μ ∣ n + firstRowSum μ := by
@@ -2581,70 +2711,229 @@ private theorem hookDiagram_moments (w h : ℕ) (hw : 1 ≤ w) :
     · rw [show w.succ + 1 = (w + 1) + 1 by omega, Finset.sum_range_succ, hcap, mul_add, ih₂]
       ring
 
-/-- Every fixed nonnegative integer is matched by infinitely many distinct hooks. -/
-theorem infinite_nonnegative_residue_matches (n : ℕ) :
-    {μ : YoungDiagram | tailMatches μ n}.Infinite := by
-  let s : Set YoungDiagram := {μ | tailMatches μ n}
+section FinitePrimeChanges
+
+/-- For a nonnegative residue, the matching tails can all be chosen with periods congruent to
+one modulo a prescribed positive integer. -/
+theorem infinite_nonnegative_residue_matches_period_one (n P : ℕ) (hP : 0 < P) :
+    {μ : YoungDiagram | subdiagramCount μ ≡ 1 [MOD P] ∧ tailMatches μ n}.Infinite := by
+  let s : Set YoungDiagram := {μ | subdiagramCount μ ≡ 1 [MOD P] ∧ tailMatches μ n}
   intro hf
   obtain ⟨B, hB⟩ := (hf.image subdiagramCount).bddAbove
+  let H := (B + 1) * P
+  have hH : B + 1 ≤ H := by
+    simpa only [Nat.mul_one] using Nat.mul_le_mul_left (B + 1) hP
   cases n with
   | zero =>
-    let w := 2 * (B + 1)
+    let w := 2 * H
     have hw : 1 ≤ w := by dsimp [w]; omega
     let μ := hookDiagram w 0 hw
     obtain ⟨hc, hs⟩ := hookDiagram_moments w 0 hw
-    have hc' : subdiagramCount μ = 1 + 2 * (B + 1) := by
+    have hc' : subdiagramCount μ = 1 + 2 * H := by
       change subdiagramCount (hookDiagram w 0 hw) = _
       simpa [w] using hc
-    have h2 : 2 * firstRowSum μ = 2 * (subdiagramCount μ * (B + 1)) := by
+    have h2 : 2 * firstRowSum μ = 2 * (subdiagramCount μ * H) := by
       change 2 * firstRowSum (hookDiagram w 0 hw) = _
       rw [hs, hc']
       dsimp only [w]
       ring
+    have hcop : subdiagramCount μ ≡ 1 [MOD P] := by
+      rw [hc', add_comm 1, show 2 * H = (2 * (B + 1)) * P by dsimp [H]; ring]
+      exact (Nat.modEq_mul_modulus_add_iff.mpr (Nat.ModEq.refl 1)).symm
     have hh : μ ∈ s := by
-      apply (tailMatches_iff_dvd_add_firstRowSum _ _).mpr
-      exact ⟨B + 1, by simp only [zero_add]; omega⟩
+      refine ⟨hcop, (tailMatches_iff_dvd_add_firstRowSum _ _).mpr ?_⟩
+      exact ⟨H, by simp only [zero_add]; omega⟩
     have hle := hB (Set.mem_image_of_mem subdiagramCount hh)
     change subdiagramCount μ ≤ B at hle
     omega
   | succ n =>
     let w := 2 * n + 1
     have hw : 1 ≤ w := by dsimp [w]; omega
-    let μ := hookDiagram w B hw
-    obtain ⟨hc, hs⟩ := hookDiagram_moments w B hw
-    have hc' : subdiagramCount μ = 1 + w * (B + 1) := hc
+    let h := H - 1
+    have hhH : h + 1 = H := by dsimp [h]; omega
+    let μ := hookDiagram w h hw
+    obtain ⟨hc, hs⟩ := hookDiagram_moments w h hw
+    have hc' : subdiagramCount μ = 1 + w * H := hc.trans (by rw [hhH])
     have hq : w + 1 = 2 * (n + 1) := by dsimp [w]; omega
-    have h2 : 2 * firstRowSum μ = 2 * (w * (B + 1) * (n + 1)) := by
-      change 2 * firstRowSum (hookDiagram w B hw) = _
-      rw [hs, hq]
+    have h2 : 2 * firstRowSum μ = 2 * (w * H * (n + 1)) := by
+      change 2 * firstRowSum (hookDiagram w h hw) = _
+      rw [hs, hq, hhH]
       ring
     have hsum : n + 1 + firstRowSum μ = subdiagramCount μ * (n + 1) := by
-      rw [show firstRowSum μ = w * (B + 1) * (n + 1) by omega, hc']
+      rw [show firstRowSum μ = w * H * (n + 1) by omega, hc']
       ring
-    have hh : μ ∈ s := (tailMatches_iff_dvd_add_firstRowSum _ _).mpr ⟨n + 1, hsum⟩
+    have hcop : subdiagramCount μ ≡ 1 [MOD P] := by
+      rw [hc', add_comm 1, show w * H = (w * (B + 1)) * P by dsimp [H]; ring]
+      exact (Nat.modEq_mul_modulus_add_iff.mpr (Nat.ModEq.refl 1)).symm
+    have hh : μ ∈ s := ⟨hcop, (tailMatches_iff_dvd_add_firstRowSum _ _).mpr ⟨n + 1, hsum⟩⟩
     have hle := hB (Set.mem_image_of_mem subdiagramCount hh)
     change subdiagramCount μ ≤ B at hle
-    have hb : B + 1 ≤ w * (B + 1) := by
-      simpa only [one_mul] using Nat.mul_le_mul_right (B + 1) hw
+    have hb : H ≤ w * H := by
+      simpa only [one_mul] using Nat.mul_le_mul_right H hw
     omega
 
-/-- Every profile arising from an ordinary integer has infinitely many matching tails. -/
-theorem infinite_integer_profile_matches (z : ℤ) :
-    {μ | profileMatches (integerResidueProfile z) μ}.Infinite := by
+/-- A profile whose components outside a fixed finite set of primes come from the same
+nonnegative integer has infinitely many matching tails. -/
+theorem infinite_profile_matches_agree_away_nonnegative (R : ResidueProfile) (n P : ℕ) (hP : 0 < P)
+    (h : ∀ m : ℕ, 0 < m → m.Coprime P → R.value m = n % m) :
+    {μ | profileMatches R μ}.Infinite := by
+  apply (infinite_nonnegative_residue_matches_period_one n P hP).mono
+  rintro μ ⟨hc, hm⟩
+  have hcop : (subdiagramCount μ).Coprime P :=
+    Nat.coprime_of_mul_modEq_one 1 (by simpa only [Nat.mul_one] using hc)
+  change tailBase μ % subdiagramCount μ = R.value (subdiagramCount μ)
+  rw [h _ (count_pos μ) hcop]
+  exact hm
+
+private theorem residue_value_eq_mul_of_coprime {R S : ResidueProfile} {s t : ℕ}
+    (hs : 0 < s) (ht : 0 < t) (hc : s.Coprime t)
+    (h₁ : R.value s = S.value s) (h₂ : R.value t = S.value t) :
+    R.value (s * t) = S.value (s * t) := by
+  have hm := Nat.mul_pos hs ht
+  have hs' : R.value (s * t) ≡ S.value (s * t) [MOD s] :=
+    (R.compatible hm hs (dvd_mul_right s t)).trans
+      (h₁.trans (S.compatible hm hs (dvd_mul_right s t)).symm)
+  have ht' : R.value (s * t) ≡ S.value (s * t) [MOD t] :=
+    (R.compatible hm ht (dvd_mul_left t s)).trans
+      (h₂.trans (S.compatible hm ht (dvd_mul_left t s)).symm)
+  have h := (Nat.modEq_and_modEq_iff_modEq_mul hc).mp ⟨hs', ht'⟩
+  simpa only [Nat.ModEq, Nat.mod_eq_of_lt (R.value_lt _ hm), Nat.mod_eq_of_lt (S.value_lt _ hm)]
+    using h
+
+private theorem period_split_of_modEq {m s P : ℕ} (hm : 0 < m) (hs : 0 < s) (hP : 0 < P)
+    (hc : m ≡ s [MOD s * s * P]) :
+    ∃ t : ℕ, 0 < t ∧ m = s * t ∧ s.Coprime t ∧ t.Coprime P := by
+  let L := s * s * P
+  have hsL : s ≤ L := by
+    have hh : 1 ≤ s * P := Nat.mul_pos hs hP
+    simpa only [L, Nat.mul_assoc, Nat.mul_one] using Nat.mul_le_mul_left s hh
+  have hmod' : m % L = s % L := hc
+  have hsm : s ≤ m := by
+    rcases lt_or_eq_of_le hsL with hl | hl
+    · have he : m % L = s := hmod'.trans (Nat.mod_eq_of_lt hl)
+      exact he ▸ Nat.mod_le m L
+    · have he : s % L = 0 := by rw [hl, Nat.mod_self]
+      exact hl.le.trans (Nat.le_of_dvd hm (Nat.dvd_of_mod_eq_zero (hmod'.trans he)))
+  obtain ⟨k, hk⟩ := (Nat.modEq_iff_dvd' hsm).mp hc.symm
+  let t := 1 + s * P * k
+  have ht : 0 < t := by dsimp [t]; omega
+  have hmt : m = s * t := by
+    calc
+      m = s + s * s * P * k := by omega
+      _ = s * t := by dsimp [t]; ring
+  have hmod : t ≡ 1 [MOD s * P] := by
+    dsimp [t]
+    exact Nat.add_modulus_mul_modEq_iff.mpr .rfl
+  have hcop : t.Coprime (s * P) :=
+    Nat.coprime_of_mul_modEq_one 1 (by simpa only [Nat.mul_one] using hmod)
+  exact ⟨t, ht, hmt, (hcop.coprime_dvd_right (dvd_mul_right s P)).symm,
+    hcop.coprime_dvd_right (dvd_mul_left P s)⟩
+
+/-- For a negative integer, the components at any finite set of primes can change while
+retaining infinitely many matches, provided the profile still agrees at the seed period. -/
+theorem infinite_profile_matches_agree_away_negative (R : ResidueProfile) (r P : ℕ)
+    (hr : 0 < r) (hP : 0 < P)
+    (hs : R.value (negativeResidueSeedPeriod r) =
+      (integerResidueProfile (-(r : ℤ))).value (negativeResidueSeedPeriod r))
+    (h : ∀ m : ℕ, 0 < m → m.Coprime P → R.value m = (integerResidueProfile (-(r : ℤ))).value m) :
+    {μ | profileMatches R μ}.Infinite := by
+  let s := negativeResidueSeedPeriod r
+  have hpos : 0 < s := negativeResidueSeedPeriod_pos r
+  apply (infinite_negative_residue_matches_period_modEq r hr (s * s * P)
+    (Nat.mul_pos (Nat.mul_pos hpos hpos) hP)).mono
+  rintro μ ⟨hc, hd⟩
+  obtain ⟨t, ht, he, hst, htP⟩ := period_split_of_modEq (count_pos μ) hpos hP hc
+  have coord : R.value (subdiagramCount μ) = (integerResidueProfile (-(r : ℤ))).value (subdiagramCount μ) := by
+    rw [he]
+    exact residue_value_eq_mul_of_coprime hpos ht hst hs (h _ ht htP)
+  have hmatch : profileMatches (integerResidueProfile (-(r : ℤ))) μ := by
+    rw [profileMatches_integer_iff, Int.modEq_iff_dvd,
+      show -(r : ℤ) - (tailBase μ : ℤ) = -((tailBase μ : ℤ) + r) by ring,
+      Int.dvd_neg, ← Int.natCast_add, Int.natCast_dvd_natCast]
+    exact hd
+  change tailBase μ % subdiagramCount μ = R.value (subdiagramCount μ)
+  rw [coord]
+  exact hmatch
+
+/-- An integer has infinitely many matching tails with periods prime to six. -/
+theorem infinite_integer_profile_matches_prime_to_six (z : ℤ) :
+    {μ | (subdiagramCount μ).Coprime 6 ∧ profileMatches (integerResidueProfile z) μ}.Infinite := by
   by_cases hz : 0 ≤ z
-  · have he (μ : YoungDiagram) : tailMatches μ z.toNat ↔ profileMatches (integerResidueProfile z) μ := by
-      rw [profileMatches_integer_iff, ← Int.toNat_of_nonneg hz, Int.natCast_modEq_iff]
-      rfl
-    exact (infinite_nonnegative_residue_matches z.toNat).mono fun μ hμ => (he μ).mp hμ
+  · apply (infinite_nonnegative_residue_matches_period_one z.toNat 6 (by decide)).mono
+    rintro μ ⟨hc, hm⟩
+    refine ⟨Nat.coprime_of_mul_modEq_one 1 (by simpa only [Nat.mul_one] using hc), ?_⟩
+    rw [profileMatches_integer_iff, ← Int.toNat_of_nonneg hz, Int.natCast_modEq_iff]
+    exact hm
   · let r := (-z).toNat
     have hr : 0 < r := by dsimp [r]; omega
     have hz' : z = -(r : ℤ) := by dsimp [r]; omega
-    have he (μ : YoungDiagram) :
-        subdiagramCount μ ∣ tailBase μ + r ↔ profileMatches (integerResidueProfile z) μ := by
-      rw [profileMatches_integer_iff, hz', Int.modEq_iff_dvd,
-        show -(r : ℤ) - (tailBase μ : ℤ) = -((tailBase μ : ℤ) + r) by ring,
-        Int.dvd_neg, ← Int.natCast_add, Int.natCast_dvd_natCast]
-    exact (infinite_negative_residue_matches r hr).mono fun μ hμ => (he μ).mp hμ
+    apply (infinite_negative_residue_matches_period_modEq r hr 6 (by decide)).mono
+    rintro μ ⟨hc, hd⟩
+    have hc' := hc.trans (negativeResidueSeedPeriod_mod_six r)
+    refine ⟨Nat.coprime_of_mul_modEq_one 1 (by simpa only [Nat.mul_one] using hc'), ?_⟩
+    rw [profileMatches_integer_iff, hz', Int.modEq_iff_dvd,
+      show -(r : ℤ) - (tailBase μ : ℤ) = -((tailBase μ : ℤ) + r) by ring,
+      Int.dvd_neg, ← Int.natCast_add, Int.natCast_dvd_natCast]
+    exact hd
+
+/-- The components at two and three may be arbitrary when the profile elsewhere comes from
+one integer. -/
+theorem infinite_profile_matches_agree_away_six (R : ResidueProfile) (z : ℤ)
+    (h : ∀ m : ℕ, 0 < m → m.Coprime 6 → R.value m = (integerResidueProfile z).value m) :
+    {μ | profileMatches R μ}.Infinite := by
+  apply (infinite_integer_profile_matches_prime_to_six z).mono
+  rintro μ ⟨hc, hm⟩
+  change tailBase μ % subdiagramCount μ = R.value (subdiagramCount μ)
+  rw [h _ (count_pos μ) hc]
+  exact hm
+
+open Filter
+
+/-- Control of the residues prime to six suffices for fiber growth along the sequence. -/
+theorem tendsto_fiber_along_residues_away_six {ι : Type*} {l : Filter ι} {f : ι → ℕ}
+    (z : ℤ) (hg : Tendsto f l atTop)
+    (hr : ∀ m : ℕ, 0 < m → m.Coprime 6 → ∀ᶠ i in l, f i % m = (integerResidueProfile z).value m) :
+    Tendsto (fun i => Set.ncard {μ : YoungDiagram | subdiagramCount μ = f i}) l atTop := by
+  apply tendsto_fiber_of_eventual_tail_matches (infinite_integer_profile_matches_prime_to_six z) hg
+  rintro μ ⟨hc, hm⟩
+  exact (hr _ (count_pos μ) hc).mono fun _ h => hm.trans h.symm
+
+/-- An explicit sequence with different limits at the primes over six and away from them. -/
+theorem tendsto_fiber_along_six_pow_factorial_sub_two :
+    Tendsto (fun j : ℕ => Set.ncard {μ : YoungDiagram | subdiagramCount μ = 6 ^ j.factorial - 2})
+      atTop atTop := by
+  apply tendsto_fiber_along_residues_away_six (-1)
+  · refine tendsto_atTop.mpr fun k => ?_
+    filter_upwards [eventually_ge_atTop (k + 2)] with j hj
+    have hpow : j.factorial < 6 ^ j.factorial := Nat.lt_pow_self (by decide)
+    exact Nat.le_sub_of_add_le (hj.trans (Nat.self_le_factorial j |>.trans hpow.le))
+  · intro m hm hcop
+    have heuler := Nat.ModEq.pow_totient hcop.symm
+    filter_upwards [eventually_ge_atTop m.totient] with j hj
+    obtain ⟨k, hk⟩ := Nat.dvd_factorial (Nat.totient_pos.mpr hm) hj
+    have hpow : 6 ^ j.factorial ≡ 1 [MOD m] := by
+      rw [hk, pow_mul]
+      simpa only [one_pow] using heuler.pow k
+    have htwo : 2 ≤ 6 ^ j.factorial := by
+      have he := Nat.pow_le_pow_right (show 0 < (6 : ℕ) by decide) (show 1 ≤ j.factorial from Nat.factorial_pos j)
+      simpa only [pow_one] using (show 2 ≤ 6 by decide).trans he
+    have hh := (Int.natCast_modEq_iff.mpr hpow).sub_right 2
+    change (6 ^ j.factorial - 2) % m = ((-1 : ℤ) % (m : ℤ)).toNat
+    rw [← Int.ofNat_inj, Int.natCast_mod, Int.natCast_sub htwo,
+      Int.toNat_of_nonneg (Int.emod_nonneg _ (by exact_mod_cast hm.ne'))]
+    exact hh
+
+end FinitePrimeChanges
+
+/-- Every fixed nonnegative integer is matched by infinitely many distinct hooks. -/
+theorem infinite_nonnegative_residue_matches (n : ℕ) :
+    {μ : YoungDiagram | tailMatches μ n}.Infinite :=
+  (infinite_nonnegative_residue_matches_period_one n 1 (by decide)).mono fun _ h => h.2
+
+/-- Every profile arising from an ordinary integer has infinitely many matching tails. -/
+theorem infinite_integer_profile_matches (z : ℤ) :
+    {μ | profileMatches (integerResidueProfile z) μ}.Infinite :=
+  (infinite_integer_profile_matches_prime_to_six z).mono fun _ h => h.2
 
 /-- In particular, the fibers grow along every sequence tending to infinity whose residue
 modulo each positive integer is eventually that of the fixed integer `z`. -/
