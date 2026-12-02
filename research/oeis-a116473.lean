@@ -20,6 +20,8 @@ import Mathlib.Data.Nat.ChineseRemainder
 import Mathlib.Topology.Algebra.InfiniteSum.Real
 import Mathlib.Algebra.GCDMonoid.Finset
 import Mathlib.Data.Nat.Choose.Sum
+import Mathlib.NumberTheory.SumPrimeReciprocals
+import Mathlib.Data.Nat.Squarefree
 
 /-! First-row extensions and pointwise lower bounds for OEIS A116473. -/
 
@@ -4593,5 +4595,286 @@ theorem thirdRow_cases_of_prime_count {a b c : ℕ} (hab : b ≤ a) (hbc : c ≤
   interval_cases c <;> simp_all
 
 end GeneralThreeRows
+
+section UniformDensity
+
+private theorem exists_large_prime_reciprocal_sum (B : ℕ) (M : ℝ) :
+    ∃ P : Finset ℕ, (∀ p ∈ P, p.Prime ∧ B ≤ p) ∧ M < ∑ p ∈ P, (p : ℝ)⁻¹ := by
+  classical
+  let f : ℕ → ℝ := fun p => if p.Prime ∧ B ≤ p then (p : ℝ)⁻¹ else 0
+  have hn : ¬ Summable f := by
+    intro hs
+    let g : ℕ → ℝ := fun p => if p.Prime ∧ p < B then (p : ℝ)⁻¹ else 0
+    have hg : Summable g := by
+      apply summable_of_ne_finset_zero (s := Finset.range B)
+      intro p hp
+      have hnB : ¬ p < B := fun h => hp (Finset.mem_range.mpr h)
+      simp [g, hnB]
+    apply not_summable_one_div_on_primes
+    convert hs.add hg using 1
+    ext p
+    by_cases hp : p.Prime
+    · by_cases hb : p < B
+      · simp [f, g, Set.indicator_of_mem, hp, hb, not_le_of_gt hb, one_div]
+      · simp [f, g, Set.indicator_of_mem, hp, hb, Nat.le_of_not_gt hb, one_div]
+    · simp [f, g, Set.indicator_of_notMem, hp]
+  by_contra! h
+  apply hn
+  apply summable_of_sum_le (c := M)
+  · intro p
+    dsimp [f]
+    split <;> positivity
+  · intro P
+    specialize h (P.filter fun p => p.Prime ∧ B ≤ p) fun p hp => (Finset.mem_filter.mp hp).2
+    rw [Finset.sum_filter] at h
+    exact h
+
+private theorem prod_one_sub_inv_mul_one_add_sum_le_one (P : Finset ℕ)
+    (hP : ∀ p ∈ P, 1 ≤ p) :
+    (∏ p ∈ P, (1 - (p : ℝ)⁻¹)) * (1 + ∑ p ∈ P, (p : ℝ)⁻¹) ≤ 1 := by
+  classical
+  induction P using Finset.induction_on with
+  | empty => simp
+  | @insert p P hp ih =>
+    have hp1 : (1 : ℝ) ≤ p := by exact_mod_cast hP p (Finset.mem_insert_self _ _)
+    have hx : 0 ≤ (p : ℝ)⁻¹ := by positivity
+    have hx1 : (p : ℝ)⁻¹ ≤ 1 := inv_le_one_of_one_le₀ hp1
+    let t := ∑ q ∈ P, (q : ℝ)⁻¹
+    have ht : 0 ≤ t := Finset.sum_nonneg fun _ _ => by positivity
+    let z := ∏ q ∈ P, (1 - (q : ℝ)⁻¹)
+    have hz : 0 ≤ z := by
+      apply Finset.prod_nonneg
+      intro q hq
+      have hq1 : (1 : ℝ) ≤ q := by exact_mod_cast hP q (Finset.mem_insert_of_mem hq)
+      exact sub_nonneg.mpr (inv_le_one_of_one_le₀ hq1)
+    have hinner := ih (fun q hq => hP q (Finset.mem_insert_of_mem hq))
+    rw [Finset.prod_insert hp, Finset.sum_insert hp]
+    change ((1 - (p : ℝ)⁻¹) * z) * (1 + ((p : ℝ)⁻¹ + t)) ≤ 1
+    have hh : (1 - (p : ℝ)⁻¹) * (1 + ((p : ℝ)⁻¹ + t)) ≤ 1 + t := by
+      nlinarith only [sq_nonneg ((p : ℝ)⁻¹), mul_nonneg hx ht]
+    calc
+      _ = z * ((1 - (p : ℝ)⁻¹) * (1 + ((p : ℝ)⁻¹ + t))) := by ring
+      _ ≤ z * (1 + t) := mul_le_mul_of_nonneg_left hh hz
+      _ ≤ _ := hinner
+
+private theorem exists_prime_block_totient_small (B : ℕ) {δ : ℝ} (hδ : 0 < δ) :
+    ∃ P : Finset ℕ, P.Nonempty ∧ (∀ p ∈ P, p.Prime ∧ max B 3 ≤ p) ∧
+      ((∏ p ∈ P, p).totient : ℝ) ≤ δ * (∏ p ∈ P, (p : ℕ)) := by
+  obtain ⟨P, hP, hsum⟩ := exists_large_prime_reciprocal_sum (max B 3) δ⁻¹
+  let D := ∏ p ∈ P, p
+  have hpos : 0 < (D : ℝ) := by
+    exact_mod_cast Finset.prod_pos fun p hp => (hP p hp).1.pos
+  have hne : P.Nonempty := by
+    by_contra hh
+    rw [Finset.not_nonempty_iff_eq_empty.mp hh, Finset.sum_empty] at hsum
+    exact (not_lt_of_ge (inv_nonneg.mpr hδ.le)) hsum
+  refine ⟨P, hne, hP, ?_⟩
+  have hprod := prod_one_sub_inv_mul_one_add_sum_le_one P (fun p hp => (hP p hp).1.one_lt.le)
+  have hone : 1 < δ * (1 + ∑ p ∈ P, (p : ℝ)⁻¹) := by
+    have ht := mul_lt_mul_of_pos_left hsum hδ
+    rw [mul_inv_cancel₀ hδ.ne'] at ht
+    nlinarith
+  have hl : 0 < 1 + ∑ p ∈ P, (p : ℝ)⁻¹ :=
+    add_pos_of_pos_of_nonneg one_pos (Finset.sum_nonneg fun _ _ => by positivity)
+  have hle : (∏ p ∈ P, (1 - (p : ℝ)⁻¹)) ≤ δ := by
+    apply (mul_le_mul_iff_left₀ hl).mp
+    exact hprod.trans hone.le
+  have htot : (D.totient : ℝ) = (D : ℝ) * ∏ p ∈ P, (1 - (p : ℝ)⁻¹) := by
+    have hh := Nat.totient_eq_mul_prod_factors D
+    rw [show D.primeFactors = P from Nat.primeFactors_prod (fun p hp => (hP p hp).1)] at hh
+    have hc := congrArg (fun q : ℚ => (q : ℝ)) hh
+    push_cast at hc
+    exact hc
+  change (D.totient : ℝ) ≤ δ * (D : ℝ)
+  rw [htot, mul_comm δ]
+  exact mul_le_mul_of_nonneg_left hle hpos.le
+
+private theorem exists_disjoint_prime_blocks (k : ℕ) {δ : ℝ} (hδ : 0 < δ) :
+    ∃ S : Finset (Finset ℕ), S.card = k ∧ (S : Set (Finset ℕ)).Pairwise Disjoint ∧
+      ∀ P ∈ S, (∀ p ∈ P, p.Prime ∧ 3 ≤ p) ∧
+        ((∏ p ∈ P, p).totient : ℝ) ≤ δ * (∏ p ∈ P, (p : ℕ)) := by
+  classical
+  induction k with
+  | zero => exact ⟨∅, by simp, by simp, by simp⟩
+  | succ k ih =>
+    obtain ⟨S, hk, hdis, hS⟩ := ih
+    let B := (S.biUnion id).sup id + 1
+    obtain ⟨P, hne, hP, hr⟩ := exists_prime_block_totient_small B hδ
+    have hsep (Q : Finset ℕ) (hQ : Q ∈ S) : Disjoint P Q := by
+      rw [Finset.disjoint_left]
+      intro p hp hq
+      have hm : p ∈ S.biUnion id := Finset.mem_biUnion.mpr ⟨Q, hQ, hq⟩
+      have hle : p ≤ (S.biUnion id).sup id := Finset.le_sup (f := id) hm
+      exact (not_le_of_gt (show p < B by omega)) ((le_max_left _ _).trans (hP p hp).2)
+    have hnot : P ∉ S := by
+      intro h
+      obtain ⟨p, hp⟩ := hne
+      exact Finset.disjoint_left.mp (hsep _ h) hp hp
+    refine ⟨insert P S, by rw [Finset.card_insert_of_notMem hnot, hk], ?_, ?_⟩
+    · intro A hA C hC hne'
+      simp only [Finset.mem_coe, Finset.mem_insert] at hA hC
+      rcases hA with rfl | hA
+      · rcases hC with rfl | hC
+        · exact (hne' rfl).elim
+        · exact hsep _ hC
+      · rcases hC with rfl | hC
+        · exact (hsep _ hA).symm
+        · exact hdis hA hC hne'
+    · intro Q hQ
+      rcases Finset.mem_insert.mp hQ with rfl | hQ
+      · exact ⟨fun p hp => ⟨(hP p hp).1, (le_max_right _ _).trans (hP p hp).2⟩, hr⟩
+      · exact hS _ hQ
+
+private theorem exists_tailMatches_of_prime_dvd {p n : ℕ} (hp : p.Prime) (hp3 : 3 ≤ p)
+    (hd : p ∣ n) : ∃ μ : YoungDiagram, subdiagramCount μ = p ∧ tailMatches μ n := by
+  let w := p - 1
+  have hw : 1 ≤ w := by dsimp [w]; omega
+  have he : w + 1 = p := by dsimp [w]; omega
+  let μ := hookDiagram w 0 hw
+  obtain ⟨hC, hS⟩ := hookDiagram_moments w 0 hw
+  have hC' : subdiagramCount μ = p := by
+    change subdiagramCount (hookDiagram w 0 hw) = p
+    simpa only [zero_add, mul_one, Nat.add_comm 1 w, he] using hC
+  have h2 : p ∣ 2 * firstRowSum μ := by
+    change p ∣ 2 * firstRowSum (hookDiagram w 0 hw)
+    rw [hS, he]
+    exact dvd_mul_left _ _
+  have hc : p.Coprime 2 := hp.coprime_iff_not_dvd.mpr fun h =>
+    (not_le_of_gt (show 2 < p by omega)) (Nat.le_of_dvd (by decide) h)
+  exact ⟨μ, hC', (tailMatches_iff_dvd_add_firstRowSum _ _).mpr
+    (hC' ▸ dvd_add hd (hc.dvd_of_dvd_mul_left h2))⟩
+
+private theorem coprime_interval_count_le {d A L : ℕ} {δ : ℝ}
+    (hd : 0 < d) (hL : d ≤ L) (hδ : 0 ≤ δ) (ht : (d.totient : ℝ) ≤ δ * d) :
+    (((Finset.Ico A (A + L)).filter (d.Coprime ·)).card : ℝ) ≤ 2 * δ * L := by
+  have hd' : 0 < (d : ℝ) := by exact_mod_cast hd
+  have hL' : (d : ℝ) ≤ L := by exact_mod_cast hL
+  have hle := Nat.Ico_filter_coprime_le A L hd.ne'
+  have hfactor : ((L / d : ℕ) : ℝ) + 1 ≤ 2 * ((L : ℝ) / d) := by
+    have hdiv : ((L / d : ℕ) : ℝ) ≤ (L : ℝ) / d := Nat.cast_div_le
+    have hone : 1 ≤ (L : ℝ) / d := (le_div_iff₀ hd').mpr (by rwa [one_mul])
+    linarith
+  calc
+    _ ≤ (d.totient : ℝ) * (((L / d : ℕ) : ℝ) + 1) := by exact_mod_cast hle
+    _ ≤ (δ * (d : ℝ)) * (2 * ((L : ℝ) / d)) := by
+      exact mul_le_mul ht hfactor (by positivity) (mul_nonneg hδ hd'.le)
+    _ = _ := by field_simp
+
+private theorem small_fiber_count_le_on_long_intervals_of_start (k : ℕ) {ε : ℝ} (hε : 0 < ε) :
+    ∃ A₀ L₀ : ℕ, ∀ A L : ℕ, A₀ ≤ A → L₀ ≤ L →
+      (((Finset.Ico A (A + L)).filter
+        (fun n => Set.ncard {μ : YoungDiagram | subdiagramCount μ = n} < k)).card : ℝ) ≤ ε * L := by
+  classical
+  let δ := ε / (2 * ((k : ℝ) + 1))
+  have hδ : 0 < δ := by dsimp [δ]; positivity
+  obtain ⟨S, hS, hdis, hprime⟩ := exists_disjoint_prime_blocks (k + 1) hδ
+  let d (P : Finset ℕ) : ℕ := ∏ p ∈ P, p
+  let primes := S.biUnion id
+  let tails := primes.biUnion fun p => (subdiagramCount_fiber_finite p).toFinset
+  refine ⟨tails.sup tailBase, S.sup d, ?_⟩
+  intro A L hA hL
+  let good (n : ℕ) : Finset YoungDiagram := tails.filter fun μ => tailMatches μ n
+  have hgood (n : ℕ) (hn : A ≤ n) (hall : ∀ P ∈ S, ¬ (d P).Coprime n) :
+      k ≤ Set.ncard {μ : YoungDiagram | subdiagramCount μ = n} := by
+    have hex (P : {P // P ∈ S}) : ∃ μ : YoungDiagram,
+        μ ∈ good n ∧ subdiagramCount μ ∈ P.val := by
+      have hh := hall P P.property
+      change ¬ (∏ p ∈ P.val, p).Coprime n at hh
+      rw [Nat.coprime_prod_left_iff] at hh
+      have hex' : ∃ p ∈ P.val, ¬ p.Coprime n := by
+        by_contra hnone
+        exact hh (fun p hp => Classical.byContradiction fun h => hnone ⟨p, hp, h⟩)
+      obtain ⟨p, hp, hpn⟩ := hex'
+      obtain ⟨pp, hp3⟩ := (hprime P P.property).1 p hp
+      have hpd : p ∣ n := by
+        by_contra h
+        exact hpn (pp.coprime_iff_not_dvd.mpr h)
+      obtain ⟨μ, he, hm⟩ := exists_tailMatches_of_prime_dvd pp hp3 hpd
+      have hP' : p ∈ primes := Finset.mem_biUnion.mpr ⟨P.val, P.property, hp⟩
+      have hμ : μ ∈ tails := Finset.mem_biUnion.mpr ⟨p, hP',
+        (Set.Finite.mem_toFinset _).mpr he⟩
+      exact ⟨μ, Finset.mem_filter.mpr ⟨hμ, hm⟩, he ▸ hp⟩
+    choose f hf using hex
+    let g (P : {P // P ∈ S}) : {μ // μ ∈ good n} := ⟨f P, (hf P).1⟩
+    have hg : Function.Injective g := by
+      intro P Q h
+      have he : f P = f Q := congrArg Subtype.val h
+      apply Subtype.ext
+      by_contra hne
+      have hd := hdis (show P.val ∈ (S : Set (Finset ℕ)) from P.property)
+        (show Q.val ∈ (S : Set (Finset ℕ)) from Q.property) hne
+      exact Finset.disjoint_left.mp hd (hf P).2 (he.symm ▸ (hf Q).2)
+    have hcard : S.card ≤ (good n).card := by
+      simpa only [Fintype.card_coe] using Fintype.card_le_of_injective g hg
+    have hcount := twice_ncard_matching_tails_le tails (hA.trans hn)
+    have he : {μ | μ ∈ tails ∧ tailMatches μ n} = (good n : Set YoungDiagram) := by
+      ext μ
+      simp [good]
+    rw [he, Set.ncard_coe_finset] at hcount
+    omega
+  let small : Finset ℕ := (Finset.Ico A (A + L)).filter fun n =>
+    Set.ncard {μ : YoungDiagram | subdiagramCount μ = n} < k
+  let missed (P : Finset ℕ) := (Finset.Ico A (A + L)).filter ((d P).Coprime ·)
+  have hsub : small ⊆ S.biUnion missed := by
+    intro n hn
+    obtain ⟨hnI, hnk⟩ := Finset.mem_filter.mp hn
+    have hnA := (Finset.mem_Ico.mp hnI).1
+    by_contra hnone
+    apply (not_le_of_gt hnk) (hgood n hnA ?_)
+    intro P hP hc
+    exact hnone (Finset.mem_biUnion.mpr ⟨P, hP, Finset.mem_filter.mpr ⟨hnI, hc⟩⟩)
+  have hcard (P : Finset ℕ) (hP : P ∈ S) : ((missed P).card : ℝ) ≤ 2 * δ * L := by
+    have hd : 0 < d P := Finset.prod_pos fun p hp => ((hprime _ hP).1 p hp).1.pos
+    exact coprime_interval_count_le hd ((Finset.le_sup (f := d) hP).trans hL)
+      hδ.le (hprime _ hP).2
+  change (small.card : ℝ) ≤ _
+  calc
+    _ ≤ ((S.biUnion missed).card : ℝ) := by exact_mod_cast Finset.card_le_card hsub
+    _ ≤ ∑ P ∈ S, ((missed P).card : ℝ) := by exact_mod_cast Finset.card_biUnion_le
+    _ ≤ ∑ _P ∈ S, (2 * δ * L : ℝ) := Finset.sum_le_sum hcard
+    _ = ε * L := by
+      simp only [Finset.sum_const, nsmul_eq_mul, hS, Nat.cast_add, Nat.cast_one, δ]
+      have hne : (k : ℝ) + 1 ≠ 0 := by positivity
+      field_simp
+
+/-- The inputs at which the multiplicity is below a fixed threshold have upper
+Banach density zero. The bound is uniform in the starting point of the interval. -/
+theorem small_fiber_count_le_on_long_intervals (k : ℕ) {ε : ℝ} (hε : 0 < ε) :
+    ∃ L₀ : ℕ, ∀ A L : ℕ, L₀ ≤ L →
+      (((Finset.Ico A (A + L)).filter
+        (fun n => Set.ncard {μ : YoungDiagram | subdiagramCount μ = n} < k)).card : ℝ) ≤ ε * L := by
+  classical
+  obtain ⟨A₀, L₀, h⟩ := small_fiber_count_le_on_long_intervals_of_start k (half_pos hε)
+  obtain ⟨N, hN⟩ := exists_nat_ge (2 * (A₀ : ℝ) / ε)
+  refine ⟨max L₀ N, fun A L hL => ?_⟩
+  let A' := max A A₀
+  let small (B : ℕ) := (Finset.Ico B (B + L)).filter
+    fun n => Set.ncard {μ : YoungDiagram | subdiagramCount μ = n} < k
+  have hsub : small A ⊆ (Finset.range A₀) ∪ small A' := by
+    intro n hn
+    obtain ⟨hi, hs⟩ := Finset.mem_filter.mp hn
+    obtain ⟨hlo, hup⟩ := Finset.mem_Ico.mp hi
+    by_cases hn₀ : n < A₀
+    · exact Finset.mem_union_left _ (Finset.mem_range.mpr hn₀)
+    · have hA' : A' ≤ n := max_le hlo (Nat.le_of_not_gt hn₀)
+      have hu : n < A' + L := hup.trans_le (Nat.add_le_add_right (le_max_left _ _) _)
+      exact Finset.mem_union_right _
+        (Finset.mem_filter.mpr ⟨Finset.mem_Ico.mpr ⟨hA', hu⟩, hs⟩)
+  have hb : (A₀ : ℝ) ≤ (ε / 2) * (L : ℝ) := by
+    have hNL : (N : ℝ) ≤ (L : ℝ) := by exact_mod_cast (le_max_right L₀ N).trans hL
+    have he := (div_le_iff₀ hε).mp (hN.trans hNL)
+    nlinarith
+  have hsmall : ((small A').card : ℝ) ≤ (ε / 2) * (L : ℝ) :=
+    h _ _ (le_max_right _ _) ((le_max_left _ _).trans hL)
+  have hc : (small A).card ≤ A₀ + (small A').card := by
+    have hh := (Finset.card_le_card hsub).trans (Finset.card_union_le (Finset.range A₀) (small A'))
+    simpa only [Finset.card_range] using hh
+  change ((small A).card : ℝ) ≤ _
+  calc
+    _ ≤ (A₀ : ℝ) + ((small A').card : ℝ) := by exact_mod_cast hc
+    _ ≤ (ε / 2) * (L : ℝ) + (ε / 2) * (L : ℝ) := add_le_add hb hsmall
+    _ = _ := by ring
+
+end UniformDensity
 
 end A116473FirstRow
