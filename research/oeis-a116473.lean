@@ -8463,4 +8463,43 @@ theorem infinite_positive_rational_matches_of_large_numerator (d r : ℕ) (hd : 
 
 end SignedPositiveRationalResidues
 
+
+open Filter in
+/-- Every fixed positive exponent offset is allowed for shifted factorial powers
+of two. The multiplicative coefficient can be any positive odd integer. -/
+theorem tendsto_fiber_along_all_shifted_dyadic_factorial_powers (c k a : ℕ) (hc : Odd c)
+    (hk : 0 < k) :
+    Tendsto (fun j : ℕ => Set.ncard {μ : YoungDiagram |
+      subdiagramCount μ = c*2^(j.factorial-k)-a}) atTop atTop := by
+  let D := (2:ℕ)^k
+  let z : ℤ := (c:ℤ)-(D:ℤ)*a
+  have hD : 2 ≤ D := Nat.pow_le_pow_right (by decide : 0 < (2:ℕ)) (show 1 ≤ k from hk)
+  have hc2 : c.Coprime 2 := (Nat.prime_two.coprime_iff_not_dvd.mpr
+    (by simpa only [Nat.two_dvd_ne_zero, Nat.odd_iff] using hc)).symm
+  have hz : D.Coprime z.natAbs := shiftedPowerNumerator_coprime hc2 k a
+  have h3 : ¬ 3 ∣ D := fun hh => (by decide : ¬ (3:ℕ) ∣ 2) (Nat.prime_three.dvd_of_dvd_pow hh)
+  apply tendsto_fiber_along_shifted_powers_of_scaled_matches 2 c k a (by decide) hc.pos hk
+  change {μ : YoungDiagram | (subdiagramCount μ).Coprime D ∧
+    (D:ℤ)*(tailBase μ:ℤ) ≡ z [ZMOD (subdiagramCount μ:ℤ)]}.Infinite
+  generalize he : z = w at hz ⊢
+  cases w with
+  | ofNat r =>
+    have hr : 0 < r := by
+      by_contra! hn
+      have hr0 : r = 0 := by omega
+      simp [hr0] at hz
+      omega
+    exact infinite_positive_rational_matches_prime_to_three D r (by omega) hr h3
+  | negSucc r =>
+    change D.Coprime (r+1) at hz
+    rw [show Int.negSucc r = -((r+1:ℕ):ℤ) by simp [Int.negSucc_eq]]
+    by_cases hk1 : k = 1
+    · have hD2 : D = 2 := by simp [D,hk1]
+      rw [hD2] at hz ⊢
+      have hr := Nat.prime_two.coprime_iff_not_dvd.mp hz
+      exact infinite_negative_half_residue_matches (r+1) (by simpa only [Nat.two_dvd_ne_zero] using hr)
+    have hD4 : 4 ≤ D := Nat.pow_le_pow_right (by decide : 0 < (2:ℕ)) (show 2 ≤ k by omega)
+    have hDe : Even D := even_iff_two_dvd.mpr (dvd_pow_self 2 hk.ne')
+    exact infinite_negative_even_rational_matches D (r+1) hD4 hDe (by omega) hz (Or.inl h3)
+
 end A116473FirstRow
