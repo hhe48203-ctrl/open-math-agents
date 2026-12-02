@@ -1,9 +1,13 @@
 import Mathlib.Combinatorics.Young.YoungDiagram
 import Mathlib.Data.Set.Card
 import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Algebra.BigOperators.GroupWithZero.Finset
+import Mathlib.Combinatorics.SetFamily.FourFunctions
 import Mathlib.Data.Nat.ModEq
 import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Order.Filter.AtTopBot.Basic
+import Mathlib.Order.WellFoundedSet
+import Mathlib.Tactic.Ring
 
 /-! First-row extensions and pointwise lower bounds for OEIS A116473. -/
 
@@ -1691,5 +1695,339 @@ theorem ten_le_subdiagramCount_fiber {n : ℕ} (hn : 164924 ≤ n) :
   have hcov := quad_coverage n
   omega
 
+
+section FirstRowMoments
+
+open scoped FinsetFamily
+
+private noncomputable def subdiagramFinset (μ : YoungDiagram) : Finset YoungDiagram :=
+  (subdiagrams_finite μ).toFinset
+
+@[simp] private theorem mem_subdiagramFinset {μ ν : YoungDiagram} :
+    ν ∈ subdiagramFinset μ ↔ ν ≤ μ := by
+  simp [subdiagramFinset]
+
+@[simp] private theorem card_subdiagramFinset (μ : YoungDiagram) :
+    (subdiagramFinset μ).card = subdiagramCount μ :=
+  (Set.ncard_eq_toFinset_card _ (subdiagrams_finite μ)).symm
+
+/-- Sum of the first-row lengths over all subdiagrams. -/
+noncomputable def firstRowSum (μ : YoungDiagram) : ℕ :=
+  ∑ ν ∈ subdiagramFinset μ, ν.rowLen 0
+
+/-- A larger diagram has a weakly larger mean first-row length among its subdiagrams. -/
+theorem firstRowSum_mul_count_le {μ ν : YoungDiagram} (h : μ ≤ ν) :
+    firstRowSum μ * subdiagramCount ν ≤ subdiagramCount μ * firstRowSum ν := by
+  classical
+  let s := subdiagramFinset μ
+  let t := subdiagramFinset ν
+  have hi : s ⊼ t ⊆ s := by
+    intro a ha
+    obtain ⟨b, hb, c, _, rfl⟩ := Finset.mem_infs.mp ha
+    exact mem_subdiagramFinset.mpr (inf_le_left.trans (mem_subdiagramFinset.mp hb))
+  have hs : s ⊻ t ⊆ t := by
+    intro a ha
+    obtain ⟨b, hb, c, hc, rfl⟩ := Finset.mem_sups.mp ha
+    exact mem_subdiagramFinset.mpr
+      (sup_le ((mem_subdiagramFinset.mp hb).trans h) (mem_subdiagramFinset.mp hc))
+  have hh := four_functions_theorem (fun (a : YoungDiagram) => a.rowLen 0) (1 : YoungDiagram → ℕ)
+    1 (fun a => a.rowLen 0) (fun _ => Nat.zero_le _) zero_le_one zero_le_one
+    (fun _ => Nat.zero_le _) (fun a b => by simpa using rowLen_mono (le_sup_left (b := b)) 0) s t
+  simp only [Pi.one_apply, Finset.sum_const, nsmul_eq_mul, mul_one] at hh
+  calc
+    firstRowSum μ * subdiagramCount ν ≤ (s ⊼ t).card * ∑ a ∈ s ⊻ t, a.rowLen 0 := by
+      simpa [firstRowSum, s, t] using hh
+    _ ≤ s.card * ∑ a ∈ t, a.rowLen 0 := by
+      exact Nat.mul_le_mul (Finset.card_le_card hi) (Finset.sum_le_sum_of_subset hs)
+    _ = subdiagramCount μ * firstRowSum ν := by simp [s, t, firstRowSum]
+
+private theorem subdiagramFinset_capWidth (μ : YoungDiagram) (w : ℕ) :
+    subdiagramFinset (capWidth w μ) =
+      (subdiagramFinset μ).filter (fun ν => ν.rowLen 0 ≤ w) := by
+  classical
+  ext ν
+  simp [le_capWidth_iff]
+
+/-- The progression associated to a tail is determined by its first-row sum and its count. -/
+theorem subdiagramCount_prependRow_add_firstRowSum (μ : YoungDiagram) {w : ℕ}
+    (hw : μ.rowLen 0 ≤ w) :
+    subdiagramCount (prependRow w μ hw) + firstRowSum μ = (w + 1) * subdiagramCount μ := by
+  classical
+  let s := subdiagramFinset μ
+  have hcount : subdiagramCount (prependRow w μ hw) =
+      ∑ ν ∈ s, (w + 1 - ν.rowLen 0) := by
+    calc
+      subdiagramCount (prependRow w μ hw) =
+          ∑ k ∈ Finset.range (w + 1), ∑ ν ∈ s, if ν.rowLen 0 ≤ k then 1 else 0 := by
+            rw [subdiagramCount_prependRow_sum]
+            apply Finset.sum_congr rfl
+            intro k _
+            rw [← card_subdiagramFinset, subdiagramFinset_capWidth, ← Finset.sum_filter]
+            simp [s]
+      _ = ∑ ν ∈ s, ∑ k ∈ Finset.range (w + 1), if ν.rowLen 0 ≤ k then 1 else 0 :=
+        Finset.sum_comm
+      _ = _ := by
+        apply Finset.sum_congr rfl
+        intro ν _
+        rw [← Finset.sum_filter]
+        have he : (Finset.range (w + 1)).filter (ν.rowLen 0 ≤ ·) =
+            Finset.Ico (ν.rowLen 0) (w + 1) := by
+          ext k
+          simp [and_comm]
+        rw [he]
+        simp
+  rw [hcount, firstRowSum]
+  change (∑ ν ∈ s, (w + 1 - ν.rowLen 0)) + (∑ ν ∈ s, ν.rowLen 0) = _
+  rw [← Finset.sum_add_distrib]
+  calc
+    _ = ∑ ν ∈ s, (w + 1) := by
+      apply Finset.sum_congr rfl
+      intro ν hν
+      exact Nat.sub_add_cancel ((rowLen_mono (mem_subdiagramFinset.mp hν) 0).trans
+        (hw.trans (Nat.le_succ _)))
+    _ = _ := by simp [s, mul_comm]
+
+private theorem sublistForall₂_cell_dominates {l₁ l₂ : List (ℕ × ℕ)}
+    (h : List.SublistForall₂ (· ≤ ·) l₁ l₂) {x : ℕ × ℕ} (hx : x ∈ l₁) :
+    ∃ y ∈ l₂, x ≤ y := by
+  induction h with
+  | nil => simp at hx
+  | @cons a b _ _ hab _ ih =>
+    rcases List.mem_cons.mp hx with rfl | hx
+    · exact ⟨b, List.mem_cons_self, hab⟩
+    · obtain ⟨y, hy, hxy⟩ := ih hx
+      exact ⟨y, List.mem_cons_of_mem _ hy, hxy⟩
+  | cons_right _ ih =>
+    obtain ⟨y, hy, hxy⟩ := ih hx
+    exact ⟨y, List.mem_cons_of_mem _ hy, hxy⟩
+
+/-- Inclusion is a well-quasi-order on Young diagrams. -/
+theorem youngDiagram_wqo : WellQuasiOrdered (fun μ ν : YoungDiagram => μ ≤ ν) := by
+  classical
+  intro f
+  have hc := Set.PartiallyWellOrderedOn.partiallyWellOrderedOn_sublistForall₂ (· ≤ ·)
+    (Set.isPWO_of_wellQuasiOrderedLE (Set.univ : Set (ℕ × ℕ)))
+  have hw : WellQuasiOrdered (List.SublistForall₂ (· ≤ · : (ℕ × ℕ) → _ → Prop)) := by
+    apply Set.partiallyWellOrderedOn_univ_iff.mp
+    simpa using hc
+  obtain ⟨i, j, hij, h⟩ := hw fun k => (f k).cells.toList
+  refine ⟨i, j, hij, fun x hx => ?_⟩
+  obtain ⟨y, hy, hxy⟩ := sublistForall₂_cell_dominates h (Finset.mem_toList.mpr hx)
+  exact (f j).up_left_mem hxy.1 hxy.2 (Finset.mem_toList.mp hy)
+
+private theorem subdiagramCount_strictMono : StrictMono subdiagramCount := by
+  intro μ ν h
+  exact Set.ncard_lt_ncard (Set.Iic_ssubset_Iic.mpr h) (subdiagrams_finite ν)
+
+/-- A fixed integral part and fixed positive excess in the mean give a finite antichain. -/
+theorem finite_firstRowSum_eq_mul_add (q r : ℕ) (hr : 0 < r) :
+    {μ : YoungDiagram | firstRowSum μ = q * subdiagramCount μ + r}.Finite := by
+  apply IsAntichain.finite_of_wellQuasiOrdered _ youngDiagram_wqo
+  intro μ hμ ν hν hne hle
+  have hlt := subdiagramCount_strictMono (lt_of_le_of_ne hle hne)
+  have hh := firstRowSum_mul_count_le hle
+  change firstRowSum μ = q * subdiagramCount μ + r at hμ
+  change firstRowSum ν = q * subdiagramCount ν + r at hν
+  rw [hμ, hν, Nat.add_mul, Nat.mul_add] at hh
+  have hcancel : q * subdiagramCount μ * subdiagramCount ν =
+      subdiagramCount μ * (q * subdiagramCount ν) := by ac_rfl
+  rw [hcancel, Nat.mul_comm (subdiagramCount μ) r] at hh
+  have := Nat.mul_lt_mul_of_pos_left hlt hr
+  omega
+
+theorem dvd_tailBase_add_iff (μ : YoungDiagram) (r : ℕ) :
+    subdiagramCount μ ∣ tailBase μ + r ↔ firstRowSum μ ≡ r [MOD subdiagramCount μ] := by
+  have hh := subdiagramCount_prependRow_add_firstRowSum μ (tailWidth_le μ)
+  change tailBase μ + firstRowSum μ = _ at hh
+  have hsum : (tailBase μ + firstRowSum μ) ≡ 0 [MOD subdiagramCount μ] := by
+    rw [Nat.modEq_zero_iff_dvd, hh]
+    exact dvd_mul_left _ _
+  constructor
+  · intro h
+    have h₂ : (tailBase μ + r) ≡ 0 [MOD subdiagramCount μ] := Nat.modEq_zero_iff_dvd.mpr h
+    exact Nat.ModEq.add_left_cancel' _ (hsum.trans h₂.symm)
+  · intro h
+    exact Nat.modEq_zero_iff_dvd.mp ((h.add_left _).symm.trans hsum)
+
+/-- Only finitely many tails of bounded mean row length match a fixed negative integer. -/
+theorem finite_negative_residue_of_bounded_mean (W r : ℕ) (hr : 0 < r) :
+    {μ : YoungDiagram | r < subdiagramCount μ ∧ firstRowSum μ / subdiagramCount μ ≤ W ∧
+      subdiagramCount μ ∣ tailBase μ + r}.Finite := by
+  have hf := (Finset.range (W + 1)).finite_toSet.biUnion
+    (fun q _ => finite_firstRowSum_eq_mul_add q r hr)
+  apply hf.subset
+  intro μ hμ
+  obtain ⟨hlt, hw, hd⟩ := hμ
+  have hm : firstRowSum μ % subdiagramCount μ = r := by
+    have h := (dvd_tailBase_add_iff μ r).mp hd
+    simpa [Nat.ModEq, Nat.mod_eq_of_lt hlt] using h
+  refine Set.mem_iUnion₂.mpr
+    ⟨firstRowSum μ / subdiagramCount μ, Finset.mem_range.mpr (Nat.lt_succ_of_le hw), ?_⟩
+  have he := Nat.mod_add_div (firstRowSum μ) (subdiagramCount μ)
+  rw [hm] at he
+  simpa [add_comm, mul_comm] using he.symm
+
+private theorem firstRowSum_le_width_mul_count (μ : YoungDiagram) :
+    firstRowSum μ ≤ μ.rowLen 0 * subdiagramCount μ := by
+  classical
+  calc
+    firstRowSum μ ≤ ∑ _ ∈ subdiagramFinset μ, μ.rowLen 0 :=
+      Finset.sum_le_sum fun _ hν => rowLen_mono (mem_subdiagramFinset.mp hν) 0
+    _ = _ := by simp [mul_comm]
+
+/-- In particular, bounding the width of the tails leaves only finitely many matches. -/
+theorem finite_negative_residue_of_bounded_width (W r : ℕ) (hr : 0 < r) :
+    {μ : YoungDiagram | μ.rowLen 0 ≤ W ∧ subdiagramCount μ ∣ tailBase μ + r}.Finite := by
+  have hsmall : {μ : YoungDiagram | subdiagramCount μ ≤ r}.Finite := by
+    apply ((Finset.range (r + 1)).finite_toSet.biUnion
+      (fun k _ => subdiagramCount_fiber_finite k)).subset
+    intro μ hμ
+    exact Set.mem_iUnion₂.mpr ⟨subdiagramCount μ, Finset.mem_range.mpr (Nat.lt_succ_of_le hμ), rfl⟩
+  apply (hsmall.union (finite_negative_residue_of_bounded_mean W r hr)).subset
+  rintro μ ⟨hw, hd⟩
+  by_cases h : r < subdiagramCount μ
+  · refine Or.inr ⟨h, Nat.div_le_of_le_mul ?_, hd⟩
+    exact (firstRowSum_le_width_mul_count μ).trans
+      (by simpa [Nat.mul_comm] using Nat.mul_le_mul_right (subdiagramCount μ) hw)
+  · exact Or.inl (Nat.le_of_not_gt h)
+
+/-- Any finite collection of tails of width at most `W` has uniformly bounded coverage
+on arbitrarily large integers. The bound depends only on `W`. -/
+theorem bounded_width_cover_obstruction (W : ℕ) :
+    ∃ k : ℕ, ∀ (tails : Finset YoungDiagram), (∀ μ ∈ tails, μ.rowLen 0 ≤ W) →
+      ∀ N : ℕ, ∃ n ≥ N, Set.ncard {μ | μ ∈ tails ∧ tailMatches μ n} ≤ k := by
+  let s : Set YoungDiagram := {μ | μ.rowLen 0 ≤ W ∧ subdiagramCount μ ∣ tailBase μ + 1}
+  have hs : s.Finite := finite_negative_residue_of_bounded_width W 1 Nat.zero_lt_one
+  refine ⟨s.ncard, fun tails ht N => ?_⟩
+  let M := ∏ μ ∈ tails, subdiagramCount μ
+  have hM : 0 < M := by
+    apply Nat.pos_iff_ne_zero.mpr
+    apply Finset.prod_ne_zero_iff.mpr
+    intro μ _
+    exact (Nat.zero_lt_succ _ |>.trans_le (rowLen_succ_le_subdiagramCount μ)).ne'
+  let n := (N + 1) * M - 1
+  have hle : N + 1 ≤ (N + 1) * M := by
+    simpa only [Nat.mul_one] using Nat.mul_le_mul_left (N + 1) hM
+  refine ⟨n, by dsimp [n]; omega, Set.ncard_le_ncard ?_ hs⟩
+  rintro μ ⟨hμ, hm⟩
+  have hd : subdiagramCount μ ∣ n + 1 := by
+    have hprod : subdiagramCount μ ∣ M := Finset.dvd_prod_of_mem subdiagramCount hμ
+    have hn : n + 1 = (N + 1) * M := by dsimp [n]; omega
+    rw [hn]
+    exact dvd_mul_of_dvd_right hprod _
+  exact ⟨ht μ hμ, Nat.modEq_zero_iff_dvd.mp
+    ((hm.add_right 1).trans (Nat.modEq_zero_iff_dvd.mpr hd))⟩
+
+end FirstRowMoments
+
+section RowAndColumnExtensions
+
+private theorem dropFirstRow_width_le (μ : YoungDiagram) :
+    (dropFirstRow μ).rowLen 0 ≤ μ.rowLen 0 := by
+  apply Nat.le_of_not_gt
+  intro h
+  have hc : (0, μ.rowLen 0) ∈ dropFirstRow μ := YoungDiagram.mem_iff_lt_rowLen.mpr h
+  have ht := μ.up_left_mem (show 0 ≤ 1 by decide) le_rfl (mem_dropFirstRow.mp hc)
+  exact (lt_irrefl _) (YoungDiagram.mem_iff_lt_rowLen.mp ht)
+
+private theorem colLen_dropFirstRow (μ : YoungDiagram) (j : ℕ) :
+    (dropFirstRow μ).colLen j = μ.colLen j - 1 := by
+  apply eq_of_lt_iff_lt
+  intro i
+  rw [← YoungDiagram.mem_iff_lt_colLen, mem_dropFirstRow, YoungDiagram.mem_iff_lt_colLen]
+  omega
+
+/-- Remove the first column and shift the other columns left. -/
+noncomputable def dropFirstCol (μ : YoungDiagram) : YoungDiagram :=
+  (dropFirstRow μ.transpose).transpose
+
+/-- Widen the first row, leaving all the rows below it as before. -/
+noncomputable def extendRow (μ : YoungDiagram) (a : ℕ) : YoungDiagram :=
+  prependRow (μ.rowLen 0 + a) (dropFirstRow μ)
+    ((dropFirstRow_width_le μ).trans (Nat.le_add_right _ _))
+
+/-- Lengthen the first column by `b` cells. -/
+noncomputable def extendCol (μ : YoungDiagram) (b : ℕ) : YoungDiagram :=
+  (extendRow μ.transpose b).transpose
+
+private theorem mem_extendRow {μ : YoungDiagram} {a i j : ℕ} :
+    (i, j) ∈ extendRow μ a ↔ (i, j) ∈ μ ∨ (i = 0 ∧ j < μ.rowLen 0 + a) := by
+  cases i with
+  | zero =>
+    simp only [extendRow, YoungDiagram.mem_iff_lt_rowLen, rowLen_prependRow, true_and]
+    omega
+  | succ i =>
+    simp [extendRow]
+
+private theorem mem_extendCol {μ : YoungDiagram} {b i j : ℕ} :
+    (i, j) ∈ extendCol μ b ↔ (i, j) ∈ μ ∨ (j = 0 ∧ i < μ.colLen 0 + b) := by
+  simp only [extendCol, YoungDiagram.mem_transpose, Prod.swap_prod_mk, mem_extendRow,
+    YoungDiagram.rowLen_transpose]
+
+private theorem dropFirstRow_extendCol {μ : YoungDiagram} (hμ : 0 < μ.colLen 0) (b : ℕ) :
+    dropFirstRow (extendCol μ b) = extendCol (dropFirstRow μ) b := by
+  apply SetLike.ext
+  rintro ⟨i, j⟩
+  simp only [mem_dropFirstRow, mem_extendCol, colLen_dropFirstRow]
+  have h : i + 1 < μ.colLen 0 + b ↔ i < μ.colLen 0 - 1 + b := by omega
+  rw [h]
+
+theorem subdiagramCount_extendRow (μ : YoungDiagram) (a : ℕ) :
+    subdiagramCount (extendRow μ a) = subdiagramCount μ + a * subdiagramCount (dropFirstRow μ) := by
+  unfold extendRow
+  rw [subdiagramCount_prependRow_add _ (dropFirstRow_width_le μ), prepend_dropFirstRow rfl]
+
+theorem subdiagramCount_extendCol (μ : YoungDiagram) (b : ℕ) :
+    subdiagramCount (extendCol μ b) = subdiagramCount μ + b * subdiagramCount (dropFirstCol μ) := by
+  simp only [extendCol, dropFirstCol, subdiagramCount_transpose, subdiagramCount_extendRow]
+
+/-- Extending the first row and column of a nonempty core gives a bilinear subdiagram count. -/
+theorem subdiagramCount_extend_arms (μ : YoungDiagram) (hμ : 0 < μ.colLen 0) (a b : ℕ) :
+    subdiagramCount (extendRow (extendCol μ b) a) =
+      subdiagramCount μ + a * subdiagramCount (dropFirstRow μ) +
+        b * subdiagramCount (dropFirstCol μ) +
+        a * b * subdiagramCount (dropFirstCol (dropFirstRow μ)) := by
+  rw [subdiagramCount_extendRow, subdiagramCount_extendCol, dropFirstRow_extendCol hμ,
+    subdiagramCount_extendCol]
+  ring
+
+/-- A count in the two-parameter family is equivalent to a factorization with prescribed
+congruences for both factors. The equality is written without truncated subtraction. -/
+theorem exists_arm_extensions_iff (μ : YoungDiagram) (hμ : 0 < μ.colLen 0) (n : ℕ) :
+    let u := subdiagramCount (dropFirstRow μ)
+    let v := subdiagramCount (dropFirstCol μ)
+    let w := subdiagramCount (dropFirstCol (dropFirstRow μ))
+    (∃ a b, subdiagramCount (extendRow (extendCol μ b) a) = n) ↔
+      ∃ x y, u ≤ x ∧ v ≤ y ∧ u ≡ x [MOD w] ∧ v ≡ y [MOD w] ∧
+        w * n + u * v = w * subdiagramCount μ + x * y := by
+  dsimp only
+  let u := subdiagramCount (dropFirstRow μ)
+  let v := subdiagramCount (dropFirstCol μ)
+  let w := subdiagramCount (dropFirstCol (dropFirstRow μ))
+  change (∃ a b, subdiagramCount (extendRow (extendCol μ b) a) = n) ↔
+    ∃ x y, u ≤ x ∧ v ≤ y ∧ u ≡ x [MOD w] ∧ v ≡ y [MOD w] ∧
+      w * n + u * v = w * subdiagramCount μ + x * y
+  have he (a b : ℕ) :
+      w * subdiagramCount (extendRow (extendCol μ b) a) + u * v =
+        w * subdiagramCount μ + (u + w * b) * (v + w * a) := by
+    rw [subdiagramCount_extend_arms μ hμ]
+    change w * (subdiagramCount μ + a * u + b * v + a * b * w) + u * v = _
+    ring
+  constructor
+  · rintro ⟨a, b, rfl⟩
+    refine ⟨u + w * b, v + w * a, Nat.le_add_right _ _, Nat.le_add_right _ _, ?_, ?_, he a b⟩
+    · exact (Nat.modEq_iff_dvd' (Nat.le_add_right _ _)).mpr (by simp)
+    · exact (Nat.modEq_iff_dvd' (Nat.le_add_right _ _)).mpr (by simp)
+  · rintro ⟨x, y, hx, hy, hxm, hym, hxy⟩
+    obtain ⟨b, hb⟩ := (Nat.modEq_iff_dvd' hx).mp hxm
+    obtain ⟨a, ha⟩ := (Nat.modEq_iff_dvd' hy).mp hym
+    have hxu : x = u + w * b := by omega
+    have hyv : y = v + w * a := by omega
+    rw [hxu, hyv] at hxy
+    have hc := Nat.add_right_cancel ((he a b).trans hxy.symm)
+    have hpos : 0 < w := (Nat.zero_lt_succ _).trans_le (rowLen_succ_le_subdiagramCount _)
+    exact ⟨a, b, Nat.eq_of_mul_eq_mul_left hpos hc⟩
+
+end RowAndColumnExtensions
 
 end A116473FirstRow
