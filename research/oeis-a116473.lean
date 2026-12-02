@@ -23,6 +23,7 @@ import Mathlib.Algebra.GCDMonoid.Finset
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.NumberTheory.SumPrimeReciprocals
 import Mathlib.Data.Nat.Squarefree
+import Mathlib.Data.Nat.Factorization.Induction
 import Mathlib.NumberTheory.Divisors
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.RingTheory.Coprime.Lemmas
@@ -2378,21 +2379,21 @@ private theorem pell_orbit_from_signed_seed {D : ℤ} (hD : 0 < D) (hDsq : ¬ Is
   obtain ⟨u, z, hu, hz, hum, hzm, hn⟩ := pell_orbit hD hDsq L u₁ z₁ hu₁ hz₁ N
   exact ⟨u, z, by omega, hz₁.trans_le hz, hum.trans hu₁m, hzm.trans hz₁m, hn.trans hn₁⟩
 
-private theorem firstRowSum_prependRow (μ : YoungDiagram) {w : ℕ} (hw : μ.rowLen 0 ≤ w) :
-    firstRowSum (prependRow w μ hw) =
-      ∑ k ∈ Finset.range (w + 1), k * subdiagramCount (capWidth k μ) := by
+private theorem sum_firstRow_function_prependRow (F : ℕ → ℕ) (μ : YoungDiagram) {w : ℕ} (hw : μ.rowLen 0 ≤ w) :
+    (∑ ν ∈ subdiagramFinset (prependRow w μ hw), F (ν.rowLen 0)) =
+      ∑ k ∈ Finset.range (w + 1), F k * subdiagramCount (capWidth k μ) := by
   classical
   let capSub (k : Fin (w + 1)) := Set.Iic (capWidth k.val μ)
   let : Fintype (Set.Iic (prependRow w μ hw)) := (subdiagrams_finite _).fintype
   let (k : Fin (w + 1)) : Fintype (capSub k) := (subdiagrams_finite _).fintype
-  let f (ν : Set.Iic (prependRow w μ hw)) := ν.val.rowLen 0
-  let g (p : Σ k, capSub k) := p.1.val
+  let f (ν : Set.Iic (prependRow w μ hw)) := F (ν.val.rowLen 0)
+  let g (p : Σ k, capSub k) := F p.1.val
   calc
     _ = ∑ ν, f ν :=
       Finset.sum_subtype _ (fun _ => mem_subdiagramFinset) _
     _ = ∑ p, g p :=
       Fintype.sum_equiv (subdiagrams_prependRow_equiv μ hw) f g fun _ => rfl
-    _ = ∑ k : Fin (w + 1), ∑ _ : capSub k, k.val := Fintype.sum_sigma g
+    _ = ∑ k : Fin (w + 1), ∑ _ : capSub k, F k.val := Fintype.sum_sigma g
     _ = _ := by
       rw [← Fin.sum_univ_eq_sum_range]
       apply Finset.sum_congr rfl
@@ -2400,6 +2401,11 @@ private theorem firstRowSum_prependRow (μ : YoungDiagram) {w : ℕ} (hw : μ.ro
       rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_comm]
       congr 1
       exact Nat.card_eq_fintype_card.symm
+
+private theorem firstRowSum_prependRow (μ : YoungDiagram) {w : ℕ} (hw : μ.rowLen 0 ≤ w) :
+    firstRowSum (prependRow w μ hw) =
+      ∑ k ∈ Finset.range (w + 1), k * subdiagramCount (capWidth k μ) :=
+  sum_firstRow_function_prependRow id μ hw
 
 private theorem subdiagramCount_capWidth_two_rows (b k : ℕ) :
     subdiagramCount (capWidth k (fromRows [b, 1])) = 2 * min k b + 1 := by
@@ -9257,5 +9263,258 @@ theorem infinite_profile_matches_rational_away_finite_primes (R : ResidueProfile
   rintro μ ⟨hc,hm⟩
   obtain ⟨hcd,hcP⟩ := Nat.coprime_mul_iff_right.mp hc
   exact profileMatches_of_scaled_modEq R hcd hm (h _ (count_pos μ) hcP)
+
+
+section HookLocalResidues
+
+private def hookVariancePolynomial {A : Type*} [CommRing A] (b H : A) : A :=
+  (b+1)*(b*H)*((b-1)*(1+b*H)+3*(b+1))
+
+/-- The two choices for the hook count are the inverse of `1-2*r` and the
+constant `-3`. On the second branch the first-row width is `3*r-1`. -/
+private theorem hook_local_coordinates_of_units {A : Type*} [CommRing A] (r : A)
+    (h3 : IsUnit (3:A)) (h : IsUnit (1-2*r) ∨ IsUnit (3*r-1)) :
+    ∃ b H v : A, (1+b*H)*v=1 ∧ 24*r*(1+b*H)=hookVariancePolynomial b H := by
+  rcases h with h | h
+  · obtain ⟨u,hu⟩ := h
+    have hv : (1-2*r)*(↑(u⁻¹):A)=1 := by rw [← hu]; exact u.mul_inv
+    refine ⟨1,(↑(u⁻¹):A)-1,1-2*r,?_,?_⟩
+    · linear_combination hv
+    · dsimp only [hookVariancePolynomial]
+      linear_combination -12*hv
+  · obtain ⟨u,hu⟩ := h
+    obtain ⟨s,hs⟩ := h3.neg
+    let b := 3*r-1
+    let H := -4*(↑(u⁻¹):A)
+    have hu' : b*(↑(u⁻¹):A)=1 := by dsimp only [b]; rw [← hu]; exact u.mul_inv
+    have he : b*H = -4 := by dsimp only [H]; linear_combination -4*hu'
+    have hv : (-3:A)*(↑(s⁻¹):A)=1 := by rw [← hs]; exact s.mul_inv
+    refine ⟨b,H,(↑(s⁻¹):A),?_,?_⟩
+    · rw [he,show (1:A)+(-4) = -3 by ring]
+      exact hv
+    · dsimp only [hookVariancePolynomial]
+      rw [he]
+      dsimp only [b]
+      ring
+
+private theorem hook_local_coordinates_prime_power (p e : ℕ) (hp : p.Prime) (he : 0 < e)
+    (hc : (p^e).Coprime 6) (r : ZMod (p^e)) :
+    ∃ b H v : ZMod (p^e), (1+b*H)*v=1 ∧ 24*r*(1+b*H)=hookVariancePolynomial b H := by
+  have : Fact p.Prime := ⟨hp⟩
+  have : NeZero (p^e) := ⟨pow_ne_zero _ hp.ne_zero⟩
+  apply hook_local_coordinates_of_units r
+  · exact (ZMod.isUnit_iff_coprime 3 (p^e)).mpr
+      (hc.coprime_dvd_right (by decide : (3:ℕ)∣6)).symm
+  by_cases h1 : IsUnit (1-2*r)
+  · exact Or.inl h1
+  right
+  let f := ZMod.castHom (dvd_pow_self p he.ne') (ZMod p)
+  have hzero (x : ZMod (p^e)) (hx : ¬ IsUnit x) : f x = 0 := by
+    rw [← ZMod.natCast_zmod_val x, ZMod.isUnit_natCast_iff_not_dvd_pow hp he,not_not] at hx
+    rw [← ZMod.natCast_zmod_val x,map_natCast,ZMod.natCast_eq_zero_iff]
+    exact hx
+  by_contra h2
+  have hA := hzero _ h1
+  have hB := hzero _ h2
+  simp only [map_sub,map_mul,map_one,map_ofNat] at hA hB
+  exact one_ne_zero (show (1:ZMod p)=0 by linear_combination 3*hA+2*hB)
+
+private theorem hook_local_coordinates (m : ℕ) (hc : m.Coprime 6) (r : ZMod m) :
+    ∃ b H v : ZMod m, (1+b*H)*v=1 ∧ 24*r*(1+b*H)=hookVariancePolynomial b H := by
+  induction m using Nat.recOnPosPrimePosCoprime with
+  | zero => exact ((by decide : ¬ (0:ℕ).Coprime 6) hc).elim
+  | one => exact ⟨0,0,0,Subsingleton.elim _ _,Subsingleton.elim _ _⟩
+  | prime_pow p e hp he => exact hook_local_coordinates_prime_power p e hp he hc r
+  | coprime s t _ _ hcst ihs iht =>
+    obtain ⟨hcs,hct⟩ := Nat.coprime_mul_iff_left.mp hc
+    let f := ZMod.chineseRemainder hcst
+    obtain ⟨b,H,v,hv,hr⟩ := ihs hcs (f r).1
+    obtain ⟨b',H',v',hv',hr'⟩ := iht hct (f r).2
+    refine ⟨f.symm (b,b'),f.symm (H,H'),f.symm (v,v'),f.injective ?_,f.injective ?_⟩
+    · rw [map_mul,map_add,map_mul,map_one,RingEquiv.apply_symm_apply,
+        RingEquiv.apply_symm_apply,RingEquiv.apply_symm_apply]
+      exact Prod.ext hv hv'
+    · dsimp only [hookVariancePolynomial] at hr hr' ⊢
+      simp only [map_mul,map_add,map_sub,map_one,map_ofNat,RingEquiv.apply_symm_apply]
+      exact Prod.ext hr hr'
+private theorem firstRowSquareSum_prependRow (μ : YoungDiagram) {w : ℕ} (hw : μ.rowLen 0 ≤ w) :
+    firstRowSquareSum (prependRow w μ hw) =
+      ∑ k ∈ Finset.range (w+1), k^2 * subdiagramCount (capWidth k μ) :=
+  sum_firstRow_function_prependRow (fun k => k^2) μ hw
+
+private theorem hookDiagram_square_moment (b h : ℕ) (hb : 1 ≤ b) :
+    6*firstRowSquareSum (hookDiagram b h hb) = (h+1)*b*(b+1)*(2*b+1) := by
+  have hcap (k : ℕ) : subdiagramCount (capWidth (k+1) (oneColumn h)) = h+1 := by
+    rw [capWidth_eq_self ((oneColumn_width_le h).trans (Nat.succ_le_succ (Nat.zero_le _))),
+      oneColumn_count]
+  unfold hookDiagram
+  rw [firstRowSquareSum_prependRow]
+  clear hb
+  induction b with
+  | zero => simp
+  | succ b ih =>
+    rw [show b.succ+1=(b+1)+1 by omega,Finset.sum_range_succ,hcap,mul_add,ih]
+    ring
+
+private theorem hook_variance_polynomial_mod (n b h : ℕ) (hb : 1 ≤ b) :
+    let σ := hookDiagram b h hb
+    12*((subdiagramCount σ:ZMod n)*(firstRowSquareSum σ:ZMod n)-(firstRowSum σ:ZMod n)^2) =
+      hookVariancePolynomial (b:ZMod n) ((h:ZMod n)+1) := by
+  let σ := hookDiagram b h hb
+  let L : ZMod n := subdiagramCount σ
+  let S : ZMod n := firstRowSum σ
+  let T : ZMod n := firstRowSquareSum σ
+  let B : ZMod n := b
+  let H : ZMod n := (h:ZMod n)+1
+  obtain ⟨hc,hs⟩ := hookDiagram_moments b h hb
+  have hL : L=1+B*H := by
+    simpa only [L,B,H,σ,Nat.cast_add,Nat.cast_mul,Nat.cast_one] using
+      congrArg (fun z : ℕ => (z:ZMod n)) hc
+  have hS : 2*S=B*H*(B+1) := by
+    have he : 2*firstRowSum σ=b*(h+1)*(b+1) := hs.trans (by ring)
+    simpa only [S,B,H,Nat.cast_mul,Nat.cast_add,Nat.cast_ofNat,Nat.cast_one] using congrArg (fun z : ℕ => (z:ZMod n)) he
+  have hT : 6*T=B*H*(B+1)*(2*B+1) := by
+    have he : 6*firstRowSquareSum σ=b*(h+1)*(b+1)*(2*b+1) :=
+      (hookDiagram_square_moment b h hb).trans (by ring)
+    simpa only [T,B,H,Nat.cast_mul,Nat.cast_add,Nat.cast_ofNat,Nat.cast_one] using congrArg (fun z : ℕ => (z:ZMod n)) he
+  change 12*(L*T-S^2)=hookVariancePolynomial B H
+  dsimp only [hookVariancePolynomial]
+  linear_combination 2*L*hT - 3*(2*S+B*H*(B+1))*hS +
+    B*H*(B+1)*(2*(2*B+1))*hL
+
+set_option maxHeartbeats 600000 in
+private theorem exists_local_tail_residues_with_period_class (m n r u Bound : ℕ)
+    (hn : 0 < n) (hc : n.Coprime 6) (hmn : m ∣ n) (hmu : m ∣ u) :
+    ∃ a b h : ℕ, ∃ hb : 1 ≤ b, ∃ hab : (hookDiagram b h hb).rowLen 0 ≤ a,
+      let μ := prependRow a (hookDiagram b h hb) hab
+      Bound < a ∧ subdiagramCount μ ≡ u [MOD n] ∧ tailBase μ ≡ r [MOD m] := by
+  have : NeZero n := ⟨hn.ne'⟩
+  have hu2 : IsUnit (2:ZMod n) := (ZMod.isUnit_iff_coprime 2 n).mpr
+    (hc.coprime_dvd_right (by decide : (2:ℕ)∣6)).symm
+  have hu3 : IsUnit (3:ZMod n) := (ZMod.isUnit_iff_coprime 3 n).mpr
+    (hc.coprime_dvd_right (by decide : (3:ℕ)∣6)).symm
+  have hu24 : IsUnit (24:ZMod n) := by
+    rw [show (24:ZMod n)=(2:ZMod n)^3*3 by ring]
+    exact (hu2.pow _).mul hu3
+  obtain ⟨b₀,H,v,hv,hr⟩ := hook_local_coordinates n hc (r:ZMod n)
+  have hw := hu2.unit_spec
+  let w := hu2.unit
+  change (↑w:ZMod n)=2 at hw
+  have hw2 : (2:ZMod n)*(↑(w⁻¹):ZMod n)=1 := by rw [← hw]; exact w.mul_inv
+  let L := 1+b₀*H
+  let a₀ := ((u:ZMod n)+(↑(w⁻¹):ZMod n)*(b₀+1)*b₀*H)*v
+  have hA : 2*(a₀*L)=2*(u:ZMod n)+(b₀+1)*b₀*H := by
+    have he : a₀*L=(u:ZMod n)+(↑(w⁻¹):ZMod n)*(b₀+1)*b₀*H := by
+      dsimp only [a₀]
+      rw [mul_assoc,mul_comm v L,show L*v=1 from hv,mul_one]
+    linear_combination 2*he+(b₀+1)*b₀*H*hw2
+  let a := (a₀-1).val+(Bound+(b₀.val+n)+1)*n
+  let b := b₀.val+n
+  let h := H.val+n-1
+  have hb : 1 ≤ b := by dsimp only [b]; omega
+  have ha : Bound+b+1 ≤ a := by
+    have hh := Nat.le_mul_of_pos_right (Bound+b+1) hn
+    dsimp only [b,a] at *
+    omega
+  let σ := hookDiagram b h hb
+  have hab : σ.rowLen 0 ≤ a := by
+    dsimp only [σ,hookDiagram]
+    rw [rowLen_prependRow]
+    omega
+  let μ := prependRow a σ hab
+  have ha' : (a:ZMod n)+1=a₀ := by
+    dsimp only [a]
+    push_cast
+    rw [ZMod.natCast_self]
+    simp
+  have hb' : (b:ZMod n)=b₀ := by simp [b]
+  have hh' : (h:ZMod n)+1=H := by
+    have hEq : h+1=H.val+n := Nat.sub_add_cancel (by omega)
+    exact_mod_cast (show ((h+1:ℕ):ZMod n)=H by rw [hEq]; simp)
+  have hL : (subdiagramCount σ:ZMod n)=L := by
+    have he := (hookDiagram_moments b h hb).1
+    change subdiagramCount σ = _ at he
+    rw [he]
+    push_cast
+    rw [hb',hh']
+  have hS : 2*(firstRowSum σ:ZMod n)=(b₀+1)*b₀*H := by
+    have he := congrArg (fun z : ℕ => (z:ZMod n)) (hookDiagram_moments b h hb).2
+    change ((2*firstRowSum σ:ℕ):ZMod n) = _ at he
+    push_cast at he
+    rw [hb',hh'] at he
+    linear_combination he
+  have hM : (subdiagramCount μ:ZMod n)=(u:ZMod n) := by
+    have he := congrArg (fun z : ℕ => (z:ZMod n)) (subdiagramCount_prependRow_add_firstRowSum σ hab)
+    push_cast at he
+    rw [ha',hL] at he
+    apply hu2.mul_right_inj.mp
+    change 2*(subdiagramCount μ:ZMod n)=2*(u:ZMod n)
+    linear_combination 2*he+hA-hS
+  have hmod : subdiagramCount μ ≡ u [MOD n] := (ZMod.natCast_eq_natCast_iff _ _ _).mp hM
+  have hdM : m ∣ subdiagramCount μ := Nat.modEq_zero_iff_dvd.mp
+    ((hmod.of_dvd hmn).trans (Nat.modEq_zero_iff_dvd.mpr hmu))
+  have htail : tailBase μ ≡ r [MOD m] := by
+    let f := ZMod.castHom hmn (ZMod m)
+    have he := hook_variance_polynomial_mod n b h hb
+    change 12*((subdiagramCount σ:ZMod n)*(firstRowSquareSum σ:ZMod n)-(firstRowSum σ:ZMod n)^2) =
+      hookVariancePolynomial (b:ZMod n) ((h:ZMod n)+1) at he
+    rw [hb',hh',← hr] at he
+    change _ = 24*(r:ZMod n)*L at he
+    rw [← hL] at he
+    have hsum := congrArg f he
+    simp only [map_mul,map_sub,map_pow,map_ofNat,map_natCast] at hsum
+    have ht := (tailBase_prependRow_scaled_modEq σ hab).of_dvd (Int.natCast_dvd_natCast.mpr hdM)
+    have hvar := (ZMod.intCast_eq_intCast_iff _ _ m).mpr ht
+    simp only [rowVarianceNumerator,Int.cast_mul,Int.cast_sub,Int.cast_pow,Int.cast_ofNat,Int.cast_natCast] at hvar
+    have hvL : IsUnit (subdiagramCount σ:ZMod m) := by
+      have h := congrArg f (hL ▸ (show L*v=1 from hv))
+      have hv' : (subdiagramCount σ:ZMod m)*f v=1 := by
+        simpa only [map_mul,map_one,map_natCast] using h
+      exact IsUnit.of_mul_eq_one _ hv'
+    apply (ZMod.natCast_eq_natCast_iff _ _ _).mp
+    have hprod : IsUnit (24*(subdiagramCount σ:ZMod m)) := (by simpa only [map_ofNat] using hu24.map f : IsUnit (24:ZMod m)).mul hvL
+    apply hprod.mul_right_inj.mp
+    linear_combination 12*hvar+hsum
+  exact ⟨a,b,h,hb,hab,by omega,hmod,htail⟩
+
+/-- The first two rows over a column can realize every prescribed tail residue
+modulo `m` while their periods occupy any prescribed class modulo `n` that
+consists of multiples of `m`. The larger modulus must be coprime to six. -/
+theorem infinite_local_tail_residues_with_period_class (m n r u : ℕ)
+    (hn : 0 < n) (hc : n.Coprime 6) (hmn : m ∣ n) (hmu : m ∣ u) :
+    {μ : YoungDiagram | μ.rowLen 2 ≤ 1 ∧ subdiagramCount μ ≡ u [MOD n] ∧
+      tailBase μ ≡ r [MOD m]}.Infinite := by
+  intro hf
+  obtain ⟨Bound,hBound⟩ := (hf.image fun μ => μ.rowLen 0).bddAbove
+  obtain ⟨a,b,h,hb,hab,ha,hmod,htail⟩ :=
+    exists_local_tail_residues_with_period_class m n r u Bound hn hc hmn hmu
+  let σ := hookDiagram b h hb
+  let μ := prependRow a σ hab
+  have hshape : μ.rowLen 2 ≤ 1 := by
+    by_contra! he
+    have hm : (2,1) ∈ μ := YoungDiagram.mem_iff_lt_rowLen.mpr he
+    have hσ : (1,1) ∈ σ := mem_prependRow_succ.mp
+      (show (1+1,1) ∈ prependRow a σ hab from hm)
+    have hcol : (0,1) ∈ oneColumn h := mem_prependRow_succ.mp
+      (show (0+1,1) ∈ prependRow b (oneColumn h) ((oneColumn_width_le h).trans hb) from hσ)
+    exact (not_lt_of_ge (oneColumn_width_le h)) (YoungDiagram.mem_iff_lt_rowLen.mp hcol)
+  have hμ : μ ∈ {μ : YoungDiagram | μ.rowLen 2 ≤ 1 ∧ subdiagramCount μ ≡ u [MOD n] ∧
+      tailBase μ ≡ r [MOD m]} := ⟨hshape,hmod,htail⟩
+  have hle := hBound (Set.mem_image_of_mem (fun μ => μ.rowLen 0) hμ)
+  change μ.rowLen 0 ≤ Bound at hle
+  dsimp only [μ] at hle
+  rw [rowLen_prependRow] at hle
+  omega
+
+/-- A compatible profile can be matched at any prescribed modulus coprime to
+six by periods that are congruent to that modulus modulo its square. -/
+theorem infinite_local_tail_residues_of_profile (R : ResidueProfile) (m : ℕ)
+    (hm : 0 < m) (hc : m.Coprime 6) :
+    {μ : YoungDiagram | μ.rowLen 2 ≤ 1 ∧ subdiagramCount μ ≡ m [MOD m^2] ∧
+      tailBase μ ≡ R.value m [MOD m]}.Infinite :=
+  infinite_local_tail_residues_with_period_class m (m^2) (R.value m) m
+    (pow_pos hm _) (hc.pow_left _) (dvd_pow_self m (by decide)) dvd_rfl
+
+end HookLocalResidues
 
 end A116473FirstRow
