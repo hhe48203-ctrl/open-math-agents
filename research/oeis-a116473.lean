@@ -2,6 +2,7 @@ import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.Combinatorics.Young.YoungDiagram
 import Mathlib.Data.Set.Card
 import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Algebra.BigOperators.GroupWithZero.Finset
 import Mathlib.Combinatorics.SetFamily.FourFunctions
 import Mathlib.Data.Nat.ModEq
@@ -10418,4 +10419,98 @@ theorem exists_profile_finitely_many_twoRows_over_column_smooth_matches
     exists_profile_finitely_many_matches_of_summable_periods S h
 
 end FinitelyManyPrimes
+
+section UnboundedVarianceAgreement
+
+/-- A fixed diagram below the first row supplies complete period matches
+whenever the prescribed variance and the affine count agree at unbounded
+moduli. -/
+theorem infinite_profile_matches_of_unbounded_variance_periods (R : ResidueProfile)
+    (σ : YoungDiagram)
+    (h : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ m.Coprime (2 * subdiagramCount σ) ∧
+      subdiagramCount σ ∣ m + firstRowSum σ ∧
+      2 * (subdiagramCount σ : ℤ) * (R.value m : ℤ) ≡ rowVarianceNumerator σ [ZMOD (m : ℤ)]) :
+    {μ | profileMatches R μ}.Infinite := by
+  intro hfin
+  obtain ⟨B,hB⟩ := (hfin.image subdiagramCount).bddAbove
+  let L := subdiagramCount σ
+  have hL : 0 < L := count_pos σ
+  obtain ⟨m,hm,hcop,hdiv,hmod⟩ := h (B+(σ.rowLen 0+1)*L)
+  let k := (m+firstRowSum σ)/L
+  have hk : k*L=m+firstRowSum σ := Nat.div_mul_cancel hdiv
+  have hlarge : σ.rowLen 0+1 ≤ k := by
+    apply Nat.le_of_mul_le_mul_right _ hL
+    rw [hk]
+    omega
+  let w := k-1
+  have hw : σ.rowLen 0 ≤ w := by dsimp only [w]; omega
+  have hw' : w+1=k := Nat.sub_add_cancel (by omega)
+  let μ := prependRow w σ hw
+  have hcount : subdiagramCount μ=m := by
+    have he := subdiagramCount_prependRow_add_firstRowSum σ hw
+    change subdiagramCount μ+firstRowSum σ=(w+1)*L at he
+    rw [hw',hk] at he
+    omega
+  have hmatch : profileMatches R μ :=
+    (profileMatches_prependRow_iff_variance R σ hw (hcount.symm ▸ hcop)).mpr (by
+      change 2*(L:ℤ)*(R.value (subdiagramCount μ):ℤ) ≡ rowVarianceNumerator σ
+        [ZMOD (subdiagramCount μ:ℤ)]
+      rwa [hcount])
+  have hle := hB (Set.mem_image_of_mem subdiagramCount hmatch)
+  change subdiagramCount μ ≤ B at hle
+  omega
+
+private theorem rowVarianceNumerator_nonneg (σ : YoungDiagram) :
+    0 ≤ rowVarianceNumerator σ := by
+  have hl : (firstRowSum σ)^2 ≤ subdiagramCount σ * firstRowSquareSum σ := by
+    rw [firstRowSum,firstRowSquareSum,← card_subdiagramFinset]
+    exact sq_sum_le_card_mul_sum_sq
+  unfold rowVarianceNumerator
+  exact sub_nonneg.mpr (by exact_mod_cast hl)
+
+/-- If the affine period progression includes the class one, agreement with
+a fixed diagram's variance at unbounded coprime moduli suffices. Agreement
+can be confined to a single prime component. -/
+theorem infinite_profile_matches_of_unbounded_variance_agreement (R : ResidueProfile)
+    (σ : YoungDiagram) (hS : subdiagramCount σ ∣ firstRowSum σ+1)
+    (h : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ m.Coprime (2 * subdiagramCount σ) ∧
+      2 * (subdiagramCount σ : ℤ) * (R.value m : ℤ) ≡ rowVarianceNumerator σ [ZMOD (m : ℤ)]) :
+    {μ | profileMatches R μ}.Infinite := by
+  let L := subdiagramCount σ
+  let z := (rowVarianceNumerator σ).toNat
+  have hz : (z:ℤ) = rowVarianceNumerator σ :=
+    Int.toNat_of_nonneg (rowVarianceNumerator_nonneg σ)
+  have hn (B : ℕ) : ∃ m : ℕ, B < m ∧ m.Coprime (2*L) ∧ 2*L*R.value m ≡ z [MOD m] := by
+    obtain ⟨m,hm,hcop,he⟩ := h B
+    refine ⟨m,hm,hcop,Int.natCast_modEq_iff.mp ?_⟩
+    push_cast
+    rwa [hz]
+  apply infinite_profile_matches_of_unbounded_variance_periods R σ
+  intro B
+  obtain ⟨m,hm,_,hmod,hr⟩ :=
+    profile_unbounded_agreement_period_one R (2*L) z (2*L) B (by have := count_pos σ; dsimp [L]; omega) hn
+  have hcop : m.Coprime (2*L) := Nat.coprime_of_mul_modEq_one 1
+    (by simpa only [Nat.mul_one] using hmod)
+  have hdiv : L ∣ m + firstRowSum σ := by
+    apply Nat.modEq_zero_iff_dvd.mp
+    have he := ((hmod.of_dvd (dvd_mul_left L 2)).add_right (firstRowSum σ))
+    exact he.trans (Nat.modEq_zero_iff_dvd.mpr (by simpa only [add_comm] using hS))
+  refine ⟨m,hm,hcop,hdiv,?_⟩
+  have he := Int.natCast_modEq_iff.mpr hr
+  push_cast at he
+  rwa [hz] at he
+
+/-- If the component at a single base agrees with such a variance at every
+power of that base, the full profile has infinitely many matches. -/
+theorem infinite_profile_matches_of_local_variance (R : ResidueProfile) (σ : YoungDiagram)
+    (p : ℕ) (hp : 1 < p) (hc : p.Coprime (2*subdiagramCount σ))
+    (hS : subdiagramCount σ ∣ firstRowSum σ+1)
+    (h : ∀ e : ℕ, 2 * (subdiagramCount σ : ℤ) * (R.value (p^e) : ℤ) ≡
+      rowVarianceNumerator σ [ZMOD ((p^e:ℕ):ℤ)]) :
+    {μ | profileMatches R μ}.Infinite := by
+  apply infinite_profile_matches_of_unbounded_variance_agreement R σ hS
+  intro B
+  exact ⟨p^B,Nat.lt_pow_self hp,hc.pow_left B,h B⟩
+
+end UnboundedVarianceAgreement
 end A116473FirstRow
