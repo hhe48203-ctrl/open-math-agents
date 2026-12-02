@@ -22,6 +22,8 @@ import Mathlib.Algebra.GCDMonoid.Finset
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.NumberTheory.SumPrimeReciprocals
 import Mathlib.Data.Nat.Squarefree
+import Mathlib.NumberTheory.Divisors
+import Mathlib.Algebra.Ring.GeomSum
 
 /-! First-row extensions and pointwise lower bounds for OEIS A116473. -/
 
@@ -5162,5 +5164,538 @@ theorem tendsto_fiber_along_negative_odd_rational (d r : ℕ) (hd : Odd d) (hd1 
     exact hp'
 
 end NegativeOddRationalResidues
+
+section ShiftedDivisors
+
+open scoped Nat
+
+private theorem mem_replicated_rows {w h i j : ℕ} :
+    (i, j) ∈ fromRows (List.replicate h w) ↔ i < h ∧ j < w := by
+  induction h generalizing i with
+  | zero => simp [fromRows]
+  | succ h ih =>
+    cases i with
+    | zero => simp [List.replicate_succ, fromRows]
+    | succ i =>
+      simp only [List.replicate_succ, fromRows, mem_prependRow_succ, mem_capWidth, ih,
+        Nat.succ_lt_succ_iff]
+      tauto
+
+private theorem mem_dropFirstCol {μ : YoungDiagram} {i j : ℕ} :
+    (i, j) ∈ dropFirstCol μ ↔ (i, j + 1) ∈ μ := by
+  simp [dropFirstCol]
+
+private theorem dropFirstRow_replicate (w h : ℕ) :
+    dropFirstRow (fromRows (List.replicate (h + 1) w)) = fromRows (List.replicate h w) := by
+  apply SetLike.ext
+  rintro ⟨i,j⟩
+  simp only [mem_dropFirstRow, mem_replicated_rows, Nat.add_lt_add_iff_right]
+
+private theorem dropFirstCol_replicate (w h : ℕ) :
+    dropFirstCol (fromRows (List.replicate h (w + 1))) = fromRows (List.replicate h w) := by
+  apply SetLike.ext
+  rintro ⟨i,j⟩
+  simp only [mem_dropFirstCol, mem_replicated_rows, Nat.add_lt_add_iff_right]
+
+private theorem colLen_replicated_rows (w h : ℕ) (hw : 0 < w) :
+    (fromRows (List.replicate h w)).colLen 0 = h := by
+  apply eq_of_lt_iff_lt
+  intro i
+  rw [← YoungDiagram.mem_iff_lt_colLen, mem_replicated_rows, and_iff_left hw]
+
+private theorem rowLen_extendCol_of_pos (μ : YoungDiagram) (b : ℕ) (hw : 0 < μ.rowLen 0) :
+    (extendCol μ b).rowLen 0 = μ.rowLen 0 := by
+  apply eq_of_lt_iff_lt
+  intro j
+  rw [← YoungDiagram.mem_iff_lt_rowLen, mem_extendCol, YoungDiagram.mem_iff_lt_rowLen]
+  constructor
+  · rintro (hj | ⟨rfl, _⟩)
+    · exact hj
+    · exact hw
+  · exact Or.inl
+
+private theorem rowLen_extend_arms_of_pos (μ : YoungDiagram) (a b : ℕ) (hw : 0 < μ.rowLen 0) :
+    (extendRow (extendCol μ b) a).rowLen 0 = μ.rowLen 0 + a := by
+  rw [extendRow, rowLen_prependRow, rowLen_extendCol_of_pos μ b hw]
+
+private theorem count_single_row (w : ℕ) : subdiagramCount (fromRows [w]) = w + 1 := by
+  rw [subdiagramCount_fromRows]
+  simp [countRows]
+
+private theorem twice_count_two_row_rectangle (w : ℕ) :
+    2 * subdiagramCount (fromRows [w,w]) = (w + 1) * (w + 2) := by
+  rw [subdiagramCount_fromRows]
+  simp only [List.headD_cons, countRows, min_self, Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_one]
+  change 2 * (∑ j ∈ Finset.range (w + 1), (min j w + 1)) = _
+  have h : (∑ j ∈ Finset.range (w + 1), (min j w + 1)) = ∑ j ∈ Finset.range (w + 1), (j + 1) := by
+    apply Finset.sum_congr rfl
+    intro j hj
+    rw [min_eq_left (Nat.le_of_lt_succ (Finset.mem_range.mp hj))]
+  rw [h, Finset.sum_add_distrib]
+  simp only [Finset.sum_const, nsmul_eq_mul, Finset.card_range, mul_one]
+  have he := Finset.sum_range_id_mul_two (w + 1)
+  rw [Nat.add_sub_cancel] at he
+  nlinarith [he]
+
+/-- The exact count for two rows of base width `w`, with the top row and first
+column extended independently. -/
+theorem subdiagramCount_two_rows_extended_arms (w : ℕ) (hw : 0 < w) (a b : ℕ) :
+    2 * subdiagramCount (extendRow (extendCol (fromRows [w,w]) b) a) =
+      (w + 1 + 2 * a) * (w + 1 + w * b) + (w + 1) := by
+  let μ := fromRows [w,w]
+  have hrow : dropFirstRow μ = fromRows [w] := dropFirstRow_replicate w 1
+  have hcol : dropFirstCol μ = fromRows [w-1,w-1] := by
+    obtain ⟨v,rfl⟩ := Nat.exists_eq_succ_of_ne_zero hw.ne'
+    simpa only [μ, List.replicate_succ, List.replicate_zero, Nat.succ_eq_add_one, Nat.add_sub_cancel] using dropFirstCol_replicate v 2
+  have hint : dropFirstCol (dropFirstRow μ) = fromRows [w-1] := by
+    rw [hrow]
+    obtain ⟨v,rfl⟩ := Nat.exists_eq_succ_of_ne_zero hw.ne'
+    simpa only [List.replicate_succ, List.replicate_zero, Nat.succ_eq_add_one, Nat.add_sub_cancel] using dropFirstCol_replicate v 1
+  have hheight : 0 < μ.colLen 0 := by
+    rw [show μ.colLen 0 = 2 from colLen_replicated_rows w 2 hw]
+    decide
+  change 2 * subdiagramCount (extendRow (extendCol μ b) a) =
+    (w + 1 + 2 * a) * (w + 1 + w * b) + (w + 1)
+  rw [subdiagramCount_extend_arms μ hheight, hint, hrow, hcol, count_single_row, count_single_row,
+    Nat.sub_add_cancel (show 1 ≤ w from hw)]
+  have h₁ := twice_count_two_row_rectangle w
+  have h₂ := twice_count_two_row_rectangle (w - 1)
+  rw [Nat.sub_add_cancel (show 1 ≤ w from hw),
+    show w - 1 + 2 = w + 1 by omega] at h₂
+  dsimp only [μ]
+  nlinarith only [h₁, congrArg (b * ·) h₂]
+
+private theorem subdiagramCount_one_cell_extended_arms (a b : ℕ) :
+    subdiagramCount (extendRow (extendCol (fromRows [1]) b) a) = 1 + (a + 1) * (b + 1) := by
+  let μ := fromRows [1]
+  have hrow : dropFirstRow μ = ⊥ := dropFirstRow_replicate 1 0
+  have hcol : dropFirstCol μ = fromRows [0] := dropFirstCol_replicate 0 1
+  have hbot : dropFirstCol ⊥ = ⊥ := by
+    apply SetLike.ext
+    rintro ⟨i,j⟩
+    simp [mem_dropFirstCol]
+  have hheight : 0 < μ.colLen 0 := by
+    rw [show μ.colLen 0 = 1 from colLen_replicated_rows 1 1 (by decide)]
+    decide
+  change subdiagramCount (extendRow (extendCol μ b) a) = _
+  have h : subdiagramCount μ = 2 := count_single_row 1
+  rw [subdiagramCount_extend_arms μ hheight, hrow, hcol, hbot, h, count_single_row 0, subdiagramCount_bot]
+  ring
+
+private def nontrivialDivisors (n : ℕ) : Finset ℕ :=
+  (n.divisors.erase 1).erase n
+
+private theorem card_nontrivialDivisors {n : ℕ} (hn : 1 < n) :
+    (nontrivialDivisors n).card = n.divisors.card - 2 := by
+  unfold nontrivialDivisors
+  have h₁ := Nat.one_mem_divisors.mpr (show n ≠ 0 by omega)
+  have h₂ : n ∈ n.divisors.erase 1 := Finset.mem_erase.mpr
+    ⟨by omega, Nat.mem_divisors_self n (by omega)⟩
+  rw [Finset.card_erase_of_mem h₂, Finset.card_erase_of_mem h₁]
+  omega
+
+private theorem nontrivialDivisors_odd_factors {N x : ℕ} (hN : Odd N) (hx : x ∈ nontrivialDivisors N) :
+    2 * ((x - 3) / 2) + 3 = x ∧ 2 * ((N / x - 3) / 2) + 3 = N / x ∧ x * (N / x) = N := by
+  have hmem := Finset.mem_erase.mp (Finset.mem_erase.mp hx).2
+  have hp : x * (N / x) = N := Nat.mul_div_cancel' (Nat.dvd_of_mem_divisors hmem.2)
+  have hoddprod : Odd (x * (N / x)) := by rw [hp]; exact hN
+  have hmod : Odd x ∧ Odd (N / x) := Nat.odd_mul.mp hoddprod
+  have hx1 : x ≠ 1 := hmem.1
+  have hy1 : N / x ≠ 1 := by
+    intro hy
+    rw [hy, mul_one] at hp
+    exact (Finset.mem_erase.mp hx).1 hp
+  have hodd (a : ℕ) (ho : Odd a) (ha : a ≠ 1) : 2 * ((a - 3) / 2) + 3 = a := by
+    obtain ⟨t, ht⟩ := odd_iff_exists_bit1.mp ho
+    omega
+  exact ⟨hodd _ hmod.1 hx1, hodd _ hmod.2 hy1, hp⟩
+
+/-- Hook diagrams and diagrams with a single box strictly below both first edges
+give a pointwise lower bound from two shifted divisor counts. -/
+theorem shifted_divisor_lower_bound {n : ℕ} (hn : 3 ≤ n) :
+    (n - 1).divisors.card + ((2 * n - 3).divisors.card - 2) ≤
+      Set.ncard {μ : YoungDiagram | subdiagramCount μ = n} := by
+  let N := 2 * n - 3
+  let A := (n - 1).divisors
+  let B := nontrivialDivisors N
+  let T := {μ : YoungDiagram | subdiagramCount μ = n}
+  let : Finite T := (subdiagramCount_fiber_finite n).to_subtype
+  let hook (x : {x // x ∈ A}) : YoungDiagram :=
+    extendRow (extendCol (fromRows [1]) ((n - 1) / x.val - 1)) (x.val - 1)
+  let box (x : {x // x ∈ B}) : YoungDiagram :=
+    extendRow (extendCol (fromRows [2,2]) ((N / x.val - 3) / 2)) ((x.val - 3) / 2)
+  have ho : Odd N := Nat.odd_iff.mpr (by dsimp [N]; omega)
+  have hh (x : {x // x ∈ A}) : subdiagramCount (hook x) = n := by
+    have hp : x.val * ((n - 1) / x.val) = n - 1 :=
+      Nat.mul_div_cancel' (Nat.dvd_of_mem_divisors x.property)
+    have hx := Nat.pos_of_mem_divisors x.property
+    have hy : 0 < (n - 1) / x.val := by
+      by_contra! h
+      simp only [Nat.eq_zero_of_le_zero h, mul_zero] at hp
+      omega
+    dsimp only [hook]
+    rw [subdiagramCount_one_cell_extended_arms, Nat.sub_add_cancel hx, Nat.sub_add_cancel hy, hp]
+    omega
+  have hb (x : {x // x ∈ B}) : subdiagramCount (box x) = n := by
+    obtain ⟨hx, hy, hp⟩ := nontrivialDivisors_odd_factors ho x.property
+    have ht := subdiagramCount_two_rows_extended_arms 2 (by decide)
+      ((x.val - 3) / 2) ((N / x.val - 3) / 2)
+    rw [show 2 + 1 + 2 * ((x.val - 3) / 2) = x.val by omega,
+      show 2 + 1 + 2 * ((N / x.val - 3) / 2) = N / x.val by omega, hp] at ht
+    change 2 * subdiagramCount (box x) = N + 3 at ht
+    dsimp [N] at ht
+    omega
+  let emit : ({x // x ∈ A} ⊕ {x // x ∈ B}) → T :=
+    Sum.elim (fun x => ⟨hook x, hh x⟩) (fun x => ⟨box x, hb x⟩)
+  have hwA (x : {x // x ∈ A}) : (hook x).rowLen 0 = x.val := by
+    dsimp only [hook]
+    rw [rowLen_extend_arms_of_pos _ _ _ (by simp), rowLen_fromRows_cons]
+    have hx := Nat.pos_of_mem_divisors x.property
+    omega
+  have hwB (x : {x // x ∈ B}) : 2 * (box x).rowLen 0 - 1 = x.val := by
+    obtain ⟨hx, _, _⟩ := nontrivialDivisors_odd_factors ho x.property
+    dsimp only [box]
+    rw [rowLen_extend_arms_of_pos _ _ _ (by simp), rowLen_fromRows_cons]
+    omega
+  have hcellA (x : {x // x ∈ A}) : (1,1) ∉ hook x := by
+    have hc : (1,1) ∉ fromRows [1] := by
+      change (1,1) ∉ fromRows (List.replicate 1 1)
+      simp only [mem_replicated_rows, lt_self_iff_false, and_self, not_false_eq_true]
+    dsimp only [hook]
+    simp [mem_extendRow, mem_extendCol, hc]
+  have hcellB (x : {x // x ∈ B}) : (1,1) ∈ box x := by
+    have hc : (1,1) ∈ fromRows [2,2] := by
+      change (1,1) ∈ fromRows (List.replicate 2 2)
+      rw [mem_replicated_rows]
+      decide
+    dsimp only [box]
+    simp [mem_extendRow, mem_extendCol, hc]
+  have hinj : Function.Injective emit := by
+    intro u v h
+    cases u with
+    | inl x =>
+      cases v with
+      | inl y =>
+        have he : hook x = hook y := congrArg Subtype.val h
+        have hw := congrArg (fun μ : YoungDiagram => μ.rowLen 0) he
+        rw [hwA x, hwA y] at hw
+        exact congrArg Sum.inl (Subtype.ext hw)
+      | inr y =>
+        have he : hook x = box y := congrArg Subtype.val h
+        exact (hcellA x (he ▸ hcellB y)).elim
+    | inr x =>
+      cases v with
+      | inl y =>
+        have he : box x = hook y := congrArg Subtype.val h
+        exact (hcellA y (he ▸ hcellB x)).elim
+      | inr y =>
+        have he : box x = box y := congrArg Subtype.val h
+        have hw := congrArg (fun μ : YoungDiagram => 2 * μ.rowLen 0 - 1) he
+        rw [hwB x, hwB y] at hw
+        exact congrArg Sum.inr (Subtype.ext hw)
+  have hcard := Nat.card_le_card_of_injective emit hinj
+  rw [Nat.card_sum, Nat.card_eq_fintype_card, Nat.card_eq_fintype_card,
+    Fintype.card_coe, Fintype.card_coe, Nat.card_coe_set_eq] at hcard
+  dsimp only [A, B, T] at hcard
+  rwa [card_nontrivialDivisors (show 1 < N by dsimp [N]; omega)] at hcard
+
+private theorem twice_count_two_rows (b a : ℕ) :
+    2 * subdiagramCount (fromRows [b + a,b]) = (b + 1) * (b + 2 + 2 * a) := by
+  let μ := fromRows [b,b]
+  have hdrop : dropFirstRow μ = fromRows [b] := dropFirstRow_replicate b 1
+  have hshape : extendRow μ a = fromRows [b + a,b] := by
+    unfold extendRow
+    apply SetLike.ext
+    rintro ⟨i,j⟩
+    cases i with
+    | zero => simp [μ, fromRows]
+    | succ i =>
+      rw [mem_prependRow_succ]
+      change (i,j) ∈ dropFirstRow μ ↔
+        (i + 1,j) ∈ prependRow (b + a) (capWidth (b + a) (fromRows [b])) _
+      rw [mem_prependRow_succ, hdrop,
+        capWidth_eq_self (by simpa only [rowLen_fromRows_cons] using (Nat.le_add_right b a))]
+  rw [← hshape, subdiagramCount_extendRow, hdrop, count_single_row, Nat.mul_add]
+  change 2 * subdiagramCount (fromRows [b,b]) + 2 * (a * (b + 1)) = _
+  rw [twice_count_two_row_rectangle]
+  ring
+
+private theorem rowLen_one_two_rows (a b : ℕ) (hb : b ≤ a) :
+    (dropFirstRow (fromRows [a,b])).rowLen 0 = b := by
+  have he : fromRows [a,b] = prependRow a (fromRows [b])
+      (by simpa only [rowLen_fromRows_cons] using hb) := by
+    change prependRow a (capWidth a (fromRows [b])) _ = _
+    congr 1
+    exact capWidth_eq_self (by simpa only [rowLen_fromRows_cons] using hb)
+  rw [he, dropFirstRow_prependRow, rowLen_fromRows_cons]
+
+private theorem factors_from_odd_part {n d : ℕ} (hn : 0 < n)
+    (hd : d ∈ (ordCompl[2] n).divisors) :
+    let e := (2 * n) / d
+    let x := min d e
+    let y := max d e
+    0 < x ∧ x < y ∧ x * y = 2 * n ∧ (x + y) % 2 = 1 ∧
+      (if x % 2 = 1 then x else y) = d := by
+  let e := (2 * n) / d
+  have hd' := Nat.pos_of_mem_divisors hd
+  have hdiv := Nat.dvd_of_mem_divisors hd
+  have hdod : d % 2 = 1 := by
+    by_contra h
+    have hh : d % 2 = 0 := by omega
+    exact (Nat.not_dvd_ordCompl Nat.prime_two hn.ne')
+      ((Nat.dvd_of_mod_eq_zero hh).trans hdiv)
+  have heq : d * e = 2 * n :=
+    Nat.mul_div_cancel' ((hdiv.trans (Nat.ordCompl_dvd n 2)).trans (dvd_mul_left n 2))
+  have hepos : 0 < e := by
+    by_contra h
+    simp only [Nat.eq_zero_of_not_pos h, mul_zero] at heq
+    omega
+  have heeven : e % 2 = 0 := by
+    have h : (d * e) % 2 = 0 := by rw [heq]; omega
+    rwa [Nat.mul_mod, hdod, one_mul, Nat.mod_mod] at h
+  change 0 < min d e ∧ min d e < max d e ∧ min d e * max d e = 2 * n ∧
+    (min d e + max d e) % 2 = 1 ∧ (if min d e % 2 = 1 then min d e else max d e) = d
+  by_cases hde : d ≤ e
+  · simp only [min_eq_left hde, max_eq_right hde, hdod, if_true]
+    exact ⟨hd', by omega, heq, by omega, trivial⟩
+  · have he' : e ≤ d := Nat.le_of_not_ge hde
+    simp only [min_eq_right he', max_eq_left he', heeven, if_false, zero_ne_one]
+    exact ⟨hepos, by omega, (mul_comm _ _).trans heq, by omega, trivial⟩
+
+/-- Every divisor of the odd part of the count gives a distinct diagram with at
+most two nonempty rows. -/
+theorem oddPart_divisor_lower_bound {n : ℕ} (hn : 0 < n) :
+    (ordCompl[2] n).divisors.card ≤ Set.ncard {μ : YoungDiagram | subdiagramCount μ = n} := by
+  let A := (ordCompl[2] n).divisors
+  let T := {μ : YoungDiagram | subdiagramCount μ = n}
+  let : Finite T := (subdiagramCount_fiber_finite n).to_subtype
+  let x (d : {d // d ∈ A}) := min d.val ((2 * n) / d.val)
+  let y (d : {d // d ∈ A}) := max d.val ((2 * n) / d.val)
+  let b (d : {d // d ∈ A}) := x d - 1
+  let a (d : {d // d ∈ A}) := (y d - x d - 1) / 2
+  let μ (d : {d // d ∈ A}) := fromRows [b d + a d, b d]
+  have hf (d : {d // d ∈ A}) : 0 < x d ∧ x d < y d ∧ x d * y d = 2*n ∧
+      (x d + y d) % 2 = 1 ∧ (if x d % 2 = 1 then x d else y d) = d.val :=
+    factors_from_odd_part hn d.property
+  have hxy (d : {d // d ∈ A}) : b d + 1 = x d ∧ b d + 2 + 2 * a d = y d := by
+    obtain ⟨hx, hy, _, hodd, _⟩ := hf d
+    dsimp only [b, a]
+    omega
+  have hc (d : {d // d ∈ A}) : subdiagramCount (μ d) = n := by
+    have h := twice_count_two_rows (b d) (a d)
+    rw [(hxy d).1, (hxy d).2, (hf d).2.2.1] at h
+    change 2 * subdiagramCount (μ d) = 2 * n at h
+    omega
+  let f (d : {d // d ∈ A}) : T := ⟨μ d, hc d⟩
+  have hinj : Function.Injective f := by
+    intro d e h
+    have he : μ d = μ e := congrArg Subtype.val h
+    have hb : b d = b e := by
+      have hh := congrArg (fun ν : YoungDiagram => (dropFirstRow ν).rowLen 0) he
+      dsimp only [μ] at hh
+      rwa [rowLen_one_two_rows _ _ (Nat.le_add_right _ _), rowLen_one_two_rows _ _ (Nat.le_add_right _ _)] at hh
+    have ha : a d = a e := by
+      have hh := congrArg (fun ν : YoungDiagram => ν.rowLen 0) he
+      dsimp only [μ] at hh
+      simp only [rowLen_fromRows_cons] at hh
+      omega
+    have hxx : x d = x e := (hxy d).1.symm.trans (hb ▸ (hxy e).1)
+    have hyy : y d = y e := by
+      rw [← (hxy d).2, ← (hxy e).2, hb, ha]
+    apply Subtype.ext
+    rw [← (hf d).2.2.2.2, ← (hf e).2.2.2.2, hxx, hyy]
+  have hcard := Nat.card_le_card_of_injective f hinj
+  rwa [Nat.card_eq_fintype_card (α := {d // d ∈ A}), Fintype.card_coe, Nat.card_coe_set_eq] at hcard
+
+/-- If the base has an odd prime factor, every exponent gives a linear lower bound
+on the multiplicity of that power. -/
+theorem pow_fiber_ge_exponent_succ {b p : ℕ} (hp : p.Prime) (hp3 : 3 ≤ p) (hpb : p ∣ b)
+    (hb : 0 < b) (e : ℕ) :
+    e + 1 ≤ Set.ncard {μ : YoungDiagram | subdiagramCount μ = b ^ e} := by
+  have hn : 0 < b ^ e := pow_pos hb _
+  have hpd : p ^ e ∣ b ^ e := pow_dvd_pow_of_dvd hpb _
+  have hnot : ¬ 2 ∣ p ^ e := by
+    intro h
+    have hp' := Nat.prime_two.dvd_of_dvd_pow h
+    exact (by omega : p ≠ 2) ((Nat.prime_dvd_prime_iff_eq Nat.prime_two hp).mp hp').symm
+  have hd := Nat.dvd_ordCompl_of_dvd_not_dvd hpd hnot
+  have hn' := Nat.ordCompl_pos 2 hn.ne'
+  have he : e + 1 = (p ^ e).divisors.card := by rw [Nat.divisors_prime_pow hp, Finset.card_map, Finset.card_range]
+  rw [he]
+  exact (Finset.card_le_card (Nat.divisors_subset_of_dvd hn'.ne' hd)).trans (oddPart_divisor_lower_bound hn)
+
+open Filter
+
+theorem tendsto_fiber_along_powers_of_base_with_odd_prime {b p : ℕ} (hp : p.Prime) (hp3 : 3 ≤ p)
+    (hpb : p ∣ b) (hb : 0 < b) :
+    Tendsto (fun e : ℕ => Set.ncard {μ : YoungDiagram | subdiagramCount μ = b ^ e}) atTop atTop :=
+  tendsto_atTop_atTop.mpr fun k => ⟨k, fun e he => (he.trans (Nat.le_succ e)).trans
+    (pow_fiber_ge_exponent_succ hp hp3 hpb hb e)⟩
+
+/-- A prime dividing the base contributes one divisor per exponent to every power. -/
+private theorem exponent_succ_le_card_divisors_pow {b p : ℕ} (hp : p.Prime) (hb : 0 < b)
+    (hpb : p ∣ b) (e : ℕ) : e + 1 ≤ (b ^ e).divisors.card := by
+  have hn : 0 < b ^ e := pow_pos hb _
+  have hd : p ^ e ∣ b ^ e := pow_dvd_pow_of_dvd hpb _
+  have hdcard : (p ^ e).divisors.card = e + 1 := by
+    rw [Nat.divisors_prime_pow hp, Finset.card_map, Finset.card_range]
+  rw [← hdcard]
+  exact Finset.card_le_card (Nat.divisors_subset_of_dvd hn.ne' hd)
+
+/-- The multiplicities diverge along all positive exponents of any base greater than one
+when one is added to each power. -/
+theorem tendsto_fiber_along_one_add_powers {b : ℕ} (hb : 1 < b) :
+    Tendsto (fun e : ℕ => Set.ncard {μ : YoungDiagram | subdiagramCount μ = b ^ e + 1}) atTop atTop := by
+  obtain ⟨p, hp, hpb⟩ := Nat.exists_prime_and_dvd (show b ≠ 1 by omega)
+  apply tendsto_atTop_atTop.mpr
+  intro K
+  refine ⟨max K 1, fun e he => ?_⟩
+  have h1 : 1 ≤ e := (le_max_right _ _).trans he
+  have hn : 3 ≤ b ^ e + 1 := by
+    have hle := Nat.pow_le_pow_right (show 0 < b by omega) h1
+    rw [pow_one] at hle
+    omega
+  have hD := exponent_succ_le_card_divisors_pow hp (show 0 < b by omega) hpb e
+  have h := shifted_divisor_lower_bound hn
+  rw [Nat.add_sub_cancel] at h
+  exact (show K ≤ e + 1 from (le_max_left _ _).trans (he.trans (Nat.le_succ _))).trans
+    (hD.trans ((Nat.le_add_right _ _).trans h))
+
+private theorem odd_factor_pair_sum_mod_four {x y n : ℕ} (hn : 0 < n)
+    (h : x * y = 4 * n - 1) :
+    x % 2 = 1 ∧ y % 2 = 1 ∧ (x + y) % 4 = 0 ∧ x ≠ y := by
+  have hp : (x * y) % 4 = 3 := by rw [h]; omega
+  have hp2 : (x * y) % 2 = 1 := by rw [h]; omega
+  have hOdd : Odd x ∧ Odd y := Nat.odd_mul.mp (Nat.odd_iff.mpr hp2)
+  have hy2 := Nat.odd_iff.mp hOdd.2
+  have hx2 := Nat.odd_iff.mp hOdd.1
+  refine ⟨hx2, hy2, ?_, ?_⟩
+  · have hx4 : x % 4 = 1 ∨ x % 4 = 3 := by omega
+    have hy4 : y % 4 = 1 ∨ y % 4 = 3 := by omega
+    rw [Nat.mul_mod] at hp
+    rw [Nat.add_mod]
+    rcases hx4 with hx | hx <;> rcases hy4 with hy | hy <;> simp_all
+  · intro he
+    subst y
+    have hzero : (x + x) % 4 = 0 := by
+      have hx4 : x % 4 = 1 ∨ x % 4 = 3 := by omega
+      rw [Nat.mul_mod] at hp
+      rcases hx4 with hx | hx <;> simp_all
+    omega
+
+/-- A factorization of `4*n-1` gives two variable rows above a single box.
+Ordering the factors can identify at most two divisors. -/
+theorem four_mul_sub_one_divisor_lower_bound {n : ℕ} (hn : 0 < n) :
+    (4 * n - 1).divisors.card ≤ 2 * Set.ncard {μ : YoungDiagram | subdiagramCount μ = n} := by
+  let N := 4 * n - 1
+  let A := N.divisors
+  let T := {μ : YoungDiagram | subdiagramCount μ = n}
+  let : Finite T := (subdiagramCount_fiber_finite n).to_subtype
+  let e (d : {d // d ∈ A}) := N / d.val
+  let x (d : {d // d ∈ A}) := min d.val (e d)
+  let y (d : {d // d ∈ A}) := max d.val (e d)
+  let b (d : {d // d ∈ A}) := (x d - 1) / 2
+  let a (d : {d // d ∈ A}) := (x d + y d) / 4 - 1
+  let μ (d : {d // d ∈ A}) := fromRows [a d,b d,1]
+  have hp (d : {d // d ∈ A}) : x d * y d = N := by
+    have he : d.val * e d = N := Nat.mul_div_cancel' (Nat.dvd_of_mem_divisors d.property)
+    dsimp only [x,y]
+    by_cases hh : d.val ≤ e d
+    · simpa only [min_eq_left hh, max_eq_right hh] using he
+    · have hh' := (lt_of_not_ge hh).le
+      simpa only [min_eq_right hh', max_eq_left hh', mul_comm (e d)] using he
+  have hpar (d : {d // d ∈ A}) : x d % 2 = 1 ∧ y d % 2 = 1 ∧
+      (x d + y d) % 4 = 0 ∧ x d ≠ y d := odd_factor_pair_sum_mod_four hn (hp d)
+  have hle (d : {d // d ∈ A}) : x d ≤ y d := (min_le_left _ _).trans (le_max_left _ _)
+  have hb (d : {d // d ∈ A}) : 2 * b d + 1 = x d := by
+    have ho := (hpar d).1
+    dsimp only [b]
+    omega
+  have ha (d : {d // d ∈ A}) : 4 * (a d + 1) = x d + y d := by
+    obtain ⟨hoddx, hoddy, hsum, _⟩ := hpar d
+    dsimp only [a]
+    omega
+  have hfit (d : {d // d ∈ A}) : b d ≤ a d := by
+    obtain ⟨hoddx, hoddy, _, hne⟩ := hpar d
+    have hxy := hle d
+    have hbr := hb d
+    have har := ha d
+    omega
+  have hc (d : {d // d ∈ A}) : subdiagramCount (μ d) = n := by
+    have hC : subdiagramCount (μ d) + b d * (b d + 1) = (a d + 1) * x d := by
+      have he := (three_rows_moments (a d) (b d) (hfit d)).1
+      rwa [hb d] at he
+    have he : 4 * subdiagramCount (μ d) + 4 * (b d * (b d + 1)) = (x d + y d) * x d := by
+      have hh := congrArg (4 * ·) hC
+      simpa only [Nat.mul_add, ← Nat.mul_assoc, ha d] using hh
+    have hsq : x d * x d = 4 * (b d * (b d + 1)) + 1 := by rw [← hb d]; ring
+    have hp' : x d * y d + 1 = 4 * n := by rw [hp]; dsimp [N]; omega
+    nlinarith only [he, hsq, hp']
+  let orient (d : {d // d ∈ A}) : Bool := decide (d.val ≤ e d)
+  let emit (d : {d // d ∈ A}) : Bool × T := (orient d, ⟨μ d, hc d⟩)
+  have hrec (d : {d // d ∈ A}) : (if orient d then x d else y d) = d.val := by
+    by_cases he : d.val ≤ e d
+    · simp [orient, x, he]
+    · simp [orient, y, he, max_eq_left (Nat.le_of_not_ge he)]
+  have hrow (d : {d // d ∈ A}) : (dropFirstRow (μ d)).rowLen 0 = b d := by
+    have he : fromRows [a d,b d,1] = prependRow (a d) (fromRows [b d,1])
+        (by simpa only [rowLen_fromRows_cons] using hfit d) := by
+      change prependRow (a d) (capWidth (a d) (fromRows [b d,1])) _ = _
+      congr 1
+      exact capWidth_eq_self (by simpa only [rowLen_fromRows_cons] using hfit d)
+    change (dropFirstRow (fromRows [a d,b d,1])).rowLen 0 = b d
+    rw [he, dropFirstRow_prependRow, rowLen_fromRows_cons]
+  have hinj : Function.Injective emit := by
+    intro u v h
+    have ho : orient u = orient v := congrArg Prod.fst h
+    have hμ : μ u = μ v := congrArg (fun p : Bool × T => p.2.val) h
+    have hB := congrArg (fun τ : YoungDiagram => (dropFirstRow τ).rowLen 0) hμ
+    rw [hrow u, hrow v] at hB
+    have hA := congrArg (fun τ : YoungDiagram => τ.rowLen 0) hμ
+    dsimp only [μ] at hA
+    simp only [rowLen_fromRows_cons] at hA
+    have hX : x u = x v := by rw [← hb u, ← hb v, hB]
+    have hY : y u = y v := by
+      have hleft := ha u
+      have hright := ha v
+      rw [hA, hX] at hleft
+      omega
+    apply Subtype.ext
+    rw [← hrec u, ← hrec v, ho, hX, hY]
+  have hcard := Nat.card_le_card_of_injective emit hinj
+  rwa [Nat.card_eq_fintype_card (α := {d // d ∈ A}), Fintype.card_coe, Nat.card_prod,
+    Nat.card_eq_fintype_card (α := Bool), Fintype.card_bool, Nat.card_coe_set_eq] at hcard
+
+private theorem card_divisors_le_card_divisors_pow_sub_one {b m : ℕ} (hb : 1 < b) (hm : 0 < m) :
+    m.divisors.card ≤ (b ^ m - 1).divisors.card := by
+  apply Finset.card_le_card_of_injOn (fun d : ℕ => b ^ d - 1)
+  · intro d hd
+    rw [Finset.mem_coe] at hd ⊢
+    have hlt := Nat.lt_pow_self (n := m) hb
+    exact Nat.mem_divisors.mpr ⟨Nat.pow_sub_one_dvd_pow_sub_one b (Nat.dvd_of_mem_divisors hd), by omega⟩
+  · intro d _ e _ he
+    change b ^ d - 1 = b ^ e - 1 at he
+    apply Nat.pow_right_injective hb
+    change b ^ d = b ^ e
+    have hd : 1 ≤ b ^ d := pow_pos (Nat.zero_lt_one.trans hb) _
+    have he' : 1 ≤ b ^ e := pow_pos (Nat.zero_lt_one.trans hb) _
+    omega
+
+/-- At a dyadic power the divisors of the exponent already give a pointwise lower bound. -/
+theorem exponent_divisor_lower_bound_at_two_pow {e : ℕ} (he : 2 ≤ e) :
+    e.divisors.card ≤ Set.ncard {μ : YoungDiagram | subdiagramCount μ = 2 ^ e} := by
+  have hn : 3 ≤ 2 ^ e :=
+    (show 3 ≤ (2 : ℕ) ^ 2 by decide).trans (Nat.pow_le_pow_right (by decide) he)
+  exact (card_divisors_le_card_divisors_pow_sub_one (b := 2) (by decide) (by omega)).trans
+    ((Nat.le_add_right _ _).trans (shifted_divisor_lower_bound hn))
+
+/-- A further bound at every dyadic power comes from the divisors of its exponent plus two. -/
+theorem shifted_exponent_divisor_lower_bound_at_two_pow (e : ℕ) :
+    (e + 2).divisors.card ≤ 2 * Set.ncard {μ : YoungDiagram | subdiagramCount μ = 2 ^ e} := by
+  have h := four_mul_sub_one_divisor_lower_bound (n := 2 ^ e) (by positivity)
+  rw [show 4 * 2 ^ e = 2 ^ (e + 2) by rw [pow_add, mul_comm]; rfl] at h
+  exact (card_divisors_le_card_divisors_pow_sub_one (by decide : 1 < (2 : ℕ)) (by omega)).trans h
+
+end ShiftedDivisors
 
 end A116473FirstRow
