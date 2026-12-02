@@ -6617,4 +6617,253 @@ theorem firstRowSum_eq_sum_durfee (μ : YoungDiagram) :
 
 end DurfeeDecomposition
 
+section RankTwoTailObstruction
+
+private theorem mem_oneColumn_iff {h i j : ℕ} : (i,j) ∈ oneColumn h ↔ i < h ∧ j = 0 := by
+  rw [oneColumn, YoungDiagram.mem_transpose, Prod.swap_prod_mk]
+  cases j with
+  | zero => simp [fromRows]
+  | succ j => simp [fromRows]
+
+private theorem capWidth_one_eq_oneColumn (σ : YoungDiagram) :
+    capWidth 1 σ = oneColumn (σ.colLen 0) := by
+  apply SetLike.ext
+  rintro ⟨i,j⟩
+  rw [mem_capWidth, mem_oneColumn_iff]
+  by_cases hj : j = 0
+  · subst j
+    simp [YoungDiagram.mem_iff_lt_colLen]
+  · have hn : ¬ j < 1 := by omega
+    simp [hj, hn]
+
+private theorem width_two_count_decomposition (σ : YoungDiagram) :
+    ∃ T : ℕ, subdiagramCount σ = σ.colLen 0 + 1 + T ∧
+      (T = 0 ∨ σ.colLen 0 ≤ T) := by
+  let H := σ.colLen 0
+  have hcap : subdiagramCount (capWidth 1 σ) = H + 1 := by
+    rw [capWidth_one_eq_oneColumn, oneColumn_count]
+  have hle : H + 1 ≤ subdiagramCount σ := by
+    rw [← hcap]
+    exact Set.ncard_le_ncard (fun _ h => (le_capWidth_iff.mp h).1) (subdiagrams_finite _)
+  refine ⟨subdiagramCount σ - (H + 1), by omega, ?_⟩
+  by_cases hσ : σ.rowLen 0 ≤ 1
+  · left
+    rw [capWidth_eq_self hσ] at hcap
+    omega
+  · right
+    have hw : 2 ≤ σ.rowLen 0 := by omega
+    have hc : (0,0) ∈ σ := YoungDiagram.mem_iff_lt_rowLen.mpr (by omega)
+    have hH : 0 < H := YoungDiagram.mem_iff_lt_colLen.mp hc
+    let ν := hookDiagram 2 (H - 1) (by decide)
+    have hν : ν ≤ σ := by
+      rintro ⟨i,j⟩ hp
+      cases i with
+      | zero =>
+        exact YoungDiagram.mem_iff_lt_rowLen.mpr ((mem_prependRow_zero.mp hp).trans_le hw)
+      | succ i =>
+        obtain ⟨hi, rfl⟩ := mem_oneColumn_iff.mp (mem_prependRow_succ.mp hp)
+        exact YoungDiagram.mem_iff_lt_colLen.mpr (by change i + 1 < H; omega)
+    have hmono : subdiagramCount ν ≤ subdiagramCount σ :=
+      Set.ncard_le_ncard (fun _ h => h.trans hν) (subdiagrams_finite _)
+    have hcν : subdiagramCount ν = 1 + 2 * H := by
+      dsimp only [ν]
+      rw [(hookDiagram_moments 2 (H - 1) (by decide)).1, Nat.sub_add_cancel hH]
+    omega
+
+private theorem prependRow_width_two_moments (σ : YoungDiagram) {a : ℕ}
+    (hw : σ.rowLen 0 ≤ a) (h2 : σ.rowLen 0 ≤ 2) (ha : 0 < a) :
+    let ν := prependRow a σ hw
+    subdiagramCount ν = (a - 1) * subdiagramCount σ + (σ.colLen 0 + 2) ∧
+    (a + 2) * subdiagramCount ν = 2 * firstRowSum ν + a * (σ.colLen 0 + 2) + 2 := by
+  let H := σ.colLen 0
+  let C := subdiagramCount σ
+  have hcap0 : subdiagramCount (capWidth 0 σ) = 1 := by
+    have he : capWidth 0 σ = ⊥ := by
+      apply SetLike.ext
+      rintro ⟨i,j⟩
+      simp
+    rw [he, subdiagramCount_bot]
+  have hcap1 : subdiagramCount (capWidth 1 σ) = H + 1 := by
+    rw [capWidth_one_eq_oneColumn, oneColumn_count]
+  have hcap (k : ℕ) (hk : 2 ≤ k) : subdiagramCount (capWidth k σ) = C := by
+    rw [capWidth_eq_self (h2.trans hk)]
+  have hsum : (∑ k ∈ Finset.range (a + 1), subdiagramCount (capWidth k σ)) + C = a*C + (H+2) ∧
+      2*(∑ k ∈ Finset.range (a + 1), k * subdiagramCount (capWidth k σ)) + 2*C =
+        a*(a+1)*C + 2*(H+1) := by
+    clear hw
+    induction a, ha using Nat.le_induction with
+    | base => simp [Finset.sum_range_succ, hcap0, hcap1]; omega
+    | succ a ha ih =>
+      obtain ⟨hc, hs⟩ := ih
+      have hC := hcap (a + 1) (by omega)
+      constructor
+      · rw [show a.succ + 1 = (a + 1) + 1 by omega, Finset.sum_range_succ, hC]
+        nlinarith only [hc]
+      · rw [show a.succ + 1 = (a + 1) + 1 by omega, Finset.sum_range_succ, hC]
+        nlinarith only [hs]
+  rw [← subdiagramCount_prependRow_sum σ hw, ← firstRowSum_prependRow σ hw] at hsum
+  obtain ⟨hC, hS⟩ := hsum
+  dsimp only
+  constructor
+  · change subdiagramCount (prependRow a σ hw) = (a - 1) * C + (H + 2)
+    have hh : a * C = (a - 1) * C + C := by
+      nth_rw 1 [← Nat.sub_add_cancel ha]
+      ring
+    omega
+  · nlinarith only [congrArg ((a+2)*·) hC, hS]
+
+private theorem count_bound_of_negative_width_two_tail {a H T M r : ℕ}
+    (hr : 0 < r) (ha : 0 < a) (hT : T = 0 ∨ H ≤ T)
+    (hM : M = (a - 1) * (H + 1 + T) + (H + 2)) (hd : M ∣ a * (H + 2) + (2 * r + 2)) :
+    M ≤ (2*r+2)*(4*r+7)+(2*r+5) := by
+  have hb : 2*r+5 ≤ (2*r+2)*(4*r+7)+(2*r+5) := Nat.le_add_left _ _
+  have hc : 4*r+1 ≤ (2*r+2)*(4*r+7)+(2*r+5) := by
+    have hp : 4*r+7 ≤ (2*r+2)*(4*r+7) := by
+      simpa only [one_mul] using Nat.mul_le_mul_right (4*r+7) (show 1 ≤ 2*r+2 by omega)
+    omega
+  by_cases h1 : a = 1
+  · simp [h1] at hM hd
+    have hc : M ∣ M + (2*r+2) := by rwa [← hM] at hd
+    have hh : M ∣ 2*r+2 := by simpa using Nat.dvd_sub hc (dvd_refl M)
+    exact (Nat.le_of_dvd (by omega) hh).trans (by omega)
+  have ha2 : 2 ≤ a := by omega
+  have he : (a - 1) + 1 = a := Nat.sub_add_cancel ha
+  have hm : M = a * H + a + 1 + (a - 1) * T := by
+    rw [hM]
+    rw [← he] at ⊢
+    have hs : ((a-1)+1)-1 = a-1 := Nat.add_sub_cancel _ _
+    rw [hs]
+    ring
+  by_cases hz : T = 0
+  · rw [hz, mul_zero, add_zero] at hm
+    have hd' : M ∣ a + 2*r + 1 := by
+      have hh : a * (H + 2) + (2*r+2) - M = a + 2*r + 1 := by rw [Nat.mul_add]; omega
+      simpa only [hh] using Nat.dvd_sub hd (dvd_refl M)
+    by_cases hzero : H = 0
+    · have hsmall : M ∣ 2*r := by
+        have hh : a + 2*r + 1 - M = 2*r := by rw [hzero, mul_zero, zero_add] at hm; omega
+        simpa only [hh] using Nat.dvd_sub hd' (dvd_refl M)
+      exact (Nat.le_of_dvd (by omega) hsmall).trans (by omega)
+    · have hle := Nat.le_of_dvd (by omega) hd'
+      have hmul : a ≤ a * H := Nat.le_mul_of_pos_right _ (Nat.pos_of_ne_zero hzero)
+      omega
+  by_cases ht1 : T = 1
+  · have hh : a * (H + 2) + (2*r+2) - M = 2*r+2 := by
+      rw [ht1, mul_one] at hm
+      rw [Nat.mul_add]
+      omega
+    have hs : M ∣ 2*r+2 := by simpa only [hh] using Nat.dvd_sub hd (dvd_refl M)
+    exact (Nat.le_of_dvd (by omega) hs).trans (by omega)
+  have hT2 : 2 ≤ T := by omega
+  have hub := hT.resolve_left hz
+  have hle : M ≤ a * (H + 2) + (2*r+2) := Nat.le_of_dvd (by positivity) hd
+  have hmult : (a - 1) * T ≤ a + 2*r + 1 := by rw [Nat.mul_add] at hle; omega
+  have hab : a ≤ 2*r+3 := by
+    have hp := Nat.mul_le_mul_left (a-1) hT2
+    rw [mul_comm (a - 1) 2] at hp
+    omega
+  have htb : T ≤ 2*r+3 := by
+    have har : (a-1) + (2*r+2) ≤ (a-1) * (2*r+3) := by
+      have hm := Nat.mul_le_mul_right (2*r+2) (show 1 ≤ a-1 by omega)
+      rw [show 2*r+3 = (2*r+2)+1 by omega, Nat.mul_add, mul_one]
+      simpa only [one_mul, add_comm] using Nat.add_le_add_right hm (a-1)
+    exact le_of_mul_le_mul_left (by omega : (a-1)*T ≤ (a-1)*(2*r+3))
+      (by omega : 0 < a-1)
+  rw [hM]
+  exact Nat.add_le_add (Nat.mul_le_mul (by omega : a - 1 ≤ 2*r+2) (by omega : H + 1 + T ≤ 4*r+7))
+    (by omega : H + 2 ≤ 2*r+5)
+
+/-- A tail whose second row has width at most two and which matches `-r`,
+for positive `r`, has a period bounded in terms of `r`. -/
+theorem subdiagramCount_le_of_negative_width_two_tail {μ : YoungDiagram} {r : ℕ} (hr : 0 < r)
+    (hwidth : (dropFirstRow μ).rowLen 0 ≤ 2) (hneg : subdiagramCount μ ∣ tailBase μ + r) :
+    subdiagramCount μ ≤ (2*r+2)*(4*r+7)+(2*r+5) := by
+  let a := μ.rowLen 0
+  let σ := dropFirstRow μ
+  let M := subdiagramCount μ
+  let H := σ.colLen 0
+  by_cases ha : a = 0
+  · have hm : μ = ⊥ := by
+      apply bot_unique
+      rintro ⟨i,j⟩ h
+      have hc := YoungDiagram.mem_iff_lt_rowLen.mp h
+      have hh := μ.rowLen_anti 0 i (Nat.zero_le _)
+      change μ.rowLen 0 = 0 at ha
+      omega
+    rw [hm, subdiagramCount_bot]
+    change 0 < (2*r+2)*(4*r+7)+(2*r+5)
+    positivity
+  have ha' : 0 < a := Nat.pos_of_ne_zero ha
+  have hfit : σ.rowLen 0 ≤ a := dropFirstRow_width_le μ
+  obtain ⟨T, hT, hbound⟩ := width_two_count_decomposition σ
+  have hT : subdiagramCount σ = H + 1 + T := hT
+  have hbound : T = 0 ∨ H ≤ T := hbound
+  have hμ : prependRow a σ hfit = μ := prepend_dropFirstRow rfl hfit
+  have hdata := prependRow_width_two_moments σ hfit hwidth ha'
+  dsimp only at hdata
+  rw [hμ] at hdata
+  have hphase : M ∣ a * (H + 2) + (2*r+2) := by
+    have hc := subdiagramCount_prependRow_add_firstRowSum μ (tailWidth_le μ)
+    change tailBase μ + firstRowSum μ = _ at hc
+    have hs : M ∣ tailBase μ + firstRowSum μ := hc ▸ dvd_mul_left _ _
+    have hn : (M : ℤ) ∣ (firstRowSum μ : ℤ) - r := by
+      have hz : (M : ℤ) ∣ (tailBase μ : ℤ) + (firstRowSum μ : ℤ) := by exact_mod_cast hs
+      have hh : (M : ℤ) ∣ (tailBase μ : ℤ) + r := by exact_mod_cast hneg
+      have hid : (tailBase μ : ℤ) + (firstRowSum μ : ℤ) - ((tailBase μ : ℤ) + r) =
+          (firstRowSum μ : ℤ) - r := by ring
+      simpa only [hid] using hz.sub hh
+    have he : (a + 2) * (M : ℤ) = 2 * (firstRowSum μ : ℤ) + a * ((H : ℤ) + 2) + 2 := by
+      exact_mod_cast hdata.2
+    have hd : (M : ℤ) ∣ (a : ℤ) * ((H : ℤ) + 2) + (2*r+2) := by
+      have hh := (show (M : ℤ) ∣ ((a : ℤ) + 2) * M from dvd_mul_left _ _).sub (hn.mul_left 2)
+      have hid : ((a : ℤ) + 2) * M - 2 * ((firstRowSum μ : ℤ) - r) =
+          (a : ℤ) * ((H : ℤ) + 2) + (2*r+2) := by linarith only [he]
+      rwa [hid] at hh
+    exact_mod_cast hd
+  apply count_bound_of_negative_width_two_tail hr ha' hbound _ hphase
+  rw [← hT]
+  exact hdata.1
+
+/-- Every strictly negative integer matches only finitely many tails whose second
+row has width at most two. -/
+theorem finite_negative_width_two_tails (r : ℕ) (hr : 0 < r) :
+    {μ : YoungDiagram | (dropFirstRow μ).rowLen 0 ≤ 2 ∧ subdiagramCount μ ∣ tailBase μ + r}.Finite := by
+  let bound := (2*r+2)*(4*r+7)+(2*r+5)
+  apply ((Finset.range (bound + 1)).finite_toSet.biUnion
+    (fun k _ => subdiagramCount_fiber_finite k)).subset
+  rintro μ ⟨hμ, hneg⟩
+  exact Set.mem_iUnion₂.mpr ⟨subdiagramCount μ, Finset.mem_range.mpr
+    (Nat.lt_succ_of_le (subdiagramCount_le_of_negative_width_two_tail hr hμ hneg)), rfl⟩
+
+/-- Prepending a row creates a diagram of Durfee rank at most two exactly when
+its tail's second row has width at most two. -/
+theorem durfeeRank_prependRow_le_two_iff (μ : YoungDiagram) {w : ℕ} (hw : μ.rowLen 0 ≤ w) :
+    durfeeRank (prependRow w μ hw) ≤ 2 ↔ (dropFirstRow μ).rowLen 0 ≤ 2 := by
+  rw [← not_lt, ← mem_diag_iff_lt_durfeeRank, ← not_lt, ← YoungDiagram.mem_iff_lt_rowLen,
+    mem_dropFirstRow, mem_prependRow_succ]
+
+/-- Fixed tails that only construct diagrams of Durfee rank at most two cannot
+produce arbitrarily high uniform coverage. -/
+theorem rank_two_tail_cover_obstruction :
+    ∃ k : ℕ, ∀ (tails : Finset YoungDiagram), (∀ μ ∈ tails, (dropFirstRow μ).rowLen 0 ≤ 2) →
+      ∀ N : ℕ, ∃ n ≥ N, Set.ncard {μ | μ ∈ tails ∧ tailMatches μ n} ≤ k := by
+  let S : Set YoungDiagram := {μ | (dropFirstRow μ).rowLen 0 ≤ 2 ∧ subdiagramCount μ ∣ tailBase μ + 1}
+  refine ⟨S.ncard, fun tails ht N => ?_⟩
+  let M := ∏ μ ∈ tails, subdiagramCount μ
+  have hM : 0 < M := Finset.prod_pos fun μ _ => count_pos μ
+  let n := (N + 1) * M - 1
+  have hle : N + 1 ≤ (N + 1) * M := by
+    simpa only [Nat.mul_one] using Nat.mul_le_mul_left (N + 1) hM
+  refine ⟨n, by dsimp [n]; omega, Set.ncard_le_ncard ?_ (finite_negative_width_two_tails 1 (by decide))⟩
+  rintro μ ⟨hμ, hm⟩
+  have hd : subdiagramCount μ ∣ n + 1 := by
+    have he : subdiagramCount μ ∣ M := Finset.dvd_prod_of_mem subdiagramCount hμ
+    have hn : n + 1 = (N + 1) * M := by dsimp [n]; omega
+    rw [hn]
+    exact he.mul_left _
+  exact ⟨ht μ hμ, Nat.modEq_zero_iff_dvd.mp
+    ((hm.add_right 1).trans (Nat.modEq_zero_iff_dvd.mpr hd))⟩
+
+end RankTwoTailObstruction
+
 end A116473FirstRow
