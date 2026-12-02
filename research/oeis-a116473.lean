@@ -2945,4 +2945,271 @@ theorem tendsto_fiber_along_integer_profile {ι : Type*} {l : Filter ι} {f : ι
 
 end IntegralResidues
 
+section HookPeriods
+
+private theorem exists_hook_with_period {m w : ℕ} (hm : 1 < m) (hw : 1 ≤ w)
+    (hd : w ∣ m - 1) : ∃ h, subdiagramCount (hookDiagram w h hw) = m := by
+  obtain ⟨a, ha⟩ := hd
+  have ha' : 0 < a := by
+    by_contra! hz
+    rw [Nat.eq_zero_of_le_zero hz, Nat.mul_zero] at ha
+    omega
+  refine ⟨a - 1, ?_⟩
+  rw [(hookDiagram_moments w _ hw).1, Nat.sub_add_cancel ha']
+  omega
+
+private theorem exists_matching_hook_of_integer_period (R : ResidueProfile) {m n : ℕ}
+    (hm : 1 < m) (hn : 0 < n) (hd : (2 * n - 1) ∣ m - 1)
+    (hr : R.value m = n % m) :
+    ∃ μ : YoungDiagram, subdiagramCount μ = m ∧ profileMatches R μ := by
+  let w := 2 * n - 1
+  have hw : 1 ≤ w := by dsimp [w]; omega
+  have hw' : w + 1 = 2 * n := by dsimp [w]; omega
+  obtain ⟨h, he⟩ := exists_hook_with_period hm hw hd
+  let μ := hookDiagram w h hw
+  obtain ⟨hC, hS⟩ := hookDiagram_moments w h hw
+  have h2 : 2 * firstRowSum μ = 2 * (w * (h + 1) * n) := by
+    change 2 * firstRowSum (hookDiagram w h hw) = _
+    rw [hS, hw']
+    ring
+  have hsum : n + firstRowSum μ = subdiagramCount μ * n := by
+    rw [show firstRowSum μ = w * (h + 1) * n by omega]
+    change _ = subdiagramCount (hookDiagram w h hw) * n
+    rw [hC]
+    ring
+  have ht : tailMatches μ n := (tailMatches_iff_dvd_add_firstRowSum μ n).mpr ⟨n, hsum⟩
+  have he' : subdiagramCount μ = m := he
+  refine ⟨μ, he', ?_⟩
+  change tailBase μ % subdiagramCount μ = n % subdiagramCount μ at ht
+  unfold profileMatches
+  rw [he', hr]
+  rwa [he'] at ht
+
+private theorem exists_matching_hook_of_odd_period (R : ResidueProfile) {m w : ℕ}
+    (hm : 1 < m) (hcop : m.Coprime 2) (hw : 1 ≤ w) (hd : w ∣ m - 1)
+    (hr : 2 * R.value m ≡ w + 1 [MOD m]) :
+    ∃ μ : YoungDiagram, subdiagramCount μ = m ∧ profileMatches R μ := by
+  obtain ⟨h, he⟩ := exists_hook_with_period hm hw hd
+  let μ := hookDiagram w h hw
+  have he' : subdiagramCount μ = m := he
+  obtain ⟨hC, hS⟩ := hookDiagram_moments w h hw
+  have hsum : w + 1 + 2 * firstRowSum μ = m * (w + 1) := by
+    rw [← he']
+    change w + 1 + 2 * firstRowSum (hookDiagram w h hw) =
+      subdiagramCount (hookDiagram w h hw) * (w + 1)
+    rw [hC, hS]
+    ring
+  have hmod : 2 * R.value m + 2 * firstRowSum μ ≡ 0 [MOD m] := by
+    apply (hr.add_right _).trans
+    rw [hsum]
+    exact Nat.modEq_zero_iff_dvd.mpr (dvd_mul_right _ _)
+  have hdiv : m ∣ 2 * (R.value m + firstRowSum μ) := by
+    rw [mul_add]
+    exact Nat.modEq_zero_iff_dvd.mp hmod
+  have htail : tailMatches μ (R.value m) :=
+    (tailMatches_iff_dvd_add_firstRowSum μ (R.value m)).mpr (he'.symm ▸ hcop.dvd_of_dvd_mul_left hdiv)
+  refine ⟨μ, he', ?_⟩
+  change tailBase μ % subdiagramCount μ = R.value m % subdiagramCount μ at htail
+  unfold profileMatches
+  rw [he'] at htail ⊢
+  exact htail.trans (Nat.mod_eq_of_lt (R.value_lt m (by omega)))
+
+/-- The profile has infinitely many matching hooks if it meets the hook condition at
+arbitrarily large odd periods. -/
+theorem infinite_profile_matches_of_hook_periods (R : ResidueProfile)
+    (h : ∀ B : ℕ, ∃ m w : ℕ, B < m ∧ 1 < m ∧ m.Coprime 2 ∧ 1 ≤ w ∧ w ∣ m - 1 ∧
+      2 * R.value m ≡ w + 1 [MOD m]) :
+    {μ | profileMatches R μ}.Infinite := by
+  intro hf
+  obtain ⟨B, hB⟩ := (hf.image subdiagramCount).bddAbove
+  obtain ⟨m, w, hlt, hm, hcop, hw, hd, hr⟩ := h B
+  obtain ⟨μ, he, hμ⟩ := exists_matching_hook_of_odd_period R hm hcop hw hd hr
+  exact (not_le_of_gt hlt) (he ▸ hB (Set.mem_image_of_mem subdiagramCount hμ))
+
+/-- Residue zero or one at arbitrarily large odd moduli suffices, with no restrictions
+on the other moduli. -/
+theorem infinite_profile_matches_of_unbounded_zero_one (R : ResidueProfile)
+    (h : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ m.Coprime 2 ∧ R.value m ≤ 1) :
+    {μ | profileMatches R μ}.Infinite := by
+  apply infinite_profile_matches_of_hook_periods R
+  intro B
+  obtain ⟨m, hm, hc, hv⟩ := h (max B 1)
+  have hB : B < m := lt_of_le_of_lt (le_max_left _ _) hm
+  have hm1 : 1 < m := lt_of_le_of_lt (le_max_right _ _) hm
+  by_cases hz : R.value m = 0
+  · refine ⟨m, m - 1, hB, hm1, hc, by omega, dvd_rfl, ?_⟩
+    rw [hz, Nat.mul_zero, Nat.sub_add_cancel (by omega : 1 ≤ m)]
+    simp [Nat.ModEq]
+  · have hone : R.value m = 1 := by omega
+    exact ⟨m, 1, hB, hm1, hc, le_rfl, one_dvd _, by rw [hone]⟩
+
+end HookPeriods
+
+section UnboundedAgreement
+
+private theorem profile_scaled_agreement_of_dvd (R : ResidueProfile) {a z m d : ℕ}
+    (hm : 0 < m) (hd : 0 < d) (hdiv : d ∣ m) (he : a * R.value m ≡ z [MOD m]) :
+    a * R.value d ≡ z [MOD d] := by
+  have hmod : R.value m ≡ R.value d [MOD d] :=
+    (R.compatible hm hd hdiv).trans (Nat.mod_eq_of_lt (R.value_lt _ hd)).symm
+  exact (hmod.mul_left a).symm.trans (he.of_dvd hdiv)
+
+private theorem profile_scaled_agreement_lcm (R : ResidueProfile) {a z m k : ℕ}
+    (hm : 0 < m) (hk : 0 < k) (h₁ : a * R.value m ≡ z [MOD m]) (h₂ : a * R.value k ≡ z [MOD k]) :
+    a * R.value (m.lcm k) ≡ z [MOD m.lcm k] := by
+  have hpos := Nat.lcm_pos hm hk
+  have hm' : R.value (m.lcm k) ≡ R.value m [MOD m] :=
+    (R.compatible hpos hm (Nat.dvd_lcm_left _ _)).trans (Nat.mod_eq_of_lt (R.value_lt _ hm)).symm
+  have hk' : R.value (m.lcm k) ≡ R.value k [MOD k] :=
+    (R.compatible hpos hk (Nat.dvd_lcm_right _ _)).trans (Nat.mod_eq_of_lt (R.value_lt _ hk)).symm
+  exact Nat.mod_lcm ((hm'.mul_left a).trans h₁) ((hk'.mul_left a).trans h₂)
+
+/-- Unbounded moduli of agreement prime to a fixed integer can be replaced by
+unbounded moduli congruent to one modulo that integer. -/
+private theorem profile_unbounded_agreement_period_one (R : ResidueProfile) (a z w B : ℕ)
+    (hw : 0 < w)
+    (h : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ m.Coprime w ∧ a * R.value m ≡ z [MOD m]) :
+    ∃ d : ℕ, B < d ∧ 1 < d ∧ d ≡ 1 [MOD w] ∧ a * R.value d ≡ z [MOD d] := by
+  choose next hnext using h
+  let M : ℕ → ℕ := Nat.rec 1 fun _ m => m.lcm (next ((B + 2) * m))
+  have hM (i : ℕ) : 0 < M i ∧ (M i).Coprime w ∧ a * R.value (M i) ≡ z [MOD M i] := by
+    induction i with
+    | zero => simp [M, Nat.ModEq, Nat.mod_one]
+    | succ i ih =>
+      let x := M i
+      let y := next ((B + 2) * x)
+      have hy : 0 < y := (Nat.zero_le _).trans_lt (hnext _).1
+      have hc : (x * y).Coprime w := Nat.coprime_mul_iff_left.mpr ⟨ih.2.1, (hnext _).2.1⟩
+      refine ⟨Nat.lcm_pos ih.1 hy, hc.coprime_dvd_left (Nat.lcm_dvd_mul _ _), ?_⟩
+      exact profile_scaled_agreement_lcm R ih.1 hy ih.2.2 (hnext _).2.2
+  have hstep (i : ℕ) : (B + 2) * M i < M (i + 1) := by
+    have hp : 0 < M (i + 1) := (hM (i + 1)).1
+    exact (hnext _).1.trans_le (Nat.le_of_dvd hp (Nat.dvd_lcm_right _ _))
+  have hmono : StrictMono M := by
+    apply strictMono_nat_of_lt_succ
+    intro i
+    have hl : M i ≤ (B + 2) * M i := by
+      simpa only [Nat.one_mul] using Nat.mul_le_mul_right (M i) (show 1 ≤ B + 2 by omega)
+    exact hl.trans_lt (hstep i)
+  have hdvd {i j : ℕ} (hij : i ≤ j) : M i ∣ M j := by
+    induction j, hij using Nat.le_induction with
+    | base => exact dvd_rfl
+    | succ j hj ih => exact ih.trans (Nat.dvd_lcm_left _ _)
+  obtain ⟨i, j, hij, heq⟩ :=
+    (Set.finite_lt_nat w).exists_lt_map_eq_of_forall_mem
+      (f := fun i => M i % w) (fun _ => Nat.mod_lt _ hw)
+  obtain ⟨d, hd⟩ := hdvd hij.le
+  have hlarge : B + 2 < d := by
+    have hlt := (hstep i).trans_le (hmono.monotone (Nat.succ_le_of_lt hij))
+    rw [hd, mul_comm (B + 2)] at hlt
+    exact (mul_lt_mul_iff_right₀ (hM i).1).mp hlt
+  have hone : d ≡ 1 [MOD w] := by
+    apply Nat.ModEq.cancel_left_of_coprime (hM i).2.1.symm
+    rw [← hd, Nat.mul_one]
+    exact heq.symm
+  have hs := profile_scaled_agreement_of_dvd R (hM j).1 (show 0 < d by omega) (hd ▸ dvd_mul_left d (M i)) (hM j).2.2
+  exact ⟨d, by omega, by omega, hone, hs⟩
+
+/-- Agreement with a positive integer at arbitrarily large moduli prime to twice that
+integer minus one suffices for infinitely many matching tails. -/
+theorem infinite_profile_matches_of_unbounded_positive_agreement (R : ResidueProfile) (n : ℕ)
+    (hn : 0 < n) (h : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ m.Coprime (2 * n - 1) ∧
+      R.value m = n % m) :
+    {μ | profileMatches R μ}.Infinite := by
+  intro hf
+  obtain ⟨B, hB⟩ := (hf.image subdiagramCount).bddAbove
+  let w := 2 * n - 1
+  have hw : 0 < w := by dsimp [w]; omega
+  have h' (B : ℕ) : ∃ m : ℕ, B < m ∧ m.Coprime w ∧ 1 * R.value m ≡ n [MOD m] := by
+    obtain ⟨m, hm, hc, hr⟩ := h B
+    refine ⟨m, hm, hc, ?_⟩
+    simp [hr, Nat.ModEq]
+  obtain ⟨m, hB', hm, hmod, hr⟩ := profile_unbounded_agreement_period_one R 1 n w B hw h'
+  have hdiv : w ∣ m - 1 := (Nat.modEq_iff_dvd' hm.le).mp hmod.symm
+  have heq : R.value m = n % m := by
+    simpa only [Nat.ModEq, Nat.one_mul, Nat.mod_eq_of_lt (R.value_lt m (Nat.zero_lt_one.trans hm))]
+      using hr
+  obtain ⟨μ, he, ht⟩ := exists_matching_hook_of_integer_period R hm hn hdiv heq
+  exact (not_le_of_gt hB') (he ▸ hB (Set.mem_image_of_mem subdiagramCount ht))
+
+/-- A half-integer at least one suffices when it agrees at arbitrarily large moduli
+prime to twice its numerator minus two. -/
+theorem infinite_profile_matches_of_unbounded_half_integer_agreement (R : ResidueProfile) (j : ℕ)
+    (hj : 2 ≤ j) (h : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ m.Coprime (2 * (j - 1)) ∧
+      2 * R.value m ≡ j [MOD m]) :
+    {μ | profileMatches R μ}.Infinite := by
+  apply infinite_profile_matches_of_hook_periods R
+  intro B
+  let w := j - 1
+  have hw : 1 ≤ w := by dsimp [w]; omega
+  have hw' : w + 1 = j := by dsimp [w]; omega
+  obtain ⟨m, hB, hm, hc, hr⟩ := profile_unbounded_agreement_period_one R 2 j (2 * w) B
+    (Nat.mul_pos (by decide) hw) h
+  have hmod2 : m ≡ 1 [MOD 2] := hc.of_dvd (dvd_mul_right 2 w)
+  have hcop : m.Coprime 2 := Nat.coprime_of_mul_modEq_one 1 (by simpa only [Nat.mul_one] using hmod2)
+  have hdiv : w ∣ m - 1 := (Nat.modEq_iff_dvd' hm.le).mp (hc.of_dvd (dvd_mul_left w 2)).symm
+  refine ⟨m, w, hB, hm, hcop, hw, hdiv, ?_⟩
+  rwa [hw']
+
+/-- A positive integral component at one prime yields infinitely many matching hooks
+when that prime is coprime to twice that integer minus one. -/
+theorem infinite_profile_matches_local_integer (R : ResidueProfile) (p n : ℕ)
+    (hp : 1 < p) (hn : 0 < n) (hc : p.Coprime (2 * n - 1))
+    (hR : ∀ e : ℕ, R.value (p ^ e) = n % (p ^ e)) :
+    {μ | profileMatches R μ}.Infinite := by
+  apply infinite_profile_matches_of_unbounded_positive_agreement R n hn
+  intro B
+  exact ⟨p ^ B, Nat.lt_pow_self hp, hc.pow_left _, hR B⟩
+
+/-- At an odd prime a half-integral component at least one suffices when the prime is
+coprime to twice the component minus one. -/
+theorem infinite_profile_matches_local_half_integer (R : ResidueProfile) (p j : ℕ)
+    (hp : 1 < p) (hodd : p % 2 = 1) (hj : 2 ≤ j) (hc : p.Coprime (j - 1))
+    (hR : ∀ e : ℕ, 2 * R.value (p ^ e) ≡ j [MOD p ^ e]) :
+    {μ | profileMatches R μ}.Infinite := by
+  apply infinite_profile_matches_of_unbounded_half_integer_agreement R j hj
+  intro B
+  have hop : p ≡ 1 [MOD 2] := by simpa only [Nat.ModEq] using hodd
+  have hp2 : p.Coprime 2 := Nat.coprime_of_mul_modEq_one 1 (by simpa only [Nat.mul_one] using hop)
+  have hp' : p.Coprime (2 * (j - 1)) := Nat.coprime_mul_iff_right.mpr ⟨hp2, hc⟩
+  exact ⟨p ^ B, Nat.lt_pow_self hp, hp'.pow_left _, hR B⟩
+
+/-- Bounded residues on infinitely many primes force infinitely many matching tails. -/
+theorem infinite_profile_matches_of_bounded_prime_residues (R : ResidueProfile) (K : ℕ)
+    (h : {p : ℕ | p.Prime ∧ R.value p ≤ K}.Infinite) :
+    {μ | profileMatches R μ}.Infinite := by
+  let s (z : ℕ) : Set ℕ := {p : ℕ | p.Prime ∧ R.value p = z}
+  have hs : ∃ z ≤ K, (s z).Infinite := by
+    by_contra! hh
+    apply h
+    refine ((Finset.range (K + 1)).finite_toSet.biUnion
+      (fun z hz => hh z (Nat.le_of_lt_succ (Finset.mem_range.mp hz)))).subset ?_
+    intro p hp
+    exact Set.mem_iUnion₂.mpr ⟨R.value p, Finset.mem_range.mpr (Nat.lt_succ_of_le hp.2), hp.1, rfl⟩
+  obtain ⟨z, _, hz⟩ := hs
+  cases z with
+  | zero =>
+    apply infinite_profile_matches_of_unbounded_zero_one R
+    intro B
+    obtain ⟨p, hp, hlt⟩ := hz.exists_gt (max B 2)
+    have htwo : 2 < p := (le_max_right B 2).trans_lt hlt
+    refine ⟨p, (le_max_left B 2).trans_lt hlt, ?_, ?_⟩
+    · apply hp.1.coprime_iff_not_dvd.mpr
+      exact fun hd => (not_le_of_gt htwo) (Nat.le_of_dvd (by decide) hd)
+    · exact hp.2.le.trans (by decide)
+  | succ z =>
+    apply infinite_profile_matches_of_unbounded_positive_agreement R (z + 1) (Nat.succ_pos z)
+    intro B
+    let w := 2 * (z + 1) - 1
+    obtain ⟨p, hp, hpw⟩ := hz.exists_gt (max B w)
+    have hw : 0 < w := by dsimp [w]; omega
+    have hwp : w < p := (le_max_right _ _).trans_lt hpw
+    have hzp : z + 1 < p := (show z + 1 ≤ w by dsimp [w]; omega).trans_lt hwp
+    refine ⟨p, (le_max_left _ _).trans_lt hpw, ?_, ?_⟩
+    · apply hp.1.coprime_iff_not_dvd.mpr
+      exact fun hd => (not_le_of_gt hwp) (Nat.le_of_dvd hw hd)
+    · exact hp.2.trans (Nat.mod_eq_of_lt hzp).symm
+
+end UnboundedAgreement
+
 end A116473FirstRow
