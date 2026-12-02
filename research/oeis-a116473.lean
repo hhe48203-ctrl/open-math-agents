@@ -14,6 +14,10 @@ import Mathlib.Order.Filter.Ultrafilter.Basic
 import Mathlib.Order.WellFoundedSet
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
+import Mathlib.Analysis.Normed.Group.InfiniteSum
+import Mathlib.Analysis.SpecificLimits.Basic
+import Mathlib.Data.Nat.ChineseRemainder
+import Mathlib.Topology.Algebra.InfiniteSum.Real
 
 /-! First-row extensions and pointwise lower bounds for OEIS A116473. -/
 
@@ -3415,5 +3419,379 @@ theorem tendsto_fiber_along_two_pow_factorial_pred :
     exact hp
 
 end HalfIntegerProfiles
+
+section ThreeRowObstruction
+
+private theorem three_rows_residue {a b : ℕ} (hab : b ≤ a) :
+    let q : ℤ := 2 * (b : ℤ) + 1
+    let μ := fromRows [a,b,1]
+    96 * q * (tailBase μ : ℤ) ≡ (q ^ 2 - 1) * (q ^ 2 + 3) [ZMOD (subdiagramCount μ : ℤ)] := by
+  dsimp only
+  let q : ℤ := 2 * (b : ℤ) + 1
+  let μ := fromRows [a,b,1]
+  change 96 * q * (tailBase μ : ℤ) ≡ (q ^ 2 - 1) * (q ^ 2 + 3) [ZMOD (subdiagramCount μ : ℤ)]
+  have hC : (subdiagramCount μ : ℤ) + (b : ℤ) * (b + 1) =
+      ((a : ℤ) + 1) * (2 * (b : ℤ) + 1) := by
+    exact_mod_cast (three_rows_moments a b hab).1
+  have hS : 6 * (firstRowSum μ : ℤ) + 2 * (b : ℤ) ^ 3 =
+      3 * (2 * (b : ℤ) + 1) * (a : ℤ) * ((a : ℤ) + 1) + 2 * (b : ℤ) := by
+    exact_mod_cast (three_rows_moments a b hab).2
+  have h : (subdiagramCount μ : ℤ) ∣
+      (96 * q) * (firstRowSum μ : ℤ) - -((q ^ 2 - 1) * (q ^ 2 + 3)) := by
+    refine ⟨48 * ((subdiagramCount μ : ℤ) + 2 * (b : ℤ) * (b + 1) - q), ?_⟩
+    dsimp only [q]
+    linear_combination 16 * (2 * (b : ℤ) + 1) * hS -
+      48 * ((subdiagramCount μ : ℤ) + (b : ℤ) * (b + 1) +
+        ((a : ℤ) + 1) * (2 * (b : ℤ) + 1) - (2 * (b : ℤ) + 1)) * hC
+  simpa only [neg_neg] using tailBase_scaled_modEq μ h
+
+private theorem three_rows_width_bound {a b : ℕ} (hab : b ≤ a) :
+    (b + 1) ^ 2 ≤ subdiagramCount (fromRows [a,b,1]) := by
+  have h := (three_rows_moments a b hab).1
+  have hm := Nat.mul_le_mul_right (2 * b + 1) (Nat.add_le_add_right hab 1)
+  nlinarith only [h, hm]
+
+private theorem exists_missing_three_rows_residue (p : ℕ) (hp : p.Prime) (h5 : 5 ≤ p) :
+    ∃ r : ℕ, r < p ∧ ∀ u : ZMod p,
+      (96 : ZMod p) * u * (r : ZMod p) ≠ (u ^ 2 - 1) * (u ^ 2 + 3) := by
+  let : Fact p.Prime := ⟨hp⟩
+  let allowed : Finset (ZMod p) := Finset.univ.erase 0
+  let f (u : ZMod p) := (u ^ 2 - 1) * (u ^ 2 + 3) / (96 * u)
+  have hcard : (allowed.image f).card < (Finset.univ : Finset (ZMod p)).card := by
+    apply Finset.card_image_le.trans_lt
+    exact Finset.card_lt_card (Finset.erase_ssubset (Finset.mem_univ 0))
+  obtain ⟨v, _, hv⟩ := Finset.exists_mem_notMem_of_card_lt_card hcard
+  have hp96 : ¬ p ∣ 96 := by
+    rw [show (96 : ℕ) = 2 ^ 5 * 3 by decide, hp.dvd_mul]
+    exact fun h => h.elim
+      (fun h => by have := Nat.le_of_dvd (by decide : 0 < 2) (hp.dvd_of_dvd_pow h); omega)
+      (fun h => by have := Nat.le_of_dvd (by decide : 0 < 3) h; omega)
+  have h96 : (96 : ZMod p) ≠ 0 := by
+    exact fun h => hp96 ((ZMod.natCast_eq_zero_iff _ _).mp h)
+  refine ⟨v.val, ZMod.val_lt v, ?_⟩
+  intro u he
+  rw [ZMod.natCast_zmod_val] at he
+  have hu : u ≠ 0 := by
+    intro hz
+    rw [hz] at he
+    simp at he
+    have := Nat.le_of_dvd (by decide : 0 < 3) ((ZMod.natCast_eq_zero_iff _ _).mp he)
+    omega
+  apply hv
+  refine Finset.mem_image.mpr ⟨u, Finset.mem_erase.mpr ⟨hu, Finset.mem_univ _⟩, ?_⟩
+  apply (div_eq_iff (mul_ne_zero h96 hu)).mpr
+  rw [mul_comm v, he]
+
+/-- At every prime at least five, one residue rules out all tails with rows
+`[a,b,1]` whose periods are divisible by that prime. -/
+theorem exists_prime_residue_avoiding_three_rows (p : ℕ) (hp : p.Prime) (h5 : 5 ≤ p) :
+    ∃ r : ℕ, r < p ∧ ∀ (a b : ℕ), b ≤ a →
+      p ∣ subdiagramCount (fromRows [a,b,1]) →
+      ¬ tailBase (fromRows [a,b,1]) ≡ r [MOD p] := by
+  obtain ⟨r, hr, havoid⟩ := exists_missing_three_rows_residue p hp h5
+  refine ⟨r, hr, fun a b hab hdiv hm => ?_⟩
+  have hh := (three_rows_residue hab).of_dvd (Int.natCast_dvd_natCast.mpr hdiv)
+  rw [← ZMod.intCast_eq_intCast_iff] at hh
+  have ht : (tailBase (fromRows [a,b,1]) : ZMod p) = (r : ZMod p) :=
+    (ZMod.natCast_eq_natCast_iff _ _ _).mpr hm
+  apply havoid (2 * (b : ZMod p) + 1)
+  push_cast at hh
+  rwa [ht] at hh
+
+private noncomputable def threeRowPairs (m : ℕ) : Finset (ℕ × ℕ) :=
+  ((Finset.range m) ×ˢ (Finset.range m.sqrt)).filter
+    fun ab => ab.2 ≤ ab.1 ∧ subdiagramCount (fromRows [ab.1,ab.2,1]) = m
+
+private theorem mem_threeRowPairs {m a b : ℕ} :
+    (a,b) ∈ threeRowPairs m ↔ b ≤ a ∧ subdiagramCount (fromRows [a,b,1]) = m := by
+  classical
+  simp only [threeRowPairs, Finset.mem_filter, Finset.mem_product, Finset.mem_range]
+  refine ⟨And.right, fun h => ⟨⟨?_, ?_⟩, h⟩⟩
+  · rw [← h.2]
+    exact Nat.lt_of_succ_le (by
+      simpa only [rowLen_fromRows_cons] using rowLen_succ_le_subdiagramCount (fromRows [a,b,1]))
+  · exact Nat.lt_of_succ_le (Nat.le_sqrt'.mpr (h.2 ▸ three_rows_width_bound h.1))
+
+private theorem card_threeRowPairs (m : ℕ) : (threeRowPairs m).card ≤ m.sqrt := by
+  rw [← Finset.card_range m.sqrt]
+  apply Finset.card_le_card_of_injOn Prod.snd
+  · intro ab hab
+    exact (Finset.mem_product.mp (Finset.mem_filter.mp hab).1).2
+  · rintro ⟨a,b⟩ hab ⟨c,d⟩ hcd (hbd : b = d)
+    subst d
+    obtain ⟨hba, ha⟩ := mem_threeRowPairs.mp hab
+    obtain ⟨hbc, hc⟩ := mem_threeRowPairs.mp hcd
+    have he : (a + 1) * (2 * b + 1) = (c + 1) * (2 * b + 1) := by
+      rw [← (three_rows_moments a b hba).1, ← (three_rows_moments c b hbc).1, ha, hc]
+    have he' := (Nat.mul_left_inj (show 2 * b + 1 ≠ 0 by omega)).mp he
+    congr
+    omega
+
+private theorem card_range_filtered_residue (L m r : ℕ) (hm : 0 < m) (hd : m ∣ L) :
+    ((Finset.range L).filter fun n => n % m = r).card ≤ L / m := by
+  obtain ⟨k, rfl⟩ := hd
+  rw [Nat.mul_div_cancel_left _ hm]
+  have hcard : ((Finset.range (m * k)).filter fun n => n % m = r).card ≤ (Finset.range k).card := by
+    apply Finset.card_le_card_of_injOn (fun n => n / m)
+    · intro n hn
+      rw [Finset.mem_coe] at hn
+      rw [Finset.mem_coe, Finset.mem_range, Nat.div_lt_iff_lt_mul hm, mul_comm]
+      exact Finset.mem_range.mp (Finset.mem_filter.mp hn).1
+    · intro n hn t ht he
+      rw [Finset.mem_coe, Finset.mem_filter] at hn ht
+      change n / m = t / m at he
+      calc
+        n = n % m + m * (n / m) := (Nat.mod_add_div _ _).symm
+        _ = t % m + m * (t / m) := by rw [hn.2, ht.2, he]
+        _ = t := Nat.mod_add_div _ _
+  simpa only [Finset.card_range] using hcard
+
+private def smoothThreeRowPeriod (ij : ℕ × ℕ) : ℕ := 2 ^ ij.1 * 3 ^ ij.2
+
+private theorem smoothThreeRowPeriod_pos (ij : ℕ × ℕ) : 0 < smoothThreeRowPeriod ij := by
+  unfold smoothThreeRowPeriod
+  positivity
+
+set_option maxHeartbeats 800000 in
+private theorem summable_smoothThreeRowPeriods :
+    Summable fun ij : ℕ × ℕ =>
+      ((smoothThreeRowPeriod ij).sqrt : ℝ) / (smoothThreeRowPeriod ij : ℝ) := by
+  let c : ℝ := (√2)⁻¹
+  let d : ℝ := (√3)⁻¹
+  have hc₀ : 0 ≤ c := by dsimp [c]; positivity
+  have hd₀ : 0 ≤ d := by dsimp [d]; positivity
+  have hc : c < 1 := inv_lt_one_of_one_lt₀ Real.one_lt_sqrt_two
+  have hd : d < 1 := inv_lt_one_of_one_lt₀
+    (Real.one_lt_sqrt_two.trans (Real.sqrt_lt_sqrt (by norm_num) (by norm_num)))
+  have sc : Summable (fun n : ℕ => c ^ n) := summable_geometric_of_lt_one hc₀ hc
+  have sd : Summable (fun n : ℕ => d ^ n) := summable_geometric_of_lt_one hd₀ hd
+  have ss : Summable fun ij : ℕ × ℕ => c ^ ij.1 * d ^ ij.2 := by
+    apply (summable_prod_of_nonneg (show (0 : ℕ × ℕ → ℝ) ≤
+      (fun ij => c ^ ij.1 * d ^ ij.2) from fun ij => by positivity)).mpr
+    refine ⟨fun i => sd.mul_left (c ^ i), ?_⟩
+    simp_rw [tsum_mul_left]
+    exact sc.mul_right _
+  refine ss.of_nonneg_of_le (fun _ => by positivity) fun ij => ?_
+  let m := smoothThreeRowPeriod ij
+  have hm : 0 < (m : ℝ) := by exact_mod_cast smoothThreeRowPeriod_pos ij
+  have h : (m.sqrt : ℝ) ≤ √(m : ℝ) := by
+    apply (Real.le_sqrt (by positivity) hm.le).mpr
+    exact_mod_cast Nat.sqrt_le' m
+  have he : √(m : ℝ) * √(m : ℝ) = m := Real.mul_self_sqrt hm.le
+  change (m.sqrt : ℝ) / (m : ℝ) ≤ _
+  calc
+    _ ≤ √(m : ℝ) / (m : ℝ) := div_le_div_of_nonneg_right h hm.le
+    _ = (√(m : ℝ))⁻¹ := by
+      apply (div_eq_iff hm.ne').mpr
+      calc
+        √(m : ℝ) = (√(m : ℝ))⁻¹ * (√(m : ℝ) * √(m : ℝ)) := by
+          rw [← mul_assoc, inv_mul_cancel₀ (Real.sqrt_pos.2 hm).ne', one_mul]
+        _ = (√(m : ℝ))⁻¹ * (m : ℝ) := congrArg _ he
+    _ = c ^ ij.1 * d ^ ij.2 := by
+      have sqrt_pow {x : ℝ} (hx : 0 ≤ x) (n : ℕ) : √(x ^ n) = (√x) ^ n := by
+        induction n with
+        | zero => simp
+        | succ n ih => rw [pow_succ, Real.sqrt_mul (pow_nonneg hx _), ih, pow_succ]
+      simp only [m, smoothThreeRowPeriod, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, c, d]
+      rw [Real.sqrt_mul (by positivity), sqrt_pow (by norm_num), sqrt_pow (by norm_num), mul_inv, inv_pow, inv_pow]
+
+private theorem exists_residue_avoiding_smooth_periods (B : Finset (ℕ × ℕ))
+    (hB : ∑ ij ∈ B, ((smoothThreeRowPeriod ij).sqrt : ℝ) / (smoothThreeRowPeriod ij : ℝ) < 1) :
+    ∃ n, ∀ ij ∈ B, ∀ a b : ℕ, b ≤ a →
+      subdiagramCount (fromRows [a,b,1]) = smoothThreeRowPeriod ij →
+      ¬ tailMatches (fromRows [a,b,1]) n := by
+  classical
+  let L := ∏ ij ∈ B, smoothThreeRowPeriod ij
+  have hL : 0 < L := Nat.pos_iff_ne_zero.mpr
+    (Finset.prod_ne_zero_iff.mpr fun ij _ => (smoothThreeRowPeriod_pos ij).ne')
+  let bad (ij : ℕ × ℕ) :=
+    let m := smoothThreeRowPeriod ij
+    (threeRowPairs m).biUnion fun ab => (Finset.range L).filter
+      (fun n => n % m = tailBase (fromRows [ab.1,ab.2,1]) % m)
+  have hbad (ij : ℕ × ℕ) (hi : ij ∈ B) :
+      ((bad ij).card : ℝ) ≤ (L : ℝ) * (((smoothThreeRowPeriod ij).sqrt : ℝ) / (smoothThreeRowPeriod ij : ℝ)) := by
+    let m := smoothThreeRowPeriod ij
+    have hm : 0 < m := smoothThreeRowPeriod_pos ij
+    have hm' : 0 < (m : ℝ) := by exact_mod_cast hm
+    have hdiv : m ∣ L := Finset.dvd_prod_of_mem smoothThreeRowPeriod hi
+    have hcard : (bad ij).card ≤ m.sqrt * (L / m) :=
+      (Finset.card_biUnion_le_card_mul _ _ _
+        (fun ab _ => card_range_filtered_residue L m _ hm hdiv)).trans
+        (Nat.mul_le_mul_right _ (card_threeRowPairs m))
+    change ((bad ij).card : ℝ) ≤ (L : ℝ) * ((m.sqrt : ℝ) / (m : ℝ))
+    calc
+      _ ≤ ((m.sqrt * (L / m) : ℕ) : ℝ) := by exact_mod_cast hcard
+      _ = _ := by rw [Nat.cast_mul, Nat.cast_div hdiv hm'.ne']; ring
+  have hsmall : ((B.biUnion bad).card : ℝ) < (L : ℝ) := calc
+    _ ≤ ∑ ij ∈ B, ((bad ij).card : ℝ) := by
+      exact_mod_cast Finset.card_biUnion_le
+    _ ≤ ∑ ij ∈ B, (L : ℝ) * (((smoothThreeRowPeriod ij).sqrt : ℝ) / (smoothThreeRowPeriod ij : ℝ)) :=
+      Finset.sum_le_sum hbad
+    _ < _ := by
+      rw [← Finset.mul_sum]
+      simpa only [mul_one] using mul_lt_mul_of_pos_left hB (show 0 < (L : ℝ) by exact_mod_cast hL)
+  have hsmall' : (B.biUnion bad).card < (Finset.range L).card := by
+    rw [Finset.card_range]
+    exact_mod_cast hsmall
+  obtain ⟨n, _, hn⟩ := Finset.exists_mem_notMem_of_card_lt_card hsmall'
+  refine ⟨n, fun ij hi a b hab he hm => hn (Finset.mem_biUnion.mpr ⟨ij, hi, ?_⟩)⟩
+  have hp := mem_threeRowPairs.mpr ⟨hab, he⟩
+  apply Finset.mem_biUnion.mpr
+  refine ⟨(a,b), hp, Finset.mem_filter.mpr ⟨?_, ?_⟩⟩
+  · assumption
+  · simpa only [tailMatches, Nat.ModEq, he] using hm.symm
+
+private theorem factorization_smoothThreeRowPeriod (m : ℕ) (hm : 0 < m)
+    (h : ∀ p : ℕ, p.Prime → 5 ≤ p → ¬p ∣ m) :
+    m = smoothThreeRowPeriod (m.factorization 2, m.factorization 3) := by
+  have hsub : m.primeFactors ⊆ {2,3} := by
+    intro p hp
+    obtain ⟨hp', hd, -⟩ := Nat.mem_primeFactors.mp hp
+    have hp2 := hp'.two_le
+    have hp4 : p ≠ 4 := by rintro rfl; exact (by decide : ¬Nat.Prime 4) hp'
+    have hp5 : p < 5 := by by_contra! hh; exact h p hp' hh hd
+    simp only [Finset.mem_insert, Finset.mem_singleton]
+    omega
+  have he :
+      (∏ p ∈ m.primeFactors, p ^ m.factorization p) = ∏ p ∈ ({2,3} : Finset ℕ), p ^ m.factorization p := by
+    apply Finset.prod_subset hsub
+    intro p hp hnot
+    rw [← Nat.support_factorization, Finsupp.notMem_support_iff] at hnot
+    rw [hnot, pow_zero]
+  have he' := Nat.prod_factorization_pow_eq_self hm.ne'
+  change (∏ p ∈ m.factorization.support, p ^ m.factorization p) = m at he'
+  rw [Nat.support_factorization, he] at he'
+  simpa [smoothThreeRowPeriod] using he'.symm
+
+private theorem coprime_smoothThreeRowPeriod (ij : ℕ × ℕ) {p : ℕ} (hp : p.Prime) (h5 : 5 ≤ p) :
+    p.Coprime (smoothThreeRowPeriod ij) := by
+  unfold smoothThreeRowPeriod
+  apply Nat.coprime_mul_iff_right.mpr
+  refine ⟨Nat.Coprime.pow_right _ ?_, Nat.Coprime.pow_right _ ?_⟩
+  · exact hp.coprime_iff_not_dvd.mpr fun h => by have := Nat.le_of_dvd (by decide : 0 < 2) h; omega
+  · exact hp.coprime_iff_not_dvd.mpr fun h => by have := Nat.le_of_dvd (by decide : 0 < 3) h; omega
+
+private theorem exists_avoiding_large_threeRowPairs :
+    ∃ N : ℕ, ∀ T : Finset (ℕ × ℕ), ∃ n : ℕ,
+      ∀ ab ∈ T, ab.2 ≤ ab.1 → N < subdiagramCount (fromRows [ab.1,ab.2,1]) →
+        ¬ tailMatches (fromRows [ab.1,ab.2,1]) n := by
+  classical
+  obtain ⟨S, hS⟩ := summable_iff_vanishing_norm.mp summable_smoothThreeRowPeriods 1 one_pos
+  let N := S.sup smoothThreeRowPeriod
+  use N
+  intro T
+  let diag (ab : ℕ × ℕ) := fromRows [ab.1,ab.2,1]
+  let m (ab : ℕ × ℕ) := subdiagramCount (diag ab)
+  let ij (ab : ℕ × ℕ) := ((m ab).factorization 2, (m ab).factorization 3)
+  let T₀ := T.filter fun ab => N < m ab ∧ ∀ p : ℕ, p.Prime → 5 ≤ p → ¬p ∣ m ab
+  let B := T₀.image ij
+  have disjoint : Disjoint B S := by
+    rw [Finset.disjoint_left]
+    intro v hv hs
+    obtain ⟨ab, hab, rfl⟩ := Finset.mem_image.mp hv
+    have hab' := (Finset.mem_filter.mp hab).2
+    have he := factorization_smoothThreeRowPeriod (m ab) (count_pos (diag ab)) hab'.2
+    exact (not_le_of_gt hab'.1) (he.symm ▸ (Finset.le_sup (f := smoothThreeRowPeriod) hs))
+  have hsum : ∑ v ∈ B, ((smoothThreeRowPeriod v).sqrt : ℝ) / (smoothThreeRowPeriod v : ℝ) < 1 := by
+    have hs := hS B disjoint
+    rwa [Real.norm_of_nonneg (Finset.sum_nonneg fun v _ => by positivity)] at hs
+  obtain ⟨x, hx⟩ := exists_residue_avoiding_smooth_periods B hsum
+  let L := ∏ v ∈ B, smoothThreeRowPeriod v
+  have hL : 0 < L := Nat.pos_iff_ne_zero.mpr
+    (Finset.prod_ne_zero_iff.mpr fun v _ => (smoothThreeRowPeriod_pos v).ne')
+  let P := T.biUnion fun ab => (m ab).primeFactors.filter (fun p => 5 ≤ p)
+  have hp (p : ℕ) (hp : p ∈ P) : p.Prime ∧ 5 ≤ p := by
+    obtain ⟨ab, _, hp⟩ := Finset.mem_biUnion.mp hp
+    exact ⟨Nat.prime_of_mem_primeFactors (Finset.mem_filter.mp hp).1, (Finset.mem_filter.mp hp).2⟩
+  have hr (p : ℕ) : ∃ r : ℕ, p ∈ P → ∀ (a b : ℕ), b ≤ a →
+      p ∣ subdiagramCount (fromRows [a,b,1]) → ¬ tailBase (fromRows [a,b,1]) ≡ r [MOD p] := by
+    by_cases h : p ∈ P
+    · obtain ⟨r, _, hr⟩ := exists_prime_residue_avoiding_three_rows p (hp p h).1 (hp p h).2
+      exact ⟨r, fun _ => hr⟩
+    exact ⟨0, fun h' => (h h').elim⟩
+  choose r hr using hr
+  let s (p : ℕ) := if p = 0 then L else p
+  let t (p : ℕ) := if p = 0 then x else r p
+  have hs (p : ℕ) (h : p ∈ insert 0 P) : s p ≠ 0 := by
+    by_cases he : p = 0
+    · simpa [s, he] using hL.ne'
+    · simp [s, he]
+  have hcopL (p : ℕ) (h : p ∈ P) : p.Coprime L := by
+    exact Nat.coprime_prod_right_iff.mpr fun v _ => coprime_smoothThreeRowPeriod v (hp p h).1 (hp p h).2
+  have hcop : Set.Pairwise (↑(insert 0 P) : Set ℕ) (Function.onFun Nat.Coprime s) := by
+    intro p hp' q hq' hne
+    simp only [Finset.mem_coe, Finset.mem_insert] at hp' hq'
+    change (s p).Coprime (s q)
+    rcases hp' with rfl | hp'
+    · rcases hq' with rfl | hq'
+      · exact (hne rfl).elim
+      · simpa [s, (hp q hq').1.ne_zero] using (hcopL q hq').symm
+    · rcases hq' with rfl | hq'
+      · simpa [s, (hp p hp').1.ne_zero] using hcopL p hp'
+      · simpa [s, (hp p hp').1.ne_zero, (hp q hq').1.ne_zero] using
+          ((hp p hp').1.coprime_iff_not_dvd.mpr fun h =>
+             hne ((Nat.prime_dvd_prime_iff_eq (hp p hp').1 (hp q hq').1).mp h))
+  obtain ⟨n, hn⟩ := Nat.chineseRemainderOfFinset t s (insert 0 P) hs hcop
+  refine ⟨n, fun ab hab hw hlarge hm => ?_⟩
+  by_cases he : ∀ p : ℕ, p.Prime → 5 ≤ p → ¬p ∣ m ab
+  · have hi : ij ab ∈ B :=
+      Finset.mem_image_of_mem _ (Finset.mem_filter.mpr ⟨hab, hlarge, he⟩)
+    have hM : m ab = smoothThreeRowPeriod (ij ab) :=
+      factorization_smoothThreeRowPeriod (m ab) (count_pos (diag ab)) he
+    have hn₀ : n ≡ x [MOD L] := by simpa [s, t] using hn 0 (Finset.mem_insert_self 0 P)
+    have hdiv : m ab ∣ L := hM ▸ Finset.dvd_prod_of_mem smoothThreeRowPeriod hi
+    exact hx _ hi _ _ hw hM (hm.trans (hn₀.of_dvd hdiv))
+  · have hex : ∃ p : ℕ, p.Prime ∧ 5 ≤ p ∧ p ∣ m ab := by
+      by_contra hh
+      exact he (fun p hp h5 hd => hh ⟨p, hp, h5, hd⟩)
+    obtain ⟨p, hprime, h5, hd⟩ := hex
+    have hp' : p ∈ P := Finset.mem_biUnion.mpr ⟨ab, hab,
+      Finset.mem_filter.mpr ⟨hprime.mem_primeFactors hd (count_pos (diag ab)).ne', h5⟩⟩
+    have hn' : n ≡ r p [MOD p] := by
+      simpa [s, t, hprime.ne_zero] using hn p (Finset.mem_insert_of_mem hp')
+    exact hr p hp' _ _ hw hd ((hm.of_dvd hd).trans hn')
+
+open Filter
+
+/-- One compatible residue profile has only finitely many matches among the tails with rows
+`[a,b,1]`. -/
+theorem exists_profile_finitely_many_three_row_matches :
+    ∃ R : ResidueProfile, {μ : YoungDiagram |
+      (∃ a b : ℕ, b ≤ a ∧ μ = fromRows [a,b,1]) ∧ profileMatches R μ}.Finite := by
+  classical
+  obtain ⟨N, hN⟩ := exists_avoiding_large_threeRowPairs
+  let avoid (T : Finset (ℕ × ℕ)) : Set ℕ := {n | ∀ ab ∈ T, ab.2 ≤ ab.1 →
+    N < subdiagramCount (fromRows [ab.1,ab.2,1]) → ¬ tailMatches (fromRows [ab.1,ab.2,1]) n}
+  let f (T : Finset (ℕ × ℕ)) : Filter ℕ := Filter.principal (avoid T)
+  have hmono {T U : Finset (ℕ × ℕ)} (h : T ⊆ U) : f U ≤ f T := by
+    apply Filter.principal_mono.mpr
+    exact fun n hn ab hab => hn ab (h hab)
+  have hdir : Directed (· ≥ ·) f := fun T U =>
+    ⟨T ∪ U, hmono Finset.subset_union_left, hmono Finset.subset_union_right⟩
+  have : NeBot (⨅ T, f T) := Filter.iInf_neBot_of_directed' hdir
+    (fun T => Filter.principal_neBot_iff.mpr (hN T))
+  obtain ⟨U, hU⟩ := Filter.exists_ultrafilter_le (⨅ T, f T)
+  obtain ⟨R, hR⟩ := exists_profile_eventually U
+  refine ⟨R, ?_⟩
+  have hbound {a b : ℕ} (hab : b ≤ a) (hm : profileMatches R (fromRows [a,b,1])) :
+      subdiagramCount (fromRows [a,b,1]) ≤ N := by
+    by_contra! hM
+    let μ := fromRows [a,b,1]
+    have hu : ∀ᶠ n in (U : Filter ℕ), n ∈ avoid {(a,b)} :=
+      Filter.le_principal_iff.mp (hU.trans (iInf_le f {(a,b)}))
+    obtain ⟨n, hn, hres⟩ := (hu.and (hR _ (count_pos μ))).exists
+    apply hn (a,b) (Finset.mem_singleton_self _) hab hM
+    exact hm.trans hres.symm
+  let fin := ((Finset.range N) ×ˢ (Finset.range N)).image
+    fun ab : ℕ × ℕ => fromRows [ab.1,ab.2,1]
+  apply fin.finite_toSet.subset
+  rintro μ ⟨⟨a,b,hab,rfl⟩,hm⟩
+  have ha := rowLen_succ_le_subdiagramCount (fromRows [a,b,1])
+  rw [rowLen_fromRows_cons] at ha
+  have hM := hbound hab hm
+  exact Finset.mem_image.mpr ⟨(a,b), Finset.mem_product.mpr
+    ⟨Finset.mem_range.mpr (by omega), Finset.mem_range.mpr (by omega)⟩, rfl⟩
+
+end ThreeRowObstruction
 
 end A116473FirstRow
