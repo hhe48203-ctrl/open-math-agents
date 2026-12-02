@@ -2441,7 +2441,7 @@ set_option maxHeartbeats 800000 in
 /-- A positive seed for the three-row equation lifts to arbitrarily large rows in the
 same congruence classes. -/
 private theorem lift_threeRowsScaledEquation (den : ℕ) (hden : 0 < den) (R l : ℤ)
-    (hl : 6 * (den : ℤ) ^ 2 ≤ l)
+    (hl : 6 * (den : ℤ) ≤ l) (hnonsquare : ¬ IsSquare (l ^ 2 + 12 * (den : ℤ) ^ 2))
     {a₀ b₀ : ℕ} (hab : b₀ ≤ a₀) (hseed : threeRowsScaledEquation den R l a₀ b₀)
     (hu₀ : 0 < (l ^ 2 + 12 * (den : ℤ) ^ 2) * (2 * (b₀ : ℤ) + 1) - 96 * R * l)
     (hz₀ : 0 < 6 * (den : ℤ) * (4 * ((a₀ : ℤ) + 1) - (2 * (b₀ : ℤ) + 1)) + 96 * R -
@@ -2459,7 +2459,7 @@ private theorem lift_threeRowsScaledEquation (den : ℕ) (hden : 0 < den) (R l :
   let u₀ := D * q₀ - B
   let z₀ := 6 * d * x₀ + 96 * R - l * q₀
   have hD : 0 < D := by dsimp [D]; positivity
-  have hDsq : ¬ IsSquare D := scaled_discriminant_not_square hd hl
+  have hDsq : ¬ IsSquare D := hnonsquare
   have hs : u₀ ^ 2 - D * z₀ ^ 2 = B ^ 2 - D * C := by
     change x₀ * (3 * d * x₀ + 96 * R - l * q₀) = d * q₀ ^ 2 + l + 2 * d at hseed
     dsimp only [u₀, z₀, B, C]
@@ -2490,9 +2490,7 @@ private theorem lift_threeRowsScaledEquation (den : ℕ) (hden : 0 < den) (R l :
     apply (mul_le_mul_iff_right₀ hD).mp
     nlinarith
   have hx : x₀ + (q - q₀) ≤ x := by
-    have hl' : 6 * d ≤ l := by
-      nlinarith only [hl, mul_nonneg hd.le (show 0 ≤ d - 1 by omega)]
-    have hh := mul_le_mul_of_nonneg_right hl' (show 0 ≤ q - q₀ by omega)
+    have hh := mul_le_mul_of_nonneg_right hl (show 0 ≤ q - q₀ by omega)
     have hz' : 6 * d * x₀ + l * (q - q₀) ≤ 6 * d * x := by
       dsimp only [z₀] at hz
       linarith only [hz, hzq]
@@ -2582,11 +2580,10 @@ private lemma subdiagramCount_three_rows_modEq {a₀ b₀ a b P : ℕ}
   rw [← (three_rows_moments a₀ b₀ hfits₀).1, ← (three_rows_moments a b hfits).1] at hh
   exact (hb.mul (hb.add_right 1)).add_right_cancel hh
 
-private structure ThreeRowScaledSeed (d : ℕ) (R : ℤ) where
+private structure ThreeRowScaledCore (d : ℕ) (R : ℤ) where
   a : ℕ
   b : ℕ
   l : ℤ
-  hl : 6 * (d : ℤ) ^ 2 ≤ l
   fits : b ≤ a
   equation : threeRowsScaledEquation d R l a b
   orbit_x_pos : 0 < (l ^ 2 + 12 * (d : ℤ) ^ 2) * (2 * (b : ℤ) + 1) - 96 * R * l
@@ -2594,8 +2591,12 @@ private structure ThreeRowScaledSeed (d : ℕ) (R : ℤ) where
     l * (2 * (b : ℤ) + 1)
   congruence : (24 : ℤ) ∣ (l + 6 * (d : ℤ)) * (2 * (b : ℤ) + 1) - 96 * R - 12 * (d : ℤ)
 
-private theorem infinite_scaled_lifts {d : ℕ} {R : ℤ} (s : ThreeRowScaledSeed d R)
-    (hd : 0 < d) (P : ℕ) (hP : 0 < P) :
+private structure ThreeRowScaledSeed (d : ℕ) (R : ℤ) extends ThreeRowScaledCore d R where
+  hl : 6 * (d : ℤ) ^ 2 ≤ l
+
+private theorem infinite_scaled_lifts_from_discriminant {d : ℕ} {R : ℤ} (s : ThreeRowScaledCore d R)
+    (hd : 0 < d) (hl : 6 * (d : ℤ) ≤ s.l)
+    (hnonsquare : ¬ IsSquare (s.l ^ 2 + 12 * (d : ℤ) ^ 2)) (P : ℕ) (hP : 0 < P) :
     {μ : YoungDiagram | (d : ℤ) * (tailBase μ : ℤ) ≡ -R [ZMOD (subdiagramCount μ : ℤ)] ∧
       subdiagramCount (fromRows [s.a,s.b,1]) ≡ subdiagramCount μ [MOD P]}.Infinite := by
   let T : Set YoungDiagram :=
@@ -2604,7 +2605,7 @@ private theorem infinite_scaled_lifts {d : ℕ} {R : ℤ} (s : ThreeRowScaledSee
   intro hf
   obtain ⟨B, hB⟩ := (hf.image fun μ => μ.rowLen 0).bddAbove
   obtain ⟨a, b, hsize, hfits, ha, hb, he⟩ :=
-    lift_threeRowsScaledEquation d hd R s.l s.hl s.fits s.equation s.orbit_x_pos
+    lift_threeRowsScaledEquation d hd R s.l hl hnonsquare s.fits s.equation s.orbit_x_pos
       s.orbit_y_pos (24 * P) (Nat.mul_pos (by decide) hP) (B + 1)
   have hmod : (s.b : ℤ) ≡ (b : ℤ) [ZMOD 24] := by
     apply Int.natCast_modEq_iff.mpr
@@ -2620,6 +2621,16 @@ private theorem infinite_scaled_lifts {d : ℕ} {R : ℤ} (s : ThreeRowScaledSee
   change μ.rowLen 0 ≤ B at hw
   rw [show μ.rowLen 0 = a from rowLen_fromRows_cons _ _] at hw
   omega
+
+private theorem infinite_scaled_lifts {d : ℕ} {R : ℤ} (s : ThreeRowScaledSeed d R)
+    (hd : 0 < d) (P : ℕ) (hP : 0 < P) :
+    {μ : YoungDiagram | (d : ℤ) * (tailBase μ : ℤ) ≡ -R [ZMOD (subdiagramCount μ : ℤ)] ∧
+      subdiagramCount (fromRows [s.a,s.b,1]) ≡ subdiagramCount μ [MOD P]}.Infinite := by
+  have hdZ : 0 < (d : ℤ) := by exact_mod_cast hd
+  have hl : 6 * (d : ℤ) ≤ s.l := by
+    nlinarith only [s.hl, mul_nonneg hdZ.le (show 0 ≤ (d : ℤ) - 1 by omega)]
+  exact infinite_scaled_lifts_from_discriminant s.toThreeRowScaledCore hd hl
+    (scaled_discriminant_not_square hdZ s.hl) P hP
 
 private abbrev ThreeRowResidueSeed (r : ℕ) := ThreeRowScaledSeed 1 (r : ℤ)
 
@@ -7663,5 +7674,275 @@ theorem tendsto_fiber_along_odd_rational {ι : Type*} {l : Filter ι} {f : ι �
   exact tailMatches_of_scaled_modEq hm he hi
 
 end PositiveOddRationalResidues
+
+section EvenDenominatorResidues
+
+private theorem threeRow_period_odd {a b : ℕ} (hba : b ≤ a) (ha : Even a) :
+    Odd (subdiagramCount (fromRows [a,b,1])) := by
+  let M := subdiagramCount (fromRows [a,b,1])
+  have hm : M+b*(b+1)=(a+1)*(2*b+1) := (three_rows_moments a b hba).1
+  have ho : Odd ((a+1)*(2*b+1)) := (ha.add_odd (by decide : Odd (1:ℕ))).mul
+    (odd_iff_exists_bit1.mpr ⟨b,rfl⟩)
+  have hS : Odd (M+b*(b+1)) := hm ▸ ho
+  have hh := Nat.Odd.sub_even (Nat.le_add_left (b*(b+1)) M) hS (Nat.even_mul_succ_self b)
+  simpa only [Nat.add_sub_cancel] using hh
+
+private theorem infinite_scaled_lifts_power_two {k : ℕ} {z : ℤ}
+    (s : ThreeRowScaledSeed (2 ^ k) z) (ha : Even s.a) :
+    {μ : YoungDiagram | (subdiagramCount μ).Coprime (2 ^ k) ∧
+      ((2 ^ k : ℕ) : ℤ) * (tailBase μ : ℤ) ≡ -z [ZMOD (subdiagramCount μ : ℤ)]}.Infinite := by
+  have hpow : 0 < (2:ℕ)^k := by positivity
+  apply (infinite_scaled_lifts s hpow (2^k) hpow).mono
+  rintro μ ⟨he, hm⟩
+  have hodd := threeRow_period_odd s.fits ha
+  have hc := ((Nat.prime_two.coprime_iff_not_dvd.mpr
+    (by simpa only [Nat.two_dvd_ne_zero, Nat.odd_iff] using hodd)).symm).pow_right k
+  exact ⟨hm.gcd_eq.symm.trans hc, he⟩
+
+private def positiveQuarterSeed (r : ℕ) (hr : 0 < r) : ThreeRowScaledSeed 4 (-(r:ℤ)) where
+  a := 14+71*r+81*r^2
+  b := 9+27*r
+  l := 24+72*(r:ℤ)
+  hl := by
+    have hz : 1 ≤ (r:ℤ) := by exact_mod_cast (show 1 ≤ r from hr)
+    norm_num
+    omega
+  fits := by nlinarith only [Nat.zero_le r, Nat.zero_le (r^2)]
+  equation := by simp only [threeRowsScaledEquation]; push_cast; ring
+  orbit_x_pos := by simp only [mul_neg, neg_mul, sub_neg_eq_add]; positivity
+  orbit_y_pos := by push_cast; nlinarith only [sq_nonneg (r:ℤ), show 0 ≤ (r:ℤ) by positivity]
+  congruence := by
+    refine ⟨36+169*(r:ℤ)+162*(r:ℤ)^2, ?_⟩
+    push_cast
+    ring
+
+/-- Every positive quarter-integer has infinitely many matching tails with odd periods. -/
+theorem infinite_positive_quarter_matches (r : ℕ) (hr : 0 < r) :
+    {μ : YoungDiagram | (subdiagramCount μ).Coprime 4 ∧
+      4 * (tailBase μ : ℤ) ≡ (r:ℤ) [ZMOD (subdiagramCount μ : ℤ)]}.Infinite := by
+  let s := positiveQuarterSeed r hr
+  obtain ⟨v,hv⟩ := Nat.even_mul_succ_self r
+  have ha : Even s.a := by
+    refine ⟨7+35*r+40*r^2+v, ?_⟩
+    change 14+71*r+81*r^2 = _
+    nlinarith only [hv]
+  simpa only [show (2:ℕ)^2=4 by decide, Nat.cast_ofNat, neg_neg] using
+    (infinite_scaled_lifts_power_two (k := 2) s ha)
+
+private def positiveEighthSeed (s : ℕ) (hs : 2 ≤ s) : ThreeRowScaledSeed 8 (-((2*s+1:ℕ):ℤ)) := by
+  let a := 15*s^2*(10*s-1)+5*s
+  let b := 3*s*(10*s-1)
+  let L := 240*(s:ℤ)-24
+  have hs10 : 1 ≤ 10*s := by omega
+  have hz : 2 ≤ (s:ℤ) := by exact_mod_cast hs
+  have hfit : b ≤ a := by
+    have he : 15*s^2*(10*s-1) = (5*s)*b := by dsimp only [b]; ring
+    dsimp only [a]
+    rw [he]
+    exact (Nat.le_mul_of_pos_left _ (by omega)).trans (Nat.le_add_right _ _)
+  let Q : ℤ := 2*(b:ℤ)+1
+  let X : ℤ := 4*((a:ℤ)+1)-Q
+  have hY : 24*X-96*((2*s+1:ℕ):ℤ)-L*Q = 48*(s:ℤ) := by
+    dsimp only [X,Q,a,b,L]
+    push_cast [Nat.cast_sub hs10]
+    ring
+  have hL : 384 ≤ L := by dsimp only [L]; omega
+  have hLp : 0 < L := by omega
+  have hQp : 0 < Q := by dsimp only [Q]; positivity
+  have hXp : 0 < X := by
+    have hf : (b:ℤ) ≤ a := by exact_mod_cast hfit
+    dsimp only [X,Q]
+    omega
+  exact {
+    a := a, b := b, l := L, hl := hL, fits := hfit
+    equation := by
+      dsimp only [threeRowsScaledEquation]
+      change X*(3*8*X+96*(-((2*s+1:ℕ):ℤ))-L*Q) = 8*Q^2+L+2*8
+      rw [show 3*8*X+96*(-((2*s+1:ℕ):ℤ))-L*Q=48*(s:ℤ) by linarith only [hY]]
+      dsimp only [X,Q,a,b,L]
+      push_cast [Nat.cast_sub hs10]
+      ring
+    orbit_x_pos := by
+      change 0 < (L^2+12*8^2)*Q-96*(-((2*s+1:ℕ):ℤ))*L
+      have h : 0 < (L^2+12*8^2)*Q+96*((2*s+1:ℕ):ℤ)*L := by positivity
+      linarith only [h]
+    orbit_y_pos := by
+      change 0 < 6*8*X+96*(-((2*s+1:ℕ):ℤ))-L*Q
+      linarith only [hY,hXp,hz]
+    congruence := by
+      change (24:ℤ) ∣ (L+6*8)*Q-96*(-((2*s+1:ℕ):ℤ))-12*8
+      exact ⟨X+2*Q-4-2*(s:ℤ),by linear_combination -hY⟩
+  }
+
+private theorem positiveEighthSeed_even (s : ℕ) (hs : 2 ≤ s) : Even (positiveEighthSeed s hs).a := by
+  obtain ⟨v,hv⟩ := Nat.even_mul_succ_self s
+  refine ⟨5*s^2*(15*s-2)+5*v, ?_⟩
+  change 15*s^2*(10*s-1)+5*s = _
+  apply Int.ofNat.inj
+  have hs10 : 1 ≤ 10*s := by omega
+  have hs15 : 2 ≤ 15*s := by omega
+  have he : (s:ℤ)*((s:ℤ)+1) = (v:ℤ)+(v:ℤ) := by exact_mod_cast hv
+  change ((15*s^2*(10*s-1)+5*s:ℕ):ℤ) =
+    ((5*s^2*(15*s-2)+5*v + (5*s^2*(15*s-2)+5*v):ℕ):ℤ)
+  push_cast [Nat.cast_sub hs10,Nat.cast_sub hs15]
+  linear_combination 5*he
+
+private def eighthOneSeed : ThreeRowScaledSeed 8 (-1) where
+  a := 4578356
+  b := 178354
+  l := 1208
+  hl := by decide
+  fits := by decide
+  equation := by norm_num [threeRowsScaledEquation]
+  orbit_x_pos := by decide
+  orbit_y_pos := by decide
+  congruence := by decide
+
+private def eighthThreeSeed : ThreeRowScaledSeed 8 (-3) where
+  a := 22118978
+  b := 587194
+  l := 1784
+  hl := by decide
+  fits := by decide
+  equation := by norm_num [threeRowsScaledEquation]
+  orbit_x_pos := by decide
+  orbit_y_pos := by decide
+  congruence := by decide
+
+/-- A positive rational of reduced denominator eight has infinitely many matching
+tails, all with odd periods. -/
+theorem infinite_positive_eighth_matches (r : ℕ) (hr : Odd r) :
+    {μ : YoungDiagram | (subdiagramCount μ).Coprime 8 ∧
+      8 * (tailBase μ : ℤ) ≡ (r:ℤ) [ZMOD (subdiagramCount μ : ℤ)]}.Infinite := by
+  obtain ⟨s, hs⟩ := odd_iff_exists_bit1.mp hr
+  by_cases h0 : s = 0
+  · rw [hs,h0]
+    change {μ : YoungDiagram | (subdiagramCount μ).Coprime 8 ∧
+      8 * (tailBase μ : ℤ) ≡ 1 [ZMOD (subdiagramCount μ : ℤ)]}.Infinite
+    simpa only [show (2:ℕ)^3=8 by decide, Nat.cast_ofNat, neg_neg] using
+      (infinite_scaled_lifts_power_two (k := 3) eighthOneSeed (by decide))
+  by_cases h1 : s = 1
+  · rw [hs,h1]
+    change {μ : YoungDiagram | (subdiagramCount μ).Coprime 8 ∧
+      8 * (tailBase μ : ℤ) ≡ 3 [ZMOD (subdiagramCount μ : ℤ)]}.Infinite
+    simpa only [show (2:ℕ)^3=8 by decide, Nat.cast_ofNat, neg_neg] using
+      (infinite_scaled_lifts_power_two (k := 3) eighthThreeSeed (by decide))
+  have hh : 2 ≤ s := by omega
+  rw [hs]
+  simpa only [show (2:ℕ)^3=8 by decide, Nat.cast_ofNat, neg_neg] using
+    (infinite_scaled_lifts_power_two (k := 3) (positiveEighthSeed s hh) (positiveEighthSeed_even s hh))
+
+private theorem three_dvd_of_dvd_square {x : ℤ} (hx : (3:ℤ) ∣ x^2) : (3:ℤ) ∣ x := by
+  by_contra hn
+  have hu : x%3=1 ∨ x%3=2 := by omega
+  have hv := ((Int.mod_modEq x 3).symm.pow 2).symm.trans (Int.modEq_zero_iff_dvd.mpr hx)
+  rcases hu with hu | hu <;> rw [hu] at hv <;> exact (by decide : ¬ (1:ℤ) ≡ 0 [ZMOD 3])
+    ((by decide : (1:ℤ) ≡ _ [ZMOD 3]).trans hv)
+
+private theorem nonsquare_of_three_dvd_l {d l : ℤ} (hd : ¬ (3:ℤ) ∣ d) (hl : (3:ℤ) ∣ l) :
+    ¬ IsSquare (l^2+12*d^2) := by
+  rintro ⟨x,hx⟩
+  have hx' : l^2+12*d^2=x^2 := by simpa only [pow_two] using hx
+  have hsum : (3:ℤ) ∣ l^2+12*d^2 := by
+    rw [pow_two l]
+    exact (hl.mul_right l).add ((by decide : (3:ℤ)∣12).mul_right (d^2))
+  have hx3 : (3:ℤ) ∣ x := three_dvd_of_dvd_square (hx' ▸ hsum)
+  obtain ⟨a,ha⟩ := hl
+  obtain ⟨b,hb⟩ := hx3
+  have he : 4*d^2 = 3*(b^2-a^2) := by
+    rw [ha,hb] at hx'
+    have hh : 3*(4*d^2-3*(b^2-a^2))=0 := by linear_combination hx'
+    exact sub_eq_zero.mp ((mul_eq_zero.mp hh).resolve_left (by decide))
+  have h : (3:ℤ) ∣ 4*d^2 := ⟨_,he⟩
+  exact hd (three_dvd_of_dvd_square ((by decide : IsCoprime (3:ℤ) 4).dvd_of_dvd_mul_left h))
+
+private def negativeEvenDenominatorSeed (d r : ℕ) (hd : 4 ≤ d) (heven : Even d) (hr : 0 < r) :
+    ThreeRowScaledCore d (r:ℤ) := by
+  let a := r-1
+  let L := (12*(d:ℤ)+96)*(r:ℤ)-6*(d:ℤ)-24
+  have hD : 4 ≤ (d:ℤ) := by exact_mod_cast hd
+  have hR : 1 ≤ (r:ℤ) := by exact_mod_cast (show 1 ≤ r from hr)
+  have hpos : 0 ≤ L-96*(r:ℤ) := by
+    dsimp only [L]
+    nlinarith only [hD,mul_nonneg (show 0 ≤ (d:ℤ) by omega) (show 0 ≤ (r:ℤ)-1 by omega)]
+  have ha : (a:ℤ) = (r:ℤ)-1 := Int.natCast_sub hr
+  refine {
+    a := a, b := 0, l := L, fits := Nat.zero_le _,
+    equation := ?_, orbit_x_pos := ?_, orbit_y_pos := ?_, congruence := ?_
+  }
+  · dsimp only [threeRowsScaledEquation]
+    rw [ha]
+    dsimp only [L]
+    push_cast
+    ring
+  · change 0 < (L^2+12*(d:ℤ)^2)*1-96*(r:ℤ)*L
+    have hh : 0 ≤ L := by linarith only [hpos,hR]
+    nlinarith only [mul_nonneg hh hpos, sq_pos_of_ne_zero (show (d:ℤ)≠0 by omega)]
+  · simp only [Nat.cast_zero, mul_zero, zero_add, mul_one]
+    rw [ha]
+    dsimp only [L]
+    nlinarith only [mul_nonneg (show 0 ≤ (d:ℤ) by omega) (show 0 ≤ (r:ℤ) by omega)]
+  · change (24:ℤ) ∣ (L+6*(d:ℤ))*1-96*(r:ℤ)-12*(d:ℤ)
+    obtain ⟨v,hv⟩ := even_iff_two_dvd.mp heven
+    have he : (d:ℤ)=2*(v:ℤ) := by exact_mod_cast hv
+    exact ⟨(v:ℤ)*((r:ℤ)-1)-1,by dsimp only [L]; rw [he]; ring⟩
+
+/-- A reduced negative rational with even denominator has infinitely many matches
+with coprime periods if the denominator is prime to three or at most twice the numerator. -/
+theorem infinite_negative_even_rational_matches (d r : ℕ) (hd : 4 ≤ d)
+    (heven : Even d) (hr : 0 < r) (hcop : d.Coprime r) (hcover : (¬ 3 ∣ d) ∨ d ≤ 2*r) :
+    {μ : YoungDiagram | (subdiagramCount μ).Coprime d ∧
+      (d:ℤ) * (tailBase μ : ℤ) ≡ -(r:ℤ) [ZMOD (subdiagramCount μ : ℤ)]}.Infinite := by
+  let s := negativeEvenDenominatorSeed d r hd heven hr
+  have hdZ : 0 < (d:ℤ) := by exact_mod_cast (show 0 < d by omega)
+  have hrZ : 1 ≤ (r:ℤ) := by exact_mod_cast (show 1 ≤ r from hr)
+  have hl : 6*(d:ℤ) ≤ s.l := by
+    change 6*(d:ℤ) ≤ (12*(d:ℤ)+96)*(r:ℤ)-6*(d:ℤ)-24
+    nlinarith only [hrZ,mul_nonneg hdZ.le (show 0 ≤ (r:ℤ)-1 by omega)]
+  have hl3 : (3:ℤ) ∣ s.l := by
+    change (3:ℤ) ∣ (12*(d:ℤ)+96)*(r:ℤ)-6*(d:ℤ)-24
+    exact ⟨(4*(d:ℤ)+32)*(r:ℤ)-2*(d:ℤ)-8,by ring⟩
+  have hsq : ¬ IsSquare (s.l^2+12*(d:ℤ)^2) := by
+    rcases hcover with hthree | hlarge
+    · exact nonsquare_of_three_dvd_l (show ¬ (3:ℤ) ∣ (d:ℤ) by exact_mod_cast hthree) hl3
+    · have hlargeZ : (d:ℤ) ≤ 2*(r:ℤ) := by exact_mod_cast hlarge
+      have hlq : 6*(d:ℤ)^2 ≤ s.l := by
+        change 6*(d:ℤ)^2 ≤ (12*(d:ℤ)+96)*(r:ℤ)-6*(d:ℤ)-24
+        nlinarith only [hlargeZ,hrZ,mul_le_mul_of_nonneg_left hlargeZ hdZ.le]
+      exact scaled_discriminant_not_square hdZ hlq
+  have hdpos : 0 < d := by omega
+  apply (infinite_scaled_lifts_from_discriminant s hdpos hl hsq d hdpos).mono
+  rintro μ ⟨ha,hm⟩
+  have hcount : subdiagramCount (fromRows [s.a,s.b,1]) = r := by
+    change subdiagramCount (fromRows [r-1,0,1]) = r
+    have he := (three_rows_moments (r-1) 0 (Nat.zero_le _)).1
+    simpa [Nat.sub_add_cancel hr] using he
+  have hseed : (subdiagramCount (fromRows [s.a,s.b,1])).Coprime d := by rw [hcount]; exact hcop.symm
+  exact ⟨hm.gcd_eq.symm.trans hseed, ha⟩
+
+/-- Every reduced rational of denominator four or eight has infinitely many
+matches with odd periods. -/
+theorem infinite_quarter_or_eighth_matches (d : ℕ) (z : ℤ) (hd : d = 4 ∨ d = 8)
+    (hz : Odd z.natAbs) :
+    {μ : YoungDiagram | (subdiagramCount μ).Coprime d ∧
+      (d:ℤ) * (tailBase μ : ℤ) ≡ z [ZMOD (subdiagramCount μ : ℤ)]}.Infinite := by
+  cases z with
+  | ofNat r =>
+    change Odd r at hz
+    rcases hd with rfl | rfl
+    · exact infinite_positive_quarter_matches r hz.pos
+    · exact infinite_positive_eighth_matches r hz
+  | negSucc r =>
+    change Odd (r+1) at hz
+    have h2 : (r+1).Coprime 2 := (Nat.prime_two.coprime_iff_not_dvd.mpr
+      (by simpa only [Nat.two_dvd_ne_zero,Nat.odd_iff] using hz)).symm
+    rw [show Int.negSucc r = -((r+1:ℕ):ℤ) by simp [Int.negSucc_eq]]
+    rcases hd with rfl | rfl
+    · exact infinite_negative_even_rational_matches 4 (r+1) (by decide) (by decide)
+        (by omega) (h2.pow_right 2).symm (Or.inl (by decide))
+    · exact infinite_negative_even_rational_matches 8 (r+1) (by decide) (by decide)
+        (by omega) (h2.pow_right 3).symm (Or.inl (by decide))
+
+end EvenDenominatorResidues
 
 end A116473FirstRow
