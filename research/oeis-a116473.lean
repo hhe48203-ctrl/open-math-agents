@@ -18,6 +18,8 @@ import Mathlib.Analysis.Normed.Group.InfiniteSum
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Data.Nat.ChineseRemainder
 import Mathlib.Topology.Algebra.InfiniteSum.Real
+import Mathlib.Algebra.GCDMonoid.Finset
+import Mathlib.Data.Nat.Choose.Sum
 
 /-! First-row extensions and pointwise lower bounds for OEIS A116473. -/
 
@@ -3793,5 +3795,320 @@ theorem exists_profile_finitely_many_three_row_matches :
     ⟨Finset.mem_range.mpr (by omega), Finset.mem_range.mpr (by omega)⟩, rfl⟩
 
 end ThreeRowObstruction
+
+section BottomWidthDivisibility
+
+private theorem capWidth_fromRows_eq_replicate (rows : List ℕ) (c : ℕ)
+    (h : ∀ a ∈ rows, c ≤ a) :
+    capWidth c (fromRows rows) = fromRows (List.replicate rows.length c) := by
+  induction rows with
+  | nil => simp [fromRows, capWidth_bot]
+  | cons a rows ih =>
+    rw [capWidth_fromRows_cons, min_eq_left (h _ (List.mem_cons_self ..))]
+    simp only [List.length_cons, List.replicate_succ, fromRows]
+    congr 1
+    refine (ih (fun w hw => h w (List.mem_cons_of_mem _ hw))).trans (capWidth_eq_self ?_).symm
+    cases rows <;> simp [fromRows, List.replicate_succ]
+
+private theorem rowLen_replicate_le (h c : ℕ) :
+    (fromRows (List.replicate h c)).rowLen 0 ≤ c := by
+  cases h <;> simp [fromRows, List.replicate_succ]
+
+private theorem prependRow_replicate (h c : ℕ) :
+    fromRows (List.replicate (h + 1) c) =
+      prependRow c (fromRows (List.replicate h c)) (rowLen_replicate_le h c) := by
+  simp only [List.replicate_succ, fromRows]
+  congr 1
+  exact capWidth_eq_self (rowLen_replicate_le h c)
+
+private theorem sum_range_add_choose_succ (c h : ℕ) :
+    ∑ k ∈ Finset.range (c + 1), (k + h).choose (h + 1) = (c + h + 1).choose (h + 2) := by
+  induction c with
+  | zero => simp
+  | succ c ih =>
+    rw [show c.succ + 1 = c + 1 + 1 by omega, Finset.sum_range_succ, ih,
+      show c.succ + h + 1 = (c + h + 1) + 1 by omega, show c + 1 + h = c + h + 1 by omega]
+    calc
+      _ = (c + h + 1).choose (h + 1) + (c + h + 1).choose (h + 2) := add_comm _ _
+      _ = _ := (Nat.choose_succ_succ' (c + h + 1) (h + 1)).symm
+
+private theorem rectangle_row_moments (h c : ℕ) :
+    subdiagramCount (fromRows (List.replicate h c)) = (c + h).choose h ∧
+    firstRowSum (fromRows (List.replicate h c)) = h * (c + h).choose (h + 1) := by
+  induction h generalizing c with
+  | zero => simp [fromRows, firstRowSum]
+  | succ h ih =>
+    let μ := fromRows (List.replicate h c)
+    rw [prependRow_replicate, subdiagramCount_prependRow_sum, firstRowSum_prependRow]
+    have hcount (k : ℕ) (hk : k ∈ Finset.range (c + 1)) :
+        subdiagramCount (capWidth k μ) = (k + h).choose h := by
+      have hkc := Nat.le_of_lt_succ (Finset.mem_range.mp hk)
+      have hcap : capWidth k μ = fromRows (List.replicate h k) := by
+        simpa only [μ, List.length_replicate] using
+          capWidth_fromRows_eq_replicate (List.replicate h c) k
+            (fun a ha => (List.eq_of_mem_replicate ha) ▸ hkc)
+      rw [hcap, (ih k).1]
+    constructor
+    · calc
+        _ = ∑ k ∈ Finset.range (c + 1), (k + h).choose h :=
+          Finset.sum_congr rfl hcount
+        _ = _ := Nat.sum_range_add_choose c h
+    · calc
+        _ = ∑ k ∈ Finset.range (c + 1), (h + 1) * (k + h).choose (h + 1) := by
+          apply Finset.sum_congr rfl
+          intro k hk
+          rw [hcount k hk]
+          simpa only [Nat.add_sub_cancel, mul_comm] using (Nat.choose_succ_right_eq (k + h) h).symm
+        _ = _ := by
+          rw [← Finset.mul_sum]
+          rw [sum_range_add_choose_succ, Nat.add_assoc]
+
+private theorem succ_dvd_mul_rectangle_count {c h : ℕ} :
+    c + 1 ∣ h * subdiagramCount (fromRows (List.replicate h c)) := by
+  rw [(rectangle_row_moments _ _).1]
+  have he := Nat.choose_succ_right_eq (c + h) c
+  rw [show c + h - c = h by omega] at he
+  refine ⟨(c + h).choose (c + 1), ?_⟩
+  rw [← Nat.choose_symm_add, mul_comm h, ← he, mul_comm]
+
+private theorem succ_dvd_mul_rectangle_firstRowSum (c h : ℕ) :
+    c + 1 ∣ (h + 1) * firstRowSum (fromRows (List.replicate h c)) := by
+  rw [(rectangle_row_moments _ _).2]
+  have he := Nat.choose_succ_right_eq (c + h) h
+  rw [Nat.add_sub_cancel] at he
+  rw [show (h + 1) * (h * (c + h).choose (h + 1)) = c * (h * (c + h).choose h) by
+    calc
+      _ = h * ((c + h).choose (h + 1) * (h + 1)) := by ring
+      _ = h * ((c + h).choose h * c) := by rw [he]
+      _ = _ := by ring]
+  simpa only [(rectangle_row_moments _ _).1] using
+    (succ_dvd_mul_rectangle_count (c := c) (h := h)).mul_left c
+
+private theorem bottomWidth_dvd_scaled_cap_moments (rows : List ℕ) (c k L : ℕ)
+    (hc : c ≤ k) (hrows : ∀ w ∈ rows, c ≤ w)
+    (hL : ∀ d : ℕ, 0 < d → d ≤ rows.length + 2 → d ∣ L) :
+    (c + 1 ∣ L * subdiagramCount (capWidth k (fromRows (rows ++ [c])))) ∧
+      (c + 1 ∣ L * firstRowSum (capWidth k (fromRows (rows ++ [c])))) := by
+  induction rows generalizing k with
+  | nil =>
+    have hcap : capWidth k (fromRows [c]) = fromRows [c] := capWidth_eq_self (by simpa using hc)
+    simp only [List.nil_append, hcap]
+    refine ⟨?_, ?_⟩
+    · exact (succ_dvd_mul_rectangle_count (c := c) (h := 1)).trans
+        (mul_dvd_mul (hL 1 (by decide) (by simp)) dvd_rfl)
+    · exact (succ_dvd_mul_rectangle_firstRowSum c 1).trans
+        (mul_dvd_mul (hL 2 (by decide) (by simp)) dvd_rfl)
+  | cons a rows ih =>
+    let u := min k a
+    have hu : c ≤ u := le_min hc (hrows _ (List.mem_cons_self ..))
+    let μ := fromRows (rows ++ [c])
+    have hw : (capWidth u μ).rowLen 0 ≤ u := by simp only [rowLen_capWidth, min_le_right]
+    have hsplit : capWidth k (fromRows ((a :: rows) ++ [c])) = prependRow u (capWidth u μ) hw :=
+      capWidth_fromRows_cons k a (rows ++ [c])
+    rw [hsplit, subdiagramCount_prependRow_sum, firstRowSum_prependRow]
+    have hc' (j : ℕ) (hj : j ∈ Finset.range (u + 1)) :
+        capWidth j (capWidth u μ) = capWidth j μ := by
+      rw [capWidth_capWidth, min_eq_left (Nat.le_of_lt_succ (Finset.mem_range.mp hj))]
+    have hC : (∑ j ∈ Finset.range (u + 1), subdiagramCount (capWidth j (capWidth u μ))) =
+        ∑ j ∈ Finset.range (u + 1), subdiagramCount (capWidth j μ) :=
+      Finset.sum_congr rfl fun j hj => by rw [hc' j hj]
+    have hS : (∑ j ∈ Finset.range (u + 1), j * subdiagramCount (capWidth j (capWidth u μ))) =
+        ∑ j ∈ Finset.range (u + 1), j * subdiagramCount (capWidth j μ) :=
+      Finset.sum_congr rfl fun j hj => by rw [hc' j hj]
+    rw [hC, hS]
+    have hrec (j : ℕ) (hj : j ∈ Finset.Ico (c + 1) (u + 1)) :
+        c + 1 ∣ L * subdiagramCount (capWidth j μ) := by
+      have hjc : c ≤ j := (Nat.le_succ _).trans (Finset.mem_Ico.mp hj).1
+      exact (ih j hjc (fun w hw' => hrows _ (List.mem_cons_of_mem _ hw'))
+        (fun d hd hb => hL d hd (by simpa only [List.length_cons] using hb.trans (Nat.le_succ _)))).1
+    let σ := fromRows (List.replicate (rows.length + 1) c)
+    have hclip (j : ℕ) (hj : j ∈ Finset.range (c + 1)) :
+        capWidth j μ = capWidth j σ := by
+      have hjc := Nat.le_of_lt_succ (Finset.mem_range.mp hj)
+      have h₁ := capWidth_fromRows_eq_replicate (rows ++ [c]) j (by
+        intro w hw'
+        rcases List.mem_append.mp hw' with hh | hh
+        · exact hjc.trans (hrows w (List.mem_cons_of_mem _ hh))
+        · simp only [List.mem_singleton] at hh
+          exact hh ▸ hjc)
+      have h₂ := capWidth_fromRows_eq_replicate (List.replicate (rows.length + 1) c) j
+        (fun w hw' => (List.eq_of_mem_replicate hw') ▸ hjc)
+      simpa only [μ, σ, List.length_append, List.length_singleton, List.length_replicate] using
+        h₁.trans (by simpa only [List.length_append, List.length_singleton, List.length_replicate] using h₂.symm)
+    have hcC : ∑ j ∈ Finset.range (c + 1), subdiagramCount (capWidth j μ) =
+        subdiagramCount (fromRows (List.replicate (rows.length + 2) c)) := by
+      rw [show rows.length + 2 = (rows.length + 1) + 1 by omega, prependRow_replicate,
+        subdiagramCount_prependRow_sum]
+      exact Finset.sum_congr rfl fun j hj => congrArg subdiagramCount (hclip j hj)
+    have hcS : ∑ j ∈ Finset.range (c + 1), j * subdiagramCount (capWidth j μ) =
+        firstRowSum (fromRows (List.replicate (rows.length + 2) c)) := by
+      rw [show rows.length + 2 = (rows.length + 1) + 1 by omega, prependRow_replicate,
+        firstRowSum_prependRow]
+      exact Finset.sum_congr rfl fun j hj => congrArg (fun v => j * subdiagramCount v) (hclip j hj)
+    constructor
+    · rw [← Finset.sum_range_add_sum_Ico _ (Nat.succ_le_succ hu), hcC, mul_add]
+      apply dvd_add
+      · exact (succ_dvd_mul_rectangle_count (c := c) (h := rows.length + 2)).trans
+          (mul_dvd_mul (hL (rows.length + 2) (by omega) (by simp)) dvd_rfl)
+      · rw [Finset.mul_sum]
+        exact Finset.dvd_sum hrec
+    · rw [← Finset.sum_range_add_sum_Ico _ (Nat.succ_le_succ hu), hcS, mul_add]
+      apply dvd_add
+      · exact (succ_dvd_mul_rectangle_firstRowSum c (rows.length + 2)).trans
+          (mul_dvd_mul (hL (rows.length + 2 + 1) (by omega) (by simp [Nat.add_assoc])) dvd_rfl)
+      · rw [Finset.mul_sum]
+        apply Finset.dvd_sum
+        intro j hj
+        simpa only [Nat.mul_left_comm] using (hrec j hj).mul_left j
+
+/-- The shortest row plus one divides both moments after multiplication by any common
+multiple of the integers up to one more than the number of rows. -/
+theorem bottomWidth_dvd_scaled_moments (rows : List ℕ) (c L : ℕ)
+    (hrows : ∀ w ∈ rows, c ≤ w) (hL : ∀ d : ℕ, 0 < d → d ≤ rows.length + 2 → d ∣ L) :
+    (c + 1 ∣ L * subdiagramCount (fromRows (rows ++ [c]))) ∧
+      (c + 1 ∣ L * firstRowSum (fromRows (rows ++ [c]))) := by
+  let μ := fromRows (rows ++ [c])
+  have h := bottomWidth_dvd_scaled_cap_moments rows c (max c (μ.rowLen 0)) L
+    (le_max_left _ _) hrows hL
+  rw [show capWidth (max c (μ.rowLen 0)) μ = μ from capWidth_eq_self (le_max_right _ _)] at h
+  exact h
+
+private theorem coprime_count_firstRowSum_of_tailMatches {μ : YoungDiagram} {n : ℕ}
+    (hm : tailMatches μ n) (hcop : (subdiagramCount μ).Coprime n) :
+    (subdiagramCount μ).Coprime (firstRowSum μ) := by
+  let m := subdiagramCount μ
+  let s := firstRowSum μ
+  have hb : m ∣ tailBase μ + s := by
+    change subdiagramCount μ ∣ subdiagramCount (prependRow _ μ _) + firstRowSum μ
+    rw [subdiagramCount_prependRow_add_firstRowSum]
+    exact dvd_mul_left _ _
+  have hm' : m ∣ n + s := Nat.modEq_zero_iff_dvd.mp
+    ((hm.add_right s).symm.trans (Nat.modEq_zero_iff_dvd.mpr hb))
+  have hg := Nat.gcd_dvd_right m s
+  have hgn : m.gcd s ∣ n := by
+    rw [← Nat.add_sub_cancel n s]
+    exact Nat.dvd_sub ((Nat.gcd_dvd_left m s).trans hm') hg
+  have hgd := Nat.dvd_gcd (Nat.gcd_dvd_left m s) hgn
+  change m.gcd n = 1 at hcop
+  rw [hcop] at hgd
+  exact Nat.dvd_one.mp hgd
+
+private theorem dvd_rowBound_lcm {h d : ℕ} (hd : 0 < d) (hb : d ≤ h) :
+    d ∣ (Finset.range h).lcm Nat.succ := by
+  obtain ⟨j, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hd.ne'
+  exact Finset.dvd_lcm (f := Nat.succ) (Finset.mem_range.mpr (by omega))
+
+/-- If a tail matches a residue coprime to its period, the shortest row plus one divides
+the least common multiple of the integers up to one more than its height. -/
+theorem bottomWidth_dvd_lcm_of_coprime_match (rows : List ℕ) (c n : ℕ)
+    (hrows : ∀ w ∈ rows, c ≤ w)
+    (hm : tailMatches (fromRows (rows ++ [c])) n)
+    (hcop : (subdiagramCount (fromRows (rows ++ [c]))).Coprime n) :
+    c + 1 ∣ (Finset.range (rows.length + 2)).lcm Nat.succ := by
+  let L := (Finset.range (rows.length + 2)).lcm Nat.succ
+  have hL (d : ℕ) (hd : 0 < d) (hb : d ≤ rows.length + 2) : d ∣ L :=
+    dvd_rowBound_lcm hd hb
+  obtain ⟨hC, hS⟩ := bottomWidth_dvd_scaled_moments rows c L hrows hL
+  have hg := Nat.dvd_gcd hC hS
+  rw [Nat.gcd_mul_left, show _ = 1 from coprime_count_firstRowSum_of_tailMatches hm hcop, mul_one] at hg
+  exact hg
+
+/-- In particular, the third row plus one of a three-row tail for a coprime residue
+divides twelve. -/
+theorem thirdRow_succ_dvd_twelve_of_coprime_match {a b c n : ℕ} (hab : b ≤ a) (hbc : c ≤ b)
+    (hm : tailMatches (fromRows [a,b,c]) n)
+    (hcop : (subdiagramCount (fromRows [a,b,c])).Coprime n) :
+    c + 1 ∣ 12 := by
+  have h := bottomWidth_dvd_lcm_of_coprime_match [a,b] c n
+    (by
+      intro d hd
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hd
+      rcases hd with rfl | rfl
+      · exact hbc.trans hab
+      · exact hbc)
+    hm hcop
+  have hL : (Finset.range ([a,b].length + 2)).lcm Nat.succ ∣ 12 := by
+    apply Finset.lcm_dvd
+    intro d hd
+    have hd4 : d < 4 := Finset.mem_range.mp hd
+    interval_cases d <;> decide
+  exact h.trans hL
+
+/-- A prime subdiagram count greater than the shortest row plus one imposes the same
+divisibility bound on that row. -/
+theorem bottomWidth_dvd_lcm_of_prime_count (rows : List ℕ) (c : ℕ)
+    (hrows : ∀ w ∈ rows, c ≤ w)
+    (hp : (subdiagramCount (fromRows (rows ++ [c]))).Prime)
+    (hc : c + 1 < subdiagramCount (fromRows (rows ++ [c]))) :
+    c + 1 ∣ (Finset.range (rows.length + 2)).lcm Nat.succ := by
+  let L := (Finset.range (rows.length + 2)).lcm Nat.succ
+  have hL (d : ℕ) (hd : 0 < d) (hb : d ≤ rows.length + 2) : d ∣ L :=
+    dvd_rowBound_lcm hd hb
+  have he := (bottomWidth_dvd_scaled_moments rows c L hrows hL).1
+  have hcop : (subdiagramCount (fromRows (rows ++ [c]))).Coprime (c + 1) :=
+    hp.coprime_iff_not_dvd.mpr fun h => (not_le_of_gt hc) (Nat.le_of_dvd (by omega) h)
+  exact hcop.symm.dvd_of_dvd_mul_right he
+
+private theorem residue_zero_of_dvd_count_and_firstRowSum (R : ResidueProfile) {μ : YoungDiagram}
+    (hm : profileMatches R μ) {d : ℕ} (hd : 0 < d)
+    (hc : d ∣ subdiagramCount μ) (hs : d ∣ firstRowSum μ) : R.value d = 0 := by
+  have hb : subdiagramCount μ ∣ tailBase μ + firstRowSum μ := by
+    change subdiagramCount μ ∣ subdiagramCount (prependRow _ μ _) + firstRowSum μ
+    rw [subdiagramCount_prependRow_add_firstRowSum]
+    exact dvd_mul_left _ _
+  have hdiv : d ∣ tailBase μ := by
+    rw [← Nat.add_sub_cancel (tailBase μ) (firstRowSum μ)]
+    exact Nat.dvd_sub (hc.trans hb) hs
+  have h := R.compatible (count_pos μ) hd hc
+  change tailBase μ % subdiagramCount μ = R.value (subdiagramCount μ) at hm
+  rw [← hm, Nat.mod_mod_of_dvd _ hc, Nat.mod_eq_zero_of_dvd hdiv] at h
+  exact h.symm
+
+open scoped Nat
+
+/-- If the odd moduli where a profile vanishes are bounded by `B`, the odd part
+of the shortest row plus one of a matching tail is bounded in terms of its height and `B`. -/
+theorem oddPart_bottomWidth_succ_le_of_profileMatches (R : ResidueProfile) (B : ℕ)
+    (hB : ∀ d, 0 < d → d.Coprime 2 → R.value d = 0 → d ≤ B)
+    (rows : List ℕ) (c : ℕ) (hrows : ∀ w ∈ rows, c ≤ w)
+    (hm : profileMatches R (fromRows (rows ++ [c]))) :
+    ordCompl[2] (c + 1) ≤ ordCompl[2] ((Finset.range (rows.length + 2)).lcm Nat.succ) * B := by
+  let μ := fromRows (rows ++ [c])
+  let L := (Finset.range (rows.length + 2)).lcm Nat.succ
+  let g := (subdiagramCount μ).gcd (firstRowSum μ)
+  have hL : L ≠ 0 := Finset.lcm_ne_zero_iff.mpr (fun j _ => j.succ_ne_zero)
+  have hg : 0 < g := Nat.gcd_pos_of_pos_left _ (count_pos μ)
+  obtain ⟨hC, hS⟩ := bottomWidth_dvd_scaled_moments rows c L hrows
+    (fun _ hd hb => dvd_rowBound_lcm hd hb)
+  have hdiv : c + 1 ∣ L * g := by
+    have h := Nat.dvd_gcd hC hS
+    rwa [Nat.gcd_mul_left] at h
+  have ddiv := Nat.ordCompl_dvd g 2
+  have hpos := Nat.ordCompl_pos 2 hg.ne'
+  have hz := residue_zero_of_dvd_count_and_firstRowSum R hm hpos
+    (ddiv.trans (Nat.gcd_dvd_left _ _)) (ddiv.trans (Nat.gcd_dvd_right _ _))
+  have hl := Nat.ordCompl_dvd_ordCompl_of_dvd hdiv 2
+  rw [Nat.ordCompl_mul L g 2] at hl
+  have hle := Nat.le_of_dvd (Nat.mul_pos (Nat.ordCompl_pos 2 hL) hpos) hl
+  exact hle.trans (Nat.mul_le_mul_left _ (hB _ hpos
+    (Nat.coprime_ordCompl Nat.prime_two hg.ne').symm hz))
+
+/-- In particular, the odd part of the shortest row plus one is subject to such a bound for
+any profile with finitely many matching tails. -/
+theorem finite_profile_matches_bounds_oddPart_bottomWidth (R : ResidueProfile)
+    (hf : {μ | profileMatches R μ}.Finite) :
+    ∃ B : ℕ, ∀ (rows : List ℕ) (c : ℕ), (∀ w ∈ rows, c ≤ w) →
+      profileMatches R (fromRows (rows ++ [c])) →
+      ordCompl[2] (c + 1) ≤ ordCompl[2] ((Finset.range (rows.length + 2)).lcm Nat.succ) * B := by
+  have h : ∃ B : ℕ, ∀ d, 0 < d → d.Coprime 2 → R.value d = 0 → d ≤ B := by
+    by_contra! hh
+    apply infinite_profile_matches_of_unbounded_zero_one R ?_ hf
+    intro B
+    obtain ⟨d, _, hcop, hz, hlt⟩ := hh B
+    exact ⟨d, hlt, hcop, by omega⟩
+  obtain ⟨B, hB⟩ := h
+  exact ⟨B, fun rows c hw hm => oddPart_bottomWidth_succ_le_of_profileMatches R B hB rows c hw hm⟩
+
+end BottomWidthDivisibility
 
 end A116473FirstRow
