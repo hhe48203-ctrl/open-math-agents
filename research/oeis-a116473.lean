@@ -605,17 +605,16 @@ private theorem Family.diagram_wide {n threshold : ℕ} {f : Family} (hf : f.Val
   exact (colLen_prependRow_fromRows f.rows _).trans_lt
     (hf.2.1.trans_le (Nat.le_add_right _ _))
 
+private noncomputable def subdiagramsTransposeEquiv (μ : YoungDiagram) :
+    Set.Iic μ.transpose ≃ Set.Iic μ where
+  toFun ν := ⟨ν.val.transpose, by simpa using YoungDiagram.transpose_mono ν.property⟩
+  invFun ν := ⟨ν.val.transpose, YoungDiagram.transpose_mono ν.property⟩
+  left_inv ν := Subtype.ext ν.val.transpose_transpose
+  right_inv ν := Subtype.ext ν.val.transpose_transpose
+
 @[simp] theorem subdiagramCount_transpose (μ : YoungDiagram) :
-    subdiagramCount μ.transpose = subdiagramCount μ := by
-  unfold subdiagramCount
-  apply Set.ncard_congr'
-  refine
-    { toFun := fun ν => ⟨ν.1.transpose, ?_⟩
-      invFun := fun ν => ⟨ν.1.transpose, YoungDiagram.transpose_mono ν.2⟩
-      left_inv := fun ν => Subtype.ext ν.1.transpose_transpose
-      right_inv := fun ν => Subtype.ext ν.1.transpose_transpose }
-  have hν := YoungDiagram.transpose_mono (Set.mem_Iic.mp ν.2)
-  simpa only [Set.mem_Iic, YoungDiagram.transpose_transpose] using hν
+    subdiagramCount μ.transpose = subdiagramCount μ :=
+  Set.ncard_congr' (subdiagramsTransposeEquiv μ)
 
 theorem rowLen_succ_le_subdiagramCount (μ : YoungDiagram) : μ.rowLen 0 + 1 ≤ subdiagramCount μ := by
   let : Finite (Set.Iic μ) := (subdiagrams_finite μ).to_subtype
@@ -10470,6 +10469,162 @@ theorem exists_profile_finitely_many_twoRows_over_column_smooth_matches
 
 end FinitelyManyPrimes
 
+section MixedMoment
+
+private theorem mixedMoment_colLen_prependRow (σ : YoungDiagram) {w : ℕ}
+    (hw : σ.rowLen 0 ≤ w) (hpos : 0 < w) :
+    (prependRow w σ hw).colLen 0 = σ.colLen 0 + 1 := by
+  let H := (prependRow w σ hw).colLen 0
+  have hcut (j : ℕ) : j + 1 < H ↔ j < σ.colLen 0 := by
+    rw [← YoungDiagram.mem_iff_lt_colLen, ← YoungDiagram.mem_iff_lt_colLen]
+    exact mem_prependRow_succ
+  have hH : 0 < H := YoungDiagram.mem_iff_lt_colLen.mp (mem_prependRow_zero.mpr hpos)
+  apply le_antisymm
+  · apply Nat.le_of_not_gt
+    intro h
+    exact (lt_irrefl _) ((hcut (σ.colLen 0)).mp h)
+  · apply Nat.le_of_not_gt
+    intro h
+    have hh : H-1 < σ.colLen 0 := by omega
+    have hlt := (hcut (H-1)).mpr hh
+    omega
+
+private theorem mixedMoment_bot_of_rowLen_zero {ν : YoungDiagram} (h : ν.rowLen 0 = 0) : ν = ⊥ := by
+  apply le_antisymm _ bot_le
+  rintro ⟨i,j⟩ hm
+  have hi := YoungDiagram.mem_iff_lt_rowLen.mp (ν.up_left_mem (Nat.zero_le i) le_rfl hm)
+  omega
+
+private theorem mixedMoment_colLen_prependRow_add (σ : YoungDiagram) {w : ℕ}
+    (hw : σ.rowLen 0 ≤ w) :
+    (prependRow w σ hw).colLen 0 + (if w = 0 then 1 else 0) = σ.colLen 0 + 1 := by
+  by_cases h : w = 0
+  · subst w
+    have hb : σ = ⊥ := mixedMoment_bot_of_rowLen_zero (Nat.eq_zero_of_le_zero hw)
+    have hy : prependRow 0 σ hw = ⊥ := mixedMoment_bot_of_rowLen_zero (rowLen_prependRow _ _)
+    rw [hy, hb, if_pos rfl]
+  · rw [if_neg h, add_zero, mixedMoment_colLen_prependRow σ hw (Nat.pos_of_ne_zero h)]
+
+private theorem firstRowSum_transpose (μ : YoungDiagram) :
+    firstRowSum μ.transpose = ∑ ν ∈ subdiagramFinset μ, ν.colLen 0 := by
+  classical
+  let : Fintype (Set.Iic μ.transpose) := (subdiagrams_finite _).fintype
+  let : Fintype (Set.Iic μ) := (subdiagrams_finite _).fintype
+  unfold firstRowSum
+  calc
+    _ = ∑ ν : Set.Iic μ.transpose, ν.val.rowLen 0 :=
+      Finset.sum_subtype _ (fun _ => mem_subdiagramFinset) _
+    _ = ∑ ν : Set.Iic μ, ν.val.colLen 0 := by
+      apply Fintype.sum_equiv (subdiagramsTransposeEquiv μ)
+      intro ν
+      simp [subdiagramsTransposeEquiv]
+    _ = _ := (Finset.sum_subtype (subdiagramFinset μ) (fun _ => mem_subdiagramFinset)
+      (fun ν : YoungDiagram => ν.colLen 0)).symm
+
+private theorem firstRowSum_transpose_prependRow_add_one (σ : YoungDiagram) {w : ℕ} (hw : σ.rowLen 0 ≤ w) :
+    firstRowSum (prependRow w σ hw).transpose + 1 =
+      ∑ ν ∈ subdiagramFinset σ, (w + 1 - ν.rowLen 0) * (ν.colLen 0 + 1) := by
+  classical
+  let μ := prependRow w σ hw
+  let capSub (k : Fin (w + 1)) := Set.Iic (capWidth k.val σ)
+  let : Fintype (Set.Iic μ) := (subdiagrams_finite _).fintype
+  let (k : Fin (w + 1)) : Fintype (capSub k) := (subdiagrams_finite _).fintype
+  let f (ν : Set.Iic μ) := ν.val.colLen 0 + if ν.val.rowLen 0 = 0 then 1 else 0
+  let g (p : Σ k, capSub k) := p.2.val.colLen 0 + 1
+  change firstRowSum μ.transpose + 1 = _
+  have hone : (∑ ν ∈ subdiagramFinset μ, if ν.rowLen 0 = 0 then 1 else 0) = 1 := by
+    rw [← Finset.sum_filter]
+    have he : (subdiagramFinset μ).filter (fun ν => ν.rowLen 0 = 0) = {⊥} := by
+      ext ν
+      simp only [Finset.mem_filter, Finset.mem_singleton]
+      exact ⟨fun h => mixedMoment_bot_of_rowLen_zero h.2, fun h => by subst ν; simp⟩
+    rw [he, Finset.sum_singleton]
+  calc
+    _ = ∑ ν : Set.Iic μ, f ν := by
+      rw [firstRowSum_transpose, ← hone, ← Finset.sum_add_distrib]
+      exact Finset.sum_subtype _ (fun _ => mem_subdiagramFinset) _
+    _ = ∑ p : Σ k, capSub k, g p := by
+      refine (Fintype.sum_equiv (subdiagrams_prependRow_equiv σ hw).symm g f ?_).symm
+      intro p
+      let hp := (le_capWidth_iff.mp p.2.property).2
+      change p.2.val.colLen 0 + 1 =
+        (prependRow p.1.val p.2.val hp).colLen 0 +
+          if (prependRow p.1.val p.2.val hp).rowLen 0 = 0 then 1 else 0
+      simpa only [rowLen_prependRow] using (mixedMoment_colLen_prependRow_add p.2.val hp).symm
+    _ = ∑ k ∈ Finset.range (w+1), ∑ ν ∈ subdiagramFinset (capWidth k σ), (ν.colLen 0 + 1) := by
+      rw [Fintype.sum_sigma g, ← Fin.sum_univ_eq_sum_range]
+      apply Finset.sum_congr rfl
+      intro k _
+      exact (Finset.sum_subtype (subdiagramFinset (capWidth k σ))
+        (fun _ => mem_subdiagramFinset) (fun ν : YoungDiagram => ν.colLen 0 + 1)).symm
+    _ = ∑ k ∈ Finset.range (w+1), ∑ ν ∈ subdiagramFinset σ,
+          if ν.rowLen 0 ≤ k then ν.colLen 0 + 1 else 0 := by
+      apply Finset.sum_congr rfl
+      intro k _
+      rw [subdiagramFinset_capWidth, Finset.sum_filter]
+    _ = ∑ ν ∈ subdiagramFinset σ, ∑ k ∈ Finset.range (w+1),
+          if ν.rowLen 0 ≤ k then ν.colLen 0 + 1 else 0 := Finset.sum_comm
+    _ = _ := by
+      apply Finset.sum_congr rfl
+      intro ν _
+      rw [← Finset.sum_filter]
+      have he : (Finset.range (w+1)).filter (ν.rowLen 0 ≤ ·) = Finset.Ico (ν.rowLen 0) (w+1) := by
+        ext k
+        simp [and_comm]
+      rw [he]
+      simp
+
+/-- The sum of the products of the first row and first column lengths. -/
+noncomputable def rowColumnMoment (σ : YoungDiagram) : ℕ :=
+  ∑ ν ∈ subdiagramFinset σ, ν.rowLen 0 * ν.colLen 0
+
+private theorem firstRowSum_transpose_prependRow_mixed_moment (σ : YoungDiagram) {w : ℕ}
+    (hw : σ.rowLen 0 ≤ w) :
+    firstRowSum (prependRow w σ hw).transpose + 1 + firstRowSum σ + rowColumnMoment σ =
+      (w+1) * (subdiagramCount σ + firstRowSum σ.transpose) := by
+  rw [firstRowSum_transpose_prependRow_add_one σ hw, firstRowSum, rowColumnMoment,
+    firstRowSum_transpose, ← card_subdiagramFinset, ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
+  calc
+    _ = ∑ ν ∈ subdiagramFinset σ, (w+1) * (ν.colLen 0 + 1) := by
+      apply Finset.sum_congr rfl
+      intro ν hν
+      have hl := (rowLen_mono (mem_subdiagramFinset.mp hν) 0).trans (hw.trans (Nat.le_succ _))
+      have hm : ν.rowLen 0 + ν.rowLen 0 * ν.colLen 0 = ν.rowLen 0 * (ν.colLen 0 + 1) := by ring
+      rw [add_assoc, hm, ← Nat.add_mul, Nat.sub_add_cancel hl]
+    _ = _ := by
+      rw [← Finset.mul_sum, Finset.sum_add_distrib, Finset.sum_const, nsmul_eq_mul, mul_one]
+      exact congrArg ((w+1) * ·) (add_comm _ _)
+
+/-- The residue numerator obtained by transposing a tail with one free first row. -/
+noncomputable def rowColumnCovarianceNumerator (σ : YoungDiagram) : ℤ :=
+  (subdiagramCount σ : ℤ) * ((rowColumnMoment σ : ℤ) + 1) -
+    (firstRowSum σ : ℤ) * firstRowSum σ.transpose
+
+/-- Transposing the new tail converts the fixed diagram's row-column covariance
+into an exact residue modulo the actual count of that tail. -/
+theorem tailBase_transpose_prependRow_scaled_modEq (σ : YoungDiagram) {w : ℕ} (hw : σ.rowLen 0 ≤ w) :
+    let μ := (prependRow w σ hw).transpose
+    (subdiagramCount σ : ℤ) * (tailBase μ : ℤ) ≡ rowColumnCovarianceNumerator σ
+      [ZMOD (subdiagramCount μ : ℤ)] := by
+  let μ := (prependRow w σ hw).transpose
+  have hC : (subdiagramCount μ : ℤ) + (firstRowSum σ : ℤ) =
+      ((w : ℤ) + 1) * (subdiagramCount σ : ℤ) := by
+    dsimp only [μ]
+    rw [subdiagramCount_transpose]
+    exact_mod_cast subdiagramCount_prependRow_add_firstRowSum σ hw
+  have hS : (firstRowSum μ : ℤ) + 1 + (firstRowSum σ : ℤ) + (rowColumnMoment σ : ℤ) =
+      ((w : ℤ) + 1) * ((subdiagramCount σ : ℤ) + (firstRowSum σ.transpose : ℤ)) := by
+    exact_mod_cast firstRowSum_transpose_prependRow_mixed_moment σ hw
+  have hdiv : (subdiagramCount μ : ℤ) ∣
+      (subdiagramCount σ : ℤ) * (firstRowSum μ : ℤ) - -rowColumnCovarianceNumerator σ := by
+    refine ⟨(subdiagramCount σ : ℤ) + (firstRowSum σ.transpose : ℤ), ?_⟩
+    unfold rowColumnCovarianceNumerator
+    linear_combination (subdiagramCount σ : ℤ) * hS -
+      ((subdiagramCount σ : ℤ) + (firstRowSum σ.transpose : ℤ)) * hC
+  simpa only [neg_neg] using tailBase_scaled_modEq μ hdiv
+
+end MixedMoment
+
 section UnboundedVarianceAgreement
 
 private theorem exists_prependRow_of_affine_period (σ : YoungDiagram) (m : ℕ)
@@ -10560,6 +10715,64 @@ theorem infinite_profile_matches_of_unbounded_variance_agreement (R : ResiduePro
   push_cast at he
   rwa [hz] at he
 
+private theorem infinite_power_period_tails_of_scaled_modEq (σ : YoungDiagram) (p d : ℕ)
+    (z : ℤ) (transform : YoungDiagram → YoungDiagram)
+    (hp : 1 < p) (hD : 0 < d) (hL : subdiagramCount σ ∣ d) (hc : p.Coprime d)
+    (hS : ∃ e₀ : ℕ, subdiagramCount σ ∣ p ^ e₀ + firstRowSum σ)
+    (htransform : ∀ μ, subdiagramCount (transform μ) = subdiagramCount μ)
+    (hscaled : ∀ w, ∀ hw : σ.rowLen 0 ≤ w, let μ := transform (prependRow w σ hw)
+      (d : ℤ) * (tailBase μ : ℤ) ≡ z [ZMOD (subdiagramCount μ : ℤ)]) :
+    {μ : YoungDiagram | (∃ e : ℕ, subdiagramCount μ=p^e) ∧
+      (subdiagramCount μ).Coprime d ∧
+      (d : ℤ) * (tailBase μ : ℤ) ≡ z [ZMOD (subdiagramCount μ : ℤ)]}.Infinite := by
+  obtain ⟨e₀, he₀⟩ := hS
+  intro hf
+  obtain ⟨B,hB⟩ := (hf.image subdiagramCount).bddAbove
+  let L := subdiagramCount σ
+  let N := B+(σ.rowLen 0+1)*L+1
+  let e := e₀ + d.totient * N
+  have he : N ≤ e := by
+    dsimp only [e]
+    have ht : 1 ≤ d.totient := Nat.totient_pos.mpr hD
+    have hmul : N ≤ d.totient * N := by
+      simpa only [one_mul] using Nat.mul_le_mul_right N ht
+    omega
+  let m := p^e
+  have hlarge : B+(σ.rowLen 0+1)*L < m := by
+    have hh : e < p^e := Nat.lt_pow_self hp
+    dsimp only [m]
+    dsimp only [N] at he
+    omega
+  have hmod : m ≡ p ^ e₀ [MOD d] := by
+    have hEuler : p ^ (d.totient * N) ≡ 1 [MOD d] := by
+      rw [pow_mul]
+      simpa only [one_pow] using (Nat.ModEq.pow_totient hc).pow N
+    dsimp only [m, e]
+    rw [pow_add]
+    simpa only [mul_one] using hEuler.mul_left (p ^ e₀)
+  have hdiv : L ∣ m+firstRowSum σ := by
+    apply Nat.modEq_zero_iff_dvd.mp
+    exact ((hmod.of_dvd hL).add_right (firstRowSum σ)).trans
+      (Nat.modEq_zero_iff_dvd.mpr he₀)
+  have hfit : (σ.rowLen 0+1)*subdiagramCount σ ≤ m := by
+    change (σ.rowLen 0+1)*L ≤ m
+    omega
+  obtain ⟨w,hw,hcount⟩ := exists_prependRow_of_affine_period σ m hfit hdiv
+  let μ := transform (prependRow w σ hw)
+  have hcop : (subdiagramCount μ).Coprime d := by
+    change (subdiagramCount (transform (prependRow w σ hw))).Coprime _
+    rw [htransform, hcount]
+    exact hc.pow_left e
+  have hμ : μ ∈ {μ : YoungDiagram | (∃ e : ℕ, subdiagramCount μ=p^e) ∧
+      (subdiagramCount μ).Coprime d ∧
+      (d : ℤ) * (tailBase μ : ℤ) ≡ z
+        [ZMOD (subdiagramCount μ:ℤ)]} :=
+    ⟨⟨e,(htransform _).trans hcount⟩,hcop,hscaled w hw⟩
+  have hle := hB (Set.mem_image_of_mem subdiagramCount hμ)
+  change subdiagramCount μ ≤ B at hle
+  have hμcount : subdiagramCount μ = m := (htransform _).trans hcount
+  omega
+
 /-- Count periods that are powers of a coprime base realize the fixed
 variance at arbitrarily large scales. -/
 theorem infinite_power_period_variance_tails (σ : YoungDiagram) (p : ℕ) (hp : 1 < p)
@@ -10569,49 +10782,12 @@ theorem infinite_power_period_variance_tails (σ : YoungDiagram) (p : ℕ) (hp :
       (subdiagramCount μ).Coprime (2*subdiagramCount σ) ∧
       2*(subdiagramCount σ:ℤ)*(tailBase μ:ℤ) ≡ rowVarianceNumerator σ
         [ZMOD (subdiagramCount μ:ℤ)]}.Infinite := by
-  intro hf
-  obtain ⟨B,hB⟩ := (hf.image subdiagramCount).bddAbove
-  let L := subdiagramCount σ
-  let D := 2*L
-  have hD : 0 < D := by dsimp only [D,L]; exact Nat.mul_pos (by decide) (count_pos σ)
-  let N := B+(σ.rowLen 0+1)*L+1
-  let e := D.totient*N
-  have he : N ≤ e := by
-    dsimp only [e]
-    have ht : 1 ≤ D.totient := Nat.totient_pos.mpr hD
-    simpa only [one_mul] using Nat.mul_le_mul_right N ht
-  let m := p^e
-  have hlarge : B+(σ.rowLen 0+1)*L < m := by
-    have hh : e < p^e := Nat.lt_pow_self hp
-    dsimp only [m]
-    dsimp only [N] at he
-    omega
-  have hmod : m ≡ 1 [MOD D] := by
-    dsimp only [m,e]
-    rw [pow_mul]
-    simpa only [one_pow] using (Nat.ModEq.pow_totient hc).pow N
-  have hdiv : L ∣ m+firstRowSum σ := by
-    apply Nat.modEq_zero_iff_dvd.mp
-    exact ((hmod.of_dvd (dvd_mul_left L 2)).add_right (firstRowSum σ)).trans
-      (Nat.modEq_zero_iff_dvd.mpr (by simpa only [add_comm] using hS))
-  have hfit : (σ.rowLen 0+1)*subdiagramCount σ ≤ m := by
-    change (σ.rowLen 0+1)*L ≤ m
-    omega
-  obtain ⟨w,hw,hcount⟩ := exists_prependRow_of_affine_period σ m hfit hdiv
-  let μ := prependRow w σ hw
-  have hcop : (subdiagramCount μ).Coprime (2*subdiagramCount σ) := by
-    change (subdiagramCount (prependRow w σ hw)).Coprime _
-    rw [hcount]
-    exact hc.pow_left e
-  have hμ : μ ∈ {μ : YoungDiagram | (∃ e : ℕ, subdiagramCount μ=p^e) ∧
-      (subdiagramCount μ).Coprime (2*subdiagramCount σ) ∧
-      2*(subdiagramCount σ:ℤ)*(tailBase μ:ℤ) ≡ rowVarianceNumerator σ
-        [ZMOD (subdiagramCount μ:ℤ)]} :=
-    ⟨⟨e,hcount⟩,hcop,tailBase_prependRow_scaled_modEq σ hw⟩
-  have hle := hB (Set.mem_image_of_mem subdiagramCount hμ)
-  change subdiagramCount μ ≤ B at hle
-  change subdiagramCount μ=m at hcount
-  omega
+  apply infinite_power_period_tails_of_scaled_modEq σ p (2 * subdiagramCount σ)
+    (rowVarianceNumerator σ) id hp (Nat.mul_pos (by decide) (count_pos σ))
+    (dvd_mul_left _ _) hc ⟨0, by simpa only [pow_zero, add_comm] using hS⟩ (fun _ => rfl)
+  intro w hw
+  push_cast
+  exact tailBase_prependRow_scaled_modEq σ hw
 
 /-- If the component at a single base agrees with such a variance at every
 power of that base, the full profile has infinitely many matches. -/
@@ -10644,6 +10820,55 @@ theorem tendsto_fiber_along_local_variance {ι : Type*} {l : Filter ι} {f : ι 
   · push_cast; rw [he]; exact hi
 
 end UnboundedVarianceAgreement
+
+section LocalCovarianceAgreement
+
+/-- If one power of the coprime base lies in the affine period class of the
+fixed diagram, transposed one-row extensions realize its covariance residue
+at arbitrarily large powers of that base. -/
+theorem infinite_power_period_covariance_tails (σ : YoungDiagram) (p : ℕ)
+    (hp : 1 < p) (hc : p.Coprime (subdiagramCount σ))
+    (hS : ∃ e₀ : ℕ, subdiagramCount σ ∣ p ^ e₀ + firstRowSum σ) :
+    {μ : YoungDiagram | (∃ e : ℕ, subdiagramCount μ = p ^ e) ∧
+      (subdiagramCount μ).Coprime (subdiagramCount σ) ∧
+      (subdiagramCount σ : ℤ) * (tailBase μ : ℤ) ≡ rowColumnCovarianceNumerator σ
+        [ZMOD (subdiagramCount μ : ℤ)]}.Infinite := by
+  apply infinite_power_period_tails_of_scaled_modEq σ p (subdiagramCount σ)
+    (rowColumnCovarianceNumerator σ) YoungDiagram.transpose hp (count_pos σ)
+    (dvd_refl _) hc hS subdiagramCount_transpose
+  exact fun _ hw => tailBase_transpose_prependRow_scaled_modEq σ hw
+
+/-- Agreement in the powers of one coprime base with the covariance residue is
+sufficient for infinitely many full-period matches. -/
+theorem infinite_profile_matches_of_local_covariance (R : ResidueProfile) (σ : YoungDiagram)
+    (p : ℕ) (hp : 1 < p) (hc : p.Coprime (subdiagramCount σ))
+    (hS : ∃ e₀ : ℕ, subdiagramCount σ ∣ p ^ e₀ + firstRowSum σ)
+    (h : ∀ e : ℕ, (subdiagramCount σ : ℤ) * (R.value (p ^ e) : ℤ) ≡
+      rowColumnCovarianceNumerator σ [ZMOD ((p ^ e : ℕ) : ℤ)]) :
+    {μ | profileMatches R μ}.Infinite := by
+  apply (infinite_power_period_covariance_tails σ p hp hc hS).mono
+  rintro μ ⟨⟨e, he⟩, hcop, hcov⟩
+  apply profileMatches_of_scaled_modEq R hcop hcov
+  rw [he]
+  exact h e
+
+open Filter in
+/-- Full fiber sizes grow along any diverging sequence with eventual agreement
+in each power of a coprime base with the covariance residue. -/
+theorem tendsto_fiber_along_local_covariance {ι : Type*} {l : Filter ι} {f : ι → ℕ}
+    (σ : YoungDiagram) (p : ℕ) (hp : 1 < p) (hc : p.Coprime (subdiagramCount σ))
+    (hS : ∃ e₀ : ℕ, subdiagramCount σ ∣ p ^ e₀ + firstRowSum σ) (hg : Tendsto f l atTop)
+    (h : ∀ e : ℕ, ∀ᶠ i in l, (subdiagramCount σ : ℤ) * (f i : ℤ) ≡
+      rowColumnCovarianceNumerator σ [ZMOD ((p ^ e : ℕ) : ℤ)]) :
+    Tendsto (fun i => Set.ncard {μ : YoungDiagram | subdiagramCount μ = f i}) l atTop := by
+  apply tendsto_fiber_of_eventual_tail_matches (infinite_power_period_covariance_tails σ p hp hc hS) hg
+  rintro μ ⟨⟨e, he⟩, hcop, hcov⟩
+  filter_upwards [h e] with i hi
+  apply tailMatches_of_scaled_modEq hcop hcov
+  rw [he]
+  exact hi
+
+end LocalCovarianceAgreement
 
 section CountableTailFamilies
 
