@@ -8351,16 +8351,69 @@ theorem infinite_negative_unit_rational_matches (d : ℕ) (hd : 0 < d) :
 
 end NegativeUnitRationalResidues
 
+/-- The signed row-count polynomial specifies which congruence class the periods
+of a lifted family occupy. -/
+private theorem infinite_scaled_lifts_from_signed_period (d P : ℕ) (hd : 0 < d) (hP : 0 < P)
+    (R l a₀ b₀ : ℤ) (hl : 2*(d:ℤ) < l)
+    (hsq : ¬ IsSquare (l^2+12*(d:ℤ)^2))
+    (hs : threeRowsScaledEquation d R l a₀ b₀)
+    (hz : 0 < 6*(d:ℤ)*(4*(a₀+1)-(2*b₀+1))+96*R-l*(2*b₀+1))
+    (hc24 : (24:ℤ) ∣ (l+6*(d:ℤ))*(2*b₀+1)-96*R-12*(d:ℤ)) :
+    {μ : YoungDiagram | (d:ℤ)*(tailBase μ:ℤ) ≡ -R [ZMOD (subdiagramCount μ:ℤ)] ∧
+      ((a₀+1)*(2*b₀+1)-b₀*(b₀+1)) ≡ (subdiagramCount μ:ℤ) [ZMOD (P:ℤ)]}.Infinite := by
+  let D : ℤ := d
+  have hD : 0 < D := by dsimp only [D]; exact_mod_cast hd
+  let Δ := l^2+12*D^2
+  let q := 2*b₀+1
+  let x := 4*(a₀+1)-q
+  let u := Δ*q-96*R*l
+  let v := 6*D*x+96*R-l*q
+  have hbranch : u^2 < Δ*v^2 := by
+    have hnorm : u^2-Δ*v^2 = -12*D*(D*(96*R)^2+Δ*(l+2*D)) := by
+      change x*(3*D*x+96*R-l*q)=D*q^2+l+2*D at hs
+      dsimp only [u,v,Δ]
+      linear_combination -12*D*(l^2+12*D^2)*hs
+    have hΔ : 0 < Δ := by dsimp only [Δ]; positivity
+    have hlD : 0 < l+2*D := by linarith only [hl,hD]
+    have hp : 0 < 12*D*(D*(96*R)^2+Δ*(l+2*D)) := by positivity
+    linarith only [hnorm,hp]
+  let T : Set YoungDiagram := {μ | (d:ℤ)*(tailBase μ:ℤ) ≡ -R [ZMOD (subdiagramCount μ:ℤ)] ∧
+      ((a₀+1)*(2*b₀+1)-b₀*(b₀+1)) ≡ (subdiagramCount μ:ℤ) [ZMOD (P:ℤ)]}
+  intro hf
+  obtain ⟨B,hB⟩ := (hf.image fun μ => μ.rowLen 0).bddAbove
+  obtain ⟨a,b,hba,hfits,ha,hb,he⟩ := lift_threeRowsScaledEquation_from_signed_seed d hd R l hl
+    hsq a₀ b₀ hs hz (Or.inr hbranch) (24*P) (by positivity) (B+1)
+  have hb24 : b₀ ≡ (b:ℤ) [ZMOD 24] := hb.of_dvd (by exact_mod_cast (dvd_mul_right 24 P))
+  have hh := ((((hb24.mul_left 2).add_right 1).mul_left (l+6*D)).sub_right (96*R)).sub_right (12*D)
+  have hC24 : (24:ℤ) ∣ (l+6*D)*(2*(b:ℤ)+1)-96*R-12*D :=
+    Int.modEq_zero_iff_dvd.mp (hh.symm.trans (Int.modEq_zero_iff_dvd.mpr hc24))
+  let μ := fromRows [a,b,1]
+  let c := subdiagramCount μ
+  have hc : (c:ℤ) = ((a:ℤ)+1)*(2*(b:ℤ)+1)-(b:ℤ)*((b:ℤ)+1) := by
+    have hh : (c:ℤ)+(b:ℤ)*((b:ℤ)+1) = ((a:ℤ)+1)*(2*(b:ℤ)+1) := by
+      dsimp only [c,μ]
+      exact_mod_cast (three_rows_moments a b hfits).1
+    linarith only [hh]
+  have hap : a₀ ≡ (a:ℤ) [ZMOD (P:ℤ)] := ha.of_dvd (by exact_mod_cast (dvd_mul_left P 24))
+  have hbp : b₀ ≡ (b:ℤ) [ZMOD (P:ℤ)] := hb.of_dvd (by exact_mod_cast (dvd_mul_left P 24))
+  have hmod := ((hap.add_right 1).mul ((hbp.mul_left 2).add_right 1)).sub (hbp.mul (hbp.add_right 1))
+  have hμ : μ ∈ T := ⟨tailBase_scaled_modEq μ (three_rows_scaled_moment_of_lift_equation D R hfits l he hC24),
+    hc.symm ▸ hmod⟩
+  have hw := hB (Set.mem_image_of_mem (fun μ => μ.rowLen 0) hμ)
+  change μ.rowLen 0 ≤ B at hw
+  rw [show μ.rowLen 0 = a from rowLen_fromRows_cons _ _] at hw
+  omega
+
 section SignedPositiveRationalResidues
 
 /-- A starting period of `-m` in the row-count polynomial gives a positive
 rational residue after lifting from two signed widths. Here the numerator is `m*s`. -/
-theorem infinite_positive_rational_matches_from_signed_seed (d m s : ℕ)
-    (hd : 0 < d) (hm : 0 < m) (hs : 0 < s) (hcop : d.Coprime m)
+private theorem infinite_positive_rational_matches_from_signed_seed_period (d m s P : ℕ)
+    (hd : 0 < d) (hm : 0 < m) (hs : 0 < s) (hP : 0 < P)
     (hcong : 6 ∣ d * (m+1) * (4*m+5))
     (hnonsquare : let l : ℤ := (4*(m:ℤ)+2)*d+24*(s:ℤ)
       ¬ IsSquare (l^2+12*(d:ℤ)^2)) :
-    {μ : YoungDiagram | (subdiagramCount μ).Coprime d ∧
+    {μ : YoungDiagram | -(m:ℤ) ≡ (subdiagramCount μ:ℤ) [ZMOD (P:ℤ)] ∧
       (d:ℤ)*(tailBase μ:ℤ) ≡ ((m*s:ℕ):ℤ) [ZMOD (subdiagramCount μ:ℤ)]}.Infinite := by
   let D : ℤ := d
   let M : ℤ := m
@@ -8376,7 +8429,6 @@ theorem infinite_positive_rational_matches_from_signed_seed (d m s : ℕ)
     have h1 : 0 < 4*M*D := by positivity
     dsimp only [l]
     nlinarith only [h1,hS]
-  let Δ := l^2+12*D^2
   let q₀ := 2*b₀+1
   let x₀ := 4*(a₀+1)-q₀
   have hx₀ : x₀ = 1 := by dsimp only [x₀,q₀,a₀,b₀]; ring
@@ -8386,7 +8438,6 @@ theorem infinite_positive_rational_matches_from_signed_seed (d m s : ℕ)
     rw [hx₀,hq₀]
     dsimp only [R,l]
     ring
-  let u₀ := Δ*q₀-96*R*l
   let z₀ := 6*D*x₀+96*R-l*q₀
   have hz : 0 < z₀ := by
     have he : z₀ = (4*M+2)*D*(4*M+1)+24*S+6*D := by
@@ -8397,16 +8448,6 @@ theorem infinite_positive_rational_matches_from_signed_seed (d m s : ℕ)
     rw [he]
     have hMp : 0 < M := by omega
     positivity
-  have hbranch : u₀^2 < Δ*z₀^2 := by
-    have he : u₀^2-Δ*z₀^2 = -12*D*(D*(96*R)^2+Δ*(l+2*D)) := by
-      dsimp only [u₀,z₀,Δ]
-      rw [hx₀,hq₀]
-      dsimp only [l,R]
-      ring
-    have hΔ : 0 < Δ := by dsimp only [Δ]; positivity
-    have hld : 0 < l+2*D := by linarith only [hl,hD]
-    have hp : 0 < 12*D*(D*(96*R)^2+Δ*(l+2*D)) := by positivity
-    linarith only [he,hp]
   have hsmod : (24:ℤ) ∣ (l+6*D)*q₀-96*R-12*D := by
     have he : (l+6*D)*q₀-96*R-12*D = -4*(D*(M+1)*(4*M+5))-24*S := by
       rw [hq₀]
@@ -8415,44 +8456,29 @@ theorem infinite_positive_rational_matches_from_signed_seed (d m s : ℕ)
     rw [he]
     have hh : (6:ℤ) ∣ D*(M+1)*(4*M+5) := by dsimp only [D,M]; exact_mod_cast hcong
     exact ((mul_dvd_mul (dvd_refl (4:ℤ)) hh).neg_right).sub (dvd_mul_right 24 S)
-  let T : Set YoungDiagram := {μ | (subdiagramCount μ).Coprime d ∧
-    D*(tailBase μ:ℤ) ≡ -R [ZMOD (subdiagramCount μ:ℤ)]}
-  have hinf : T.Infinite := by
-    intro hfin
-    obtain ⟨B,hB⟩ := (hfin.image fun μ => μ.rowLen 0).bddAbove
-    obtain ⟨a,b,hba,hfits,ha,hb,he⟩ := lift_threeRowsScaledEquation_from_signed_seed d hd R l hl
-      hnonsquare a₀ b₀ hseed hz (Or.inr hbranch) (24*d) (by positivity) (B+1)
-    have hb24 : b₀ ≡ (b:ℤ) [ZMOD 24] := hb.of_dvd (by exact_mod_cast (dvd_mul_right 24 d))
-    have hall24 := ((((hb24.mul_left 2).add_right 1).mul_left (l+6*D)).sub_right (96*R)).sub_right (12*D)
-    have hC24 : (24:ℤ) ∣ (l+6*D)*(2*(b:ℤ)+1)-96*R-12*D :=
-      Int.modEq_zero_iff_dvd.mp (hall24.symm.trans (Int.modEq_zero_iff_dvd.mpr hsmod))
-    let μ := fromRows [a,b,1]
-    have hmod := tailBase_scaled_modEq μ (three_rows_scaled_moment_of_lift_equation D R hfits l he hC24)
-    let c := subdiagramCount μ
-    have hc : (c:ℤ) = ((a:ℤ)+1)*(2*(b:ℤ)+1)-(b:ℤ)*((b:ℤ)+1) := by
-      have hh : (c:ℤ)+(b:ℤ)*((b:ℤ)+1) = ((a:ℤ)+1)*(2*(b:ℤ)+1) := by
-        dsimp only [c,μ]
-        exact_mod_cast (three_rows_moments a b hfits).1
-      linarith only [hh]
-    have hda : a₀ ≡ (a:ℤ) [ZMOD D] := ha.of_dvd (by dsimp only [D]; exact_mod_cast (dvd_mul_left d 24))
-    have hdb : b₀ ≡ (b:ℤ) [ZMOD D] := hb.of_dvd (by dsimp only [D]; exact_mod_cast (dvd_mul_left d 24))
-    have h1 := ((hda.add_right 1).mul ((hdb.mul_left 2).add_right 1)).sub (hdb.mul (hdb.add_right 1))
-    have h0 : (a₀+1)*(2*b₀+1)-b₀*(b₀+1) = -M := by dsimp only [a₀,b₀]; ring
-    rw [h0,← hc] at h1
-    obtain ⟨j,hj⟩ := Int.modEq_iff_dvd.mp h1
-    have hce : (c:ℤ) = -M+D*j := by linarith only [hj]
-    have hcopp : IsCoprime D (c:ℤ) := by
-      rw [hce]
-      exact hcop.isCoprime.neg_right.add_mul_left_right j
-    have hμ : μ ∈ T := ⟨hcopp.natCoprime.symm,hmod⟩
-    have hw := hB (Set.mem_image_of_mem (fun μ : YoungDiagram => μ.rowLen 0) hμ)
-    change μ.rowLen 0 ≤ B at hw
-    rw [show μ.rowLen 0 = a from rowLen_fromRows_cons _ _] at hw
-    omega
-  convert hinf using 1
-  ext μ
-  dsimp only [T,D,R,M,S]
-  simp only [neg_neg,Nat.cast_mul]
+  apply (infinite_scaled_lifts_from_signed_period d P hd hP R l a₀ b₀ hl hnonsquare hseed hz hsmod).mono
+  rintro μ ⟨hR,hC⟩
+  have hCount : (a₀+1)*(2*b₀+1)-b₀*(b₀+1) = -M := by dsimp only [a₀,b₀]; ring
+  rw [hCount] at hC
+  exact ⟨hC,by simpa only [R,D,M,S,Nat.cast_mul,neg_neg] using hR⟩
+
+/-- A signed period of minus a divisor of the numerator produces infinitely many
+matches with periods coprime to the denominator. -/
+theorem infinite_positive_rational_matches_from_signed_seed (d m s : ℕ)
+    (hd : 0 < d) (hm : 0 < m) (hs : 0 < s) (hcop : d.Coprime m)
+    (hcong : 6 ∣ d * (m+1) * (4*m+5))
+    (hnonsquare : let l : ℤ := (4*(m:ℤ)+2)*d+24*(s:ℤ)
+      ¬ IsSquare (l^2+12*(d:ℤ)^2)) :
+    {μ : YoungDiagram | (subdiagramCount μ).Coprime d ∧
+      (d:ℤ)*(tailBase μ:ℤ) ≡ ((m*s:ℕ):ℤ) [ZMOD (subdiagramCount μ:ℤ)]}.Infinite := by
+  apply (infinite_positive_rational_matches_from_signed_seed_period d m s d hd hm hs hd hcong hnonsquare).mono
+  rintro μ ⟨hC,hR⟩
+  obtain ⟨j,hj⟩ := hC.dvd
+  have hce : (subdiagramCount μ:ℤ) = -(m:ℤ)+(d:ℤ)*j := by linarith only [hj]
+  have hcopZ : IsCoprime (d:ℤ) (subdiagramCount μ:ℤ) := by
+    rw [hce]
+    exact hcop.isCoprime.neg_right.add_mul_left_right j
+  exact ⟨hcopZ.natCoprime.symm,hR⟩
 
 /-- Positive rational numbers with denominator prime to three have infinitely
 many matching tails with coprime periods, including arbitrary even denominators. -/
@@ -9160,5 +9186,76 @@ theorem tendsto_fiber_along_all_shifted_dyadic_factorial_powers (c k a : ℕ) (h
   have hc2 : c.Coprime 2 := (Nat.prime_two.coprime_iff_not_dvd.mpr
     (by simpa only [Nat.two_dvd_ne_zero, Nat.odd_iff] using hc)).symm
   exact tendsto_fiber_along_shifted_factorial_powers 2 c k a (by decide) hc2 hk
+
+
+/-- The period-one seed gives a negative rational with any requested period
+congruence, whenever its Pell discriminant is nonsquare. -/
+theorem infinite_negative_rational_matches_period_one_of_nonsquare (d r P : ℕ)
+    (hd : 0 < d) (hr : 0 < r) (hP : 0 < P)
+    (hsq : ¬ IsSquare ((6*(d:ℤ)+72*(r:ℤ))^2+12*(d:ℤ)^2)) :
+    {μ : YoungDiagram | subdiagramCount μ ≡ 1 [MOD P] ∧
+      (d:ℤ)*(tailBase μ:ℤ) ≡ -(r:ℤ) [ZMOD (subdiagramCount μ:ℤ)]}.Infinite := by
+  let l := 6*(d:ℤ)+72*(r:ℤ)
+  have hd' : 0 < (d:ℤ) := by exact_mod_cast hd
+  have hr' : 0 < (r:ℤ) := by exact_mod_cast hr
+  apply (infinite_scaled_lifts_from_signed_period d P hd hP r l 0 0
+    (by dsimp only [l]; linarith only [hd',hr']) hsq
+    (by dsimp only [threeRowsScaledEquation,l]; ring)
+    (by dsimp only [l]; norm_num; linarith only [hd',hr'])
+    ⟨-(r:ℤ), by dsimp only [l]; ring⟩).mono
+  rintro μ ⟨hm,hc⟩
+  have he : (1:ℤ) ≡ (subdiagramCount μ:ℤ) [ZMOD (P:ℤ)] := by simpa using hc
+  exact ⟨Int.natCast_modEq_iff.mp he.symm,hm⟩
+
+/-- A positive denominator prime to three allows a choice of periods coprime
+to any specified positive integer, for every integral numerator. -/
+theorem infinite_rational_matches_prime_to_prescribed (d P : ℕ) (z : ℤ)
+    (hd : 0 < d) (hP : 0 < P) (h3 : ¬ 3 ∣ d) :
+    {μ : YoungDiagram | (subdiagramCount μ).Coprime P ∧
+      (d:ℤ)*(tailBase μ:ℤ) ≡ z [ZMOD (subdiagramCount μ:ℤ)]}.Infinite := by
+  have hd3 : ¬ (3:ℤ) ∣ (d:ℤ) := by exact_mod_cast h3
+  cases z with
+  | ofNat r =>
+    by_cases hr : r=0
+    · subst r
+      apply (infinite_nonnegative_residue_matches_period_one 0 P hP).mono
+      rintro μ ⟨hc,hm⟩
+      have hcc : (subdiagramCount μ).Coprime P := Nat.coprime_of_mul_modEq_one 1
+        (by simpa only [Nat.mul_one] using hc)
+      refine ⟨hcc,?_⟩
+      change (d:ℤ)*(tailBase μ:ℤ) ≡ 0 [ZMOD (subdiagramCount μ:ℤ)]
+      exact (Int.natCast_modEq_iff.mpr hm).mul_left _ |>.trans (by simp)
+    have hex := infinite_positive_rational_matches_from_signed_seed_period d 1 r P hd (by decide)
+      (Nat.pos_of_ne_zero hr) hP ⟨3*d,by ring⟩ (by
+        dsimp
+        apply nonsquare_of_three_dvd_l hd3
+        exact ⟨2*(d:ℤ)+8*(r:ℤ),by ring⟩)
+    apply hex.mono
+    rintro μ ⟨hC,hR⟩
+    obtain ⟨j,hj⟩ := hC.dvd
+    have he : (subdiagramCount μ:ℤ) = -1+(P:ℤ)*j := by norm_num at hj; linarith only [hj]
+    have hcop : IsCoprime (P:ℤ) (subdiagramCount μ:ℤ) := by
+      rw [he]
+      exact (isCoprime_one_right.neg_right).add_mul_left_right j
+    refine ⟨hcop.natCoprime.symm,?_⟩
+    change (d:ℤ)*(tailBase μ:ℤ) ≡ (r:ℤ) [ZMOD (subdiagramCount μ:ℤ)]
+    simpa only [one_mul] using hR
+  | negSucc r =>
+    rw [show Int.negSucc r = -((r+1:ℕ):ℤ) by simp [Int.negSucc_eq]]
+    apply (infinite_negative_rational_matches_period_one_of_nonsquare d (r+1) P hd (by omega) hP
+      (nonsquare_of_three_dvd_l hd3 ⟨2*(d:ℤ)+24*((r+1:ℕ):ℤ),by ring⟩)).mono
+    rintro μ ⟨hc,hm⟩
+    exact ⟨Nat.coprime_of_mul_modEq_one 1 (by simpa only [Nat.mul_one] using hc),hm⟩
+
+/-- Any finite set of prime components of a rational profile may change
+when the denominator is prime to three. -/
+theorem infinite_profile_matches_rational_away_finite_primes (R : ResidueProfile)
+    (d P : ℕ) (z : ℤ) (hd : 0 < d) (hP : 0 < P) (h3 : ¬ 3 ∣ d)
+    (h : ∀ m : ℕ, 0 < m → m.Coprime P → (d:ℤ)*(R.value m:ℤ) ≡ z [ZMOD (m:ℤ)]) :
+    {μ | profileMatches R μ}.Infinite := by
+  apply (infinite_rational_matches_prime_to_prescribed d (d*P) z hd (Nat.mul_pos hd hP) h3).mono
+  rintro μ ⟨hc,hm⟩
+  obtain ⟨hcd,hcP⟩ := Nat.coprime_mul_iff_right.mp hc
+  exact profileMatches_of_scaled_modEq R hcd hm (h _ (count_pos μ) hcP)
 
 end A116473FirstRow
