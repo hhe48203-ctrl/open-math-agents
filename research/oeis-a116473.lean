@@ -4877,4 +4877,290 @@ theorem small_fiber_count_le_on_long_intervals (k : ℕ) {ε : ℝ} (hε : 0 < �
 
 end UniformDensity
 
+section NegativeOddRationalResidues
+
+private def threeRowConstant (b : ℕ) : ℕ :=
+  b * (b + 1) * (b * (b + 1) + 1) / 6
+
+private theorem threeRowConstant_eq (b : ℕ) :
+    96 * (threeRowConstant b : ℤ) = ((2 * (b : ℤ) + 1) ^ 2 - 1) * ((2 * (b : ℤ) + 1) ^ 2 + 3) := by
+  let v := b * (b + 1)
+  have h2 : 2 ∣ v * (v + 1) := (even_iff_two_dvd.mp (Nat.even_mul_succ_self b)).mul_right _
+  have h3 : 3 ∣ v * (v + 1) := by
+    have hv : v % 3 = 0 ∨ v % 3 = 2 := by
+      have hr : b % 3 = 0 ∨ b % 3 = 1 ∨ b % 3 = 2 := by omega
+      dsimp only [v]
+      rw [Nat.mul_mod, Nat.add_mod b 1 3]
+      rcases hr with hr | hr | hr <;> norm_num [hr]
+    rw [Nat.dvd_iff_mod_eq_zero, Nat.mul_mod, Nat.add_mod v 1 3]
+    rcases hv with hv | hv <;> norm_num [hv]
+  have h6 : 6 ∣ v * (v + 1) := (show Nat.Coprime 2 3 by decide).mul_dvd_of_dvd_of_dvd h2 h3
+  have h := Nat.mul_div_cancel' h6
+  change 6 * threeRowConstant b = v * (v + 1) at h
+  have he : 6 * (threeRowConstant b : ℤ) = (v : ℤ) * ((v : ℤ) + 1) := by exact_mod_cast h
+  dsimp only [v] at he
+  push_cast at he
+  linear_combination 16 * he
+
+private theorem odd_square_modEq_one_eight (d : ℕ) (hd : Odd d) : (d : ℤ) ^ 2 ≡ 1 [ZMOD 8] := by
+  obtain ⟨s, hs⟩ := odd_iff_exists_bit1.mp hd
+  obtain ⟨j, hj⟩ := even_iff_two_dvd.mp (Int.even_mul_succ_self (s : ℤ))
+  apply Int.modEq_iff_dvd.mpr
+  refine ⟨-j, ?_⟩
+  rw [hs]
+  push_cast
+  linear_combination -4 * hj
+
+set_option maxHeartbeats 1000000 in
+private theorem exists_odd_denominator_negative_seed (d r : ℕ) (hd : Odd d) (hr : 0 < r)
+    (hc : d.Coprime r) :
+    ∃ s : ThreeRowScaledSeed d (r : ℤ), (subdiagramCount (fromRows [s.a,s.b,1])).Coprime d := by
+  obtain ⟨b₀, hb₀⟩ := odd_iff_exists_bit1.mp hd
+  have hdpos : 0 < d := by omega
+  let c := threeRowConstant b₀
+  let V := c + r
+  have hV : 0 < V := by dsimp [V]; omega
+  let e := V.factorization 2
+  let k := 2 ^ e
+  let t := V / k
+  let q := d + 8 * k
+  let b := b₀ + 4 * k
+  have hk : 0 < k := by dsimp [k]; positivity
+  have hqd : (q : ℤ) = (d : ℤ) + 8 * (k : ℤ) := by simp [q]
+  have hq : (q : ℤ) = 2 * (b : ℤ) + 1 := by
+    exact_mod_cast (show q = 2 * b + 1 by dsimp [q, b]; omega)
+  have hq9 : 9 ≤ (q : ℤ) := by
+    have hk' : 0 < (k : ℤ) := by exact_mod_cast hk
+    have hd' : 0 < (d : ℤ) := by exact_mod_cast hdpos
+    omega
+  have hkt : (k : ℤ) * (t : ℤ) = (c : ℤ) + (r : ℤ) := by
+    exact_mod_cast Nat.ordProj_mul_ordCompl_eq_self V 2
+  have hto : Odd t := by
+    have ht := Nat.not_dvd_ordCompl Nat.prime_two hV.ne'
+    simpa only [Nat.two_dvd_ne_zero, Nat.odd_iff] using ht
+  have hc96 : 96 * (c : ℤ) = ((d : ℤ) ^ 2 - 1) * ((d : ℤ) ^ 2 + 3) := by
+    rw [hb₀]
+    push_cast
+    exact threeRowConstant_eq b₀
+  have hQ96 : 96 * (threeRowConstant b : ℤ) = ((q : ℤ) ^ 2 - 1) * ((q : ℤ) ^ 2 + 3) := by
+    rw [hq]
+    exact threeRowConstant_eq b
+  let D : ℤ := d
+  let Q : ℤ := q
+  let K : ℤ := k
+  let T : ℤ := t
+  let R : ℤ := r
+  have hD : 1 ≤ D := by dsimp [D]; exact_mod_cast hdpos
+  have hT : 0 ≤ T := by dsimp [T]; positivity
+  have hR : 1 ≤ R := by dsimp [R]; exact_mod_cast hr
+  have hQ : 1 ≤ Q := by omega
+  have hK : Q = D + 8 * K := hqd
+  have hQb : Q = 2 * (b : ℤ) + 1 := hq
+  change 9 ≤ Q at hq9
+  let l := D ^ 2 * (Q + D) + 12 * T
+  let A := D * (Q ^ 2 + D * Q + D ^ 2 + 2)
+  have hk3 : K ^ 2 ≡ 1 [ZMOD 3] := by
+    have he : (2 : ℤ) ^ 2 ≡ 1 [ZMOD 3] := by decide
+    simpa only [K, k, Nat.cast_pow, Nat.cast_ofNat, ← pow_mul, mul_comm e 2, one_pow] using he.pow e
+  have ha3 : (3 : ℤ) ∣ A := by
+    have hh : 64 * K ^ 2 + 2 ≡ 0 [ZMOD 3] :=
+      ((hk3.mul_left 64).add_right 2).trans (by decide)
+    have he : Q ^ 2 + D * Q + D ^ 2 + 2 = 64 * K ^ 2 + 2 + 3 * Q * D := by rw [hK]; ring
+    have hdiv := (Int.modEq_zero_iff_dvd.mp hh).add (show (3 : ℤ) ∣ 3 * Q * D from (dvd_mul_right 3 Q).mul_right D)
+    dsimp only [A]
+    rw [he]
+    exact hdiv.mul_left D
+  obtain ⟨x₀, hx₀⟩ := ha3
+  let x := x₀ + 4 * T
+  have h3x : 3 * x = D * (Q ^ 2 + 2) + l := by
+    dsimp only [x, l, A] at *
+    linear_combination -hx₀
+  have hl : 6 * D ^ 2 ≤ l := by
+    dsimp only [l]
+    nlinarith only [hT, mul_nonneg (sq_nonneg D) (show 0 ≤ Q + D - 6 by omega)]
+  have hlpos : 0 < l := (mul_pos (by decide) (sq_pos_of_ne_zero (show D ≠ 0 by omega))).trans_le hl
+  have hx : Q + 2 ≤ x := by
+    have hh : Q ^ 2 + 2 ≤ 3 * x := by
+      nlinarith only [h3x, hlpos, mul_nonneg (show 0 ≤ D - 1 by omega) (show 0 ≤ Q ^ 2 + 2 by positivity)]
+    nlinarith only [hh, mul_nonneg (show 0 ≤ Q - 4 by omega) (show 0 ≤ Q + 1 by omega)]
+  have hlK : l * (Q - D) = D ^ 2 * (Q ^ 2 + 2) + 96 * R - 3 := by
+    change K * T = (c : ℤ) + R at hkt
+    change 96 * (c : ℤ) = (D ^ 2 - 1) * (D ^ 2 + 3) at hc96
+    dsimp only [l]
+    linear_combination 12 * T * hK + 96 * hkt + hc96
+  have hy : 3 * D * x + 96 * R - l * Q = 3 := by
+    linear_combination D * h3x - hlK
+  have hd8 : D ^ 2 ≡ 1 [ZMOD 8] := odd_square_modEq_one_eight d hd
+  have hqd8 : Q ≡ D [ZMOD 8] := Int.modEq_iff_dvd.mpr ⟨-K, by rw [hK]; ring⟩
+  have hq8 : Q ^ 2 ≡ 1 [ZMOD 8] := (hqd8.pow 2).trans hd8
+  have hdq8 : D * Q ≡ 1 [ZMOD 8] := by
+    simpa only [pow_two] using ((Int.ModEq.refl D).mul hqd8).trans (by simpa only [pow_two] using hd8)
+  have hA8 : A ≡ 5 * D [ZMOD 8] := by
+    have hh := (((hq8.add hdq8).add hd8).add_right 2).mul_left D
+    simpa only [A, show (1 : ℤ) + 1 + 1 + 2 = 5 by decide, mul_comm D 5] using hh
+  have hxq8 : x + Q ≡ 4 [ZMOD 8] := by
+    have hsum : 3 * (x + Q) ≡ 3 * (4 * T) [ZMOD 8] := by
+      have him := (hA8.add_right (12 * T)).add (hqd8.mul_left 3)
+      have he : 3 * (x + Q) = A + 12 * T + 3 * Q := by
+        dsimp only [x]
+        linear_combination -hx₀
+      rw [he]
+      apply him.trans
+      apply Int.modEq_iff_dvd.mpr
+      exact ⟨-D, by ring⟩
+    have h3 : (3 : ℤ) * 3 ≡ 1 [ZMOD 8] := by decide
+    have hh := ((h3.mul_right (x + Q)).symm.trans (by simpa only [mul_assoc] using hsum.mul_left 3)).trans
+      (h3.mul_right (4 * T))
+    have h4 : x + Q ≡ 4 * T [ZMOD 8] := by simpa only [one_mul] using hh
+    obtain ⟨j, hj⟩ := odd_iff_exists_bit1.mp hto
+    apply h4.trans
+    apply Int.modEq_iff_dvd.mpr
+    exact ⟨-(j : ℤ), by dsimp [T]; rw [hj]; push_cast; ring⟩
+  obtain ⟨j, hj⟩ := hxq8.symm.dvd
+  let a := 2 * j.toNat
+  have hjpos : 0 ≤ j := by omega
+  have hax : x = 4 * ((a : ℤ) + 1) - Q := by
+    dsimp only [a]
+    push_cast
+    rw [Int.toNat_of_nonneg hjpos]
+    omega
+  have hfit : b ≤ a := by omega
+  have hcong : (24 : ℤ) ∣ (l + 6 * D) * Q - 96 * R - 12 * D := by
+    have h8 : D * (x + 2 * Q - 4) ≡ 1 [ZMOD 8] := by
+      have he : x + 2 * Q - 4 ≡ Q [ZMOD 8] := by
+        convert hxq8.add_right (Q - 4) using 1 <;> ring
+      exact (he.mul_left D).trans hdq8
+    obtain ⟨z, hz⟩ := h8.dvd
+    exact ⟨-z, by linear_combination -hy - 3 * hz⟩
+  let s : ThreeRowScaledSeed d (r : ℤ) := {
+    a := a
+    b := b
+    l := l
+    hl := hl
+    fits := hfit
+    equation := by
+      dsimp only [threeRowsScaledEquation]
+      rw [← hQb, ← hax]
+      change x * (3 * D * x + 96 * R - l * Q) = D * Q ^ 2 + l + 2 * D
+      rw [hy]
+      linear_combination h3x
+    orbit_x_pos := by
+      rw [← hQb]
+      change 0 < (l ^ 2 + 12 * D ^ 2) * Q - 96 * R * l
+      have he : l * Q - 96 * R = 3 * D * x - 3 := by linarith only [hy]
+      have h₁ : 0 ≤ 3 * D * x - 3 := by
+        nlinarith only [mul_nonneg (show 0 ≤ D - 1 by omega) (show 0 ≤ x by omega), hx, hq9]
+      have h₂ : 0 < 12 * D ^ 2 * Q := by positivity
+      calc
+        0 < l * (3 * D * x - 3) + 12 * D ^ 2 * Q :=
+          add_pos_of_nonneg_of_pos (mul_nonneg hlpos.le h₁) h₂
+        _ = _ := by linear_combination -l * he
+    orbit_y_pos := by
+      rw [← hQb, ← hax]
+      change 0 < 6 * D * x + 96 * R - l * Q
+      nlinarith only [hy, mul_nonneg (show 0 ≤ D by omega) (show 0 ≤ x by omega)]
+    congruence := by rw [← hQb]; exact hcong
+  }
+  let M := subdiagramCount (fromRows [a,b,1])
+  have hM : 4 * (M : ℤ) = Q * x + 1 := by
+    have hh : (M : ℤ) + (b : ℤ) * ((b : ℤ) + 1) = ((a : ℤ) + 1) * (2 * (b : ℤ) + 1) := by
+      exact_mod_cast (three_rows_moments a b hfit).1
+    rw [← hQb] at hh
+    have hh' : Q ^ 2 - 1 = 4 * (b : ℤ) * ((b : ℤ) + 1) := by rw [hQb]; ring
+    linear_combination 4 * hh - Q * hax + hh'
+  have hMul : k * M = d * threeRowConstant b + r * q := by
+    have he : (24 : ℤ) * K * x = D * Q * (Q ^ 2 + 2) + 96 * R - 3 := by
+      linear_combination -3 * x * hK + Q * h3x - hy
+    change 96 * (threeRowConstant b : ℤ) = (Q ^ 2 - 1) * (Q ^ 2 + 3) at hQ96
+    have hh : K * (M : ℤ) = D * (threeRowConstant b : ℤ) + R * Q := by
+      have hh' : 96 * (K * (M : ℤ) - D * (threeRowConstant b : ℤ) - R * Q) = 0 := by
+        linear_combination 24 * K * hM + Q * he - 3 * hK - D * hQ96
+      linarith only [hh']
+    dsimp only [D, Q, K, R] at hh
+    exact_mod_cast hh
+  have hd2 : d.Coprime 2 := (Nat.prime_two.coprime_iff_not_dvd.mpr
+    (by simpa only [Nat.two_dvd_ne_zero, Nat.odd_iff] using hd)).symm
+  have hqcop : d.Coprime q := by
+    have he : d.Coprime (8 * k) := Nat.coprime_mul_iff_right.mpr
+      ⟨by simpa only [show 8 = 2 ^ 3 by decide] using hd2.pow_right 3, hd2.pow_right e⟩
+    dsimp only [q]
+    rw [add_comm, Nat.coprime_add_self_right]
+    exact he
+  have hMulcop : d.Coprime (k * M) := by
+    rw [hMul, add_comm, Nat.coprime_add_mul_left_right]
+    exact Nat.coprime_mul_iff_right.mpr ⟨hc, hqcop⟩
+  exact ⟨s, (Nat.coprime_mul_iff_right.mp hMulcop).2.symm⟩
+
+/-- Every reduced strictly negative rational with odd denominator has infinitely
+many matching tails whose periods are coprime to that denominator. -/
+theorem infinite_negative_odd_rational_matches (d r : ℕ) (hd : Odd d) (hr : 0 < r)
+    (hc : d.Coprime r) :
+    {μ : YoungDiagram | (subdiagramCount μ).Coprime d ∧
+      (d : ℤ) * (tailBase μ : ℤ) ≡ -(r : ℤ) [ZMOD (subdiagramCount μ : ℤ)]}.Infinite := by
+  obtain ⟨s, hseed⟩ := exists_odd_denominator_negative_seed d r hd hr hc
+  have hdpos : 0 < d := hd.pos
+  apply (infinite_scaled_lifts s hdpos d hdpos).mono
+  rintro μ ⟨hm, hmod⟩
+  exact ⟨hmod.gcd_eq.symm.trans hseed, hm⟩
+
+/-- Agreement with a strictly negative rational at the moduli prime to its odd
+denominator suffices for infinitely many matching tails. -/
+theorem infinite_profile_matches_agree_with_negative_odd_rational (P : ResidueProfile) (d r : ℕ)
+    (hd : Odd d) (hr : 0 < r) (hc : d.Coprime r)
+    (hP : ∀ m : ℕ, 0 < m → m.Coprime d →
+      (d : ℤ) * (P.value m : ℤ) ≡ -(r : ℤ) [ZMOD (m : ℤ)]) :
+    {μ | profileMatches P μ}.Infinite := by
+  apply (infinite_negative_odd_rational_matches d r hd hr hc).mono
+  rintro μ ⟨hc', hm⟩
+  exact profileMatches_of_scaled_modEq P hc' hm (hP _ (count_pos μ) hc')
+
+open Filter
+
+/-- A family of explicit subsequences on which the multiplicities grow, one for each
+reduced negative rational with odd denominator greater than one. -/
+theorem tendsto_fiber_along_negative_odd_rational (d r : ℕ) (hd : Odd d) (hd1 : 1 < d)
+    (hr : 0 < r) (hc : d.Coprime r) :
+    Tendsto (fun j : ℕ => Set.ncard {μ : YoungDiagram |
+      subdiagramCount μ = r * ((d - 1) * d ^ (j.factorial - 1) - 1)}) atTop atTop := by
+  apply tendsto_fiber_of_eventual_tail_matches (infinite_negative_odd_rational_matches d r hd hr hc)
+  · apply tendsto_atTop.mpr
+    intro B
+    filter_upwards [eventually_ge_atTop (B + 1)] with j hj
+    have hB : B < d ^ (j.factorial - 1) := by
+      have he : B ≤ j.factorial - 1 := by have := Nat.self_le_factorial j; omega
+      exact he.trans_lt (Nat.lt_pow_self hd1)
+    have hm : d ^ (j.factorial - 1) ≤ (d - 1) * d ^ (j.factorial - 1) := by
+      simpa only [Nat.one_mul] using Nat.mul_le_mul_right (d ^ (j.factorial - 1))
+        (show 1 ≤ d - 1 by omega)
+    have hle : B ≤ (d - 1) * d ^ (j.factorial - 1) - 1 := by omega
+    exact hle.trans (by simpa only [Nat.one_mul] using
+      Nat.mul_le_mul_right ((d - 1) * d ^ (j.factorial - 1) - 1) hr)
+  · rintro μ ⟨hm, he⟩
+    let m := subdiagramCount μ
+    filter_upwards [eventually_ge_atTop m.totient] with j hj
+    obtain ⟨k, hk⟩ := Nat.dvd_factorial (Nat.totient_pos.mpr (count_pos μ)) hj
+    have hp : d ^ j.factorial ≡ 1 [MOD m] := by
+      rw [hk, pow_mul]
+      simpa only [one_pow] using (Nat.ModEq.pow_totient hm.symm).pow k
+    have hpow : d * d ^ (j.factorial - 1) = d ^ j.factorial := by
+      rw [← pow_succ', Nat.sub_add_cancel (Nat.factorial_pos j)]
+    have hpos : 1 ≤ (d - 1) * d ^ (j.factorial - 1) :=
+      Nat.mul_pos (by omega) (Nat.pow_pos (by omega : 0 < d))
+    apply tailMatches_of_scaled_modEq hm he
+    rw [Nat.cast_mul, Int.natCast_sub hpos, Nat.cast_mul, Nat.cast_one]
+    have hrel : (d : ℤ) * ((r : ℤ) * (((d - 1 : ℕ) : ℤ) * (d ^ (j.factorial - 1) : ℕ) - 1)) =
+        ((r : ℤ) * ((d - 1 : ℕ) : ℤ)) * (d ^ j.factorial : ℕ) - (r : ℤ) * d := by
+      rw [← hpow, Nat.cast_mul]
+      ring
+    rw [hrel]
+    have hp' := ((Int.natCast_modEq_iff.mpr hp).mul_left
+      ((r : ℤ) * ((d - 1 : ℕ) : ℤ))).sub_right ((r : ℤ) * d)
+    rw [show ((r : ℤ) * ((d - 1 : ℕ) : ℤ)) * (↑(1 : ℕ) : ℤ) - (r : ℤ) * d = -(r : ℤ) by
+      rw [Int.natCast_sub (by omega : 1 ≤ d)]
+      push_cast
+      ring] at hp'
+    exact hp'
+
+end NegativeOddRationalResidues
+
 end A116473FirstRow
