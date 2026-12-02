@@ -3293,41 +3293,45 @@ end HookPeriods
 
 section UnboundedAgreement
 
-private theorem profile_scaled_agreement_of_dvd (R : ResidueProfile) {a z m d : ℕ}
-    (hm : 0 < m) (hd : 0 < d) (hdiv : d ∣ m) (he : a * R.value m ≡ z [MOD m]) :
-    a * R.value d ≡ z [MOD d] := by
-  have hmod : R.value m ≡ R.value d [MOD d] :=
-    (R.compatible hm hd hdiv).trans (Nat.mod_eq_of_lt (R.value_lt _ hd)).symm
-  exact (hmod.mul_left a).symm.trans (he.of_dvd hdiv)
+/-- A chosen residue agrees with the fraction `z / a` after clearing the denominator. -/
+def ResidueProfile.agreesAt (R : ResidueProfile) (a : ℕ) (z : ℤ) (m : ℕ) : Prop :=
+  (a : ℤ) * (R.value m : ℤ) ≡ z [ZMOD (m : ℤ)]
 
-private theorem profile_scaled_agreement_lcm (R : ResidueProfile) {a z m k : ℕ}
-    (hm : 0 < m) (hk : 0 < k) (h₁ : a * R.value m ≡ z [MOD m]) (h₂ : a * R.value k ≡ z [MOD k]) :
-    a * R.value (m.lcm k) ≡ z [MOD m.lcm k] := by
+private theorem profile_value_modEq_of_dvd (R : ResidueProfile) {m d : ℕ}
+    (hm : 0 < m) (hd : 0 < d) (hdiv : d ∣ m) :
+    R.value m ≡ R.value d [MOD d] :=
+  (R.compatible hm hd hdiv).trans (Nat.mod_eq_of_lt (R.value_lt _ hd)).symm
+
+private theorem profile_agreesAt_of_dvd (R : ResidueProfile) {a m d : ℕ} {z : ℤ}
+    (hm : 0 < m) (hd : 0 < d) (hdiv : d ∣ m) (he : R.agreesAt a z m) : R.agreesAt a z d := by
+  have hr := (Int.natCast_modEq_iff.mpr (profile_value_modEq_of_dvd R hm hd hdiv)).mul_left (a : ℤ)
+  exact hr.symm.trans (Int.ModEq.of_dvd (Int.natCast_dvd_natCast.mpr hdiv) he)
+
+private theorem profile_agreesAt_lcm (R : ResidueProfile) {a m k : ℕ} {z : ℤ}
+    (hm : 0 < m) (hk : 0 < k) (h₁ : R.agreesAt a z m) (h₂ : R.agreesAt a z k) :
+    R.agreesAt a z (m.lcm k) := by
   have hpos := Nat.lcm_pos hm hk
-  have hm' : R.value (m.lcm k) ≡ R.value m [MOD m] :=
-    (R.compatible hpos hm (Nat.dvd_lcm_left _ _)).trans (Nat.mod_eq_of_lt (R.value_lt _ hm)).symm
-  have hk' : R.value (m.lcm k) ≡ R.value k [MOD k] :=
-    (R.compatible hpos hk (Nat.dvd_lcm_right _ _)).trans (Nat.mod_eq_of_lt (R.value_lt _ hk)).symm
-  exact Nat.mod_lcm ((hm'.mul_left a).trans h₁) ((hk'.mul_left a).trans h₂)
+  have hm' := Int.natCast_modEq_iff.mpr (profile_value_modEq_of_dvd R hpos hm (Nat.dvd_lcm_left m k))
+  have hk' := Int.natCast_modEq_iff.mpr (profile_value_modEq_of_dvd R hpos hk (Nat.dvd_lcm_right m k))
+  exact Int.modEq_and_modEq_iff_modEq_lcm.mp ⟨(hm'.mul_left (a : ℤ)).trans h₁,
+    (hk'.mul_left (a : ℤ)).trans h₂⟩
 
-/-- Unbounded moduli of agreement prime to a fixed integer can be replaced by
-unbounded moduli congruent to one modulo that integer. -/
-private theorem profile_unbounded_agreement_period_one (R : ResidueProfile) (a z w B : ℕ)
+private theorem profile_unbounded_agreesAt_period_one (R : ResidueProfile) (a w B : ℕ) (z : ℤ)
     (hw : 0 < w)
-    (h : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ m.Coprime w ∧ a * R.value m ≡ z [MOD m]) :
-    ∃ d : ℕ, B < d ∧ 1 < d ∧ d ≡ 1 [MOD w] ∧ a * R.value d ≡ z [MOD d] := by
+    (h : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ m.Coprime w ∧ R.agreesAt a z m) :
+    ∃ d : ℕ, B < d ∧ 1 < d ∧ d ≡ 1 [MOD w] ∧ R.agreesAt a z d := by
   choose next hnext using h
   let M : ℕ → ℕ := Nat.rec 1 fun _ m => m.lcm (next ((B + 2) * m))
-  have hM (i : ℕ) : 0 < M i ∧ (M i).Coprime w ∧ a * R.value (M i) ≡ z [MOD M i] := by
+  have hM (i : ℕ) : 0 < M i ∧ (M i).Coprime w ∧ R.agreesAt a z (M i) := by
     induction i with
-    | zero => simp [M, Nat.ModEq, Nat.mod_one]
+    | zero => simp [M, ResidueProfile.agreesAt, Int.modEq_one]
     | succ i ih =>
       let x := M i
       let y := next ((B + 2) * x)
       have hy : 0 < y := (Nat.zero_le _).trans_lt (hnext _).1
       have hc : (x * y).Coprime w := Nat.coprime_mul_iff_left.mpr ⟨ih.2.1, (hnext _).2.1⟩
       refine ⟨Nat.lcm_pos ih.1 hy, hc.coprime_dvd_left (Nat.lcm_dvd_mul _ _), ?_⟩
-      exact profile_scaled_agreement_lcm R ih.1 hy ih.2.2 (hnext _).2.2
+      exact profile_agreesAt_lcm R ih.1 hy ih.2.2 (hnext _).2.2
   have hstep (i : ℕ) : (B + 2) * M i < M (i + 1) := by
     have hp : 0 < M (i + 1) := (hM (i + 1)).1
     exact (hnext _).1.trans_le (Nat.le_of_dvd hp (Nat.dvd_lcm_right _ _))
@@ -3353,8 +3357,19 @@ private theorem profile_unbounded_agreement_period_one (R : ResidueProfile) (a z
     apply Nat.ModEq.cancel_left_of_coprime (hM i).2.1.symm
     rw [← hd, Nat.mul_one]
     exact heq.symm
-  have hs := profile_scaled_agreement_of_dvd R (hM j).1 (show 0 < d by omega) (hd ▸ dvd_mul_left d (M i)) (hM j).2.2
+  have hs := profile_agreesAt_of_dvd R (hM j).1 (show 0 < d by omega) (hd ▸ dvd_mul_left d (M i)) (hM j).2.2
   exact ⟨d, by omega, by omega, hone, hs⟩
+
+private theorem profile_unbounded_agreement_period_one (R : ResidueProfile) (a z w B : ℕ)
+    (hw : 0 < w)
+    (h : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ m.Coprime w ∧ a * R.value m ≡ z [MOD m]) :
+    ∃ d : ℕ, B < d ∧ 1 < d ∧ d ≡ 1 [MOD w] ∧ a * R.value d ≡ z [MOD d] := by
+  have lift (B : ℕ) : ∃ m : ℕ, B < m ∧ m.Coprime w ∧ R.agreesAt a (z : ℤ) m := by
+    obtain ⟨m, hm, hc, he⟩ := h B
+    exact ⟨m, hm, hc, by simpa only [ResidueProfile.agreesAt, Int.natCast_mul] using Int.natCast_modEq_iff.mpr he⟩
+  obtain ⟨d, hd, hp, hclass, ha⟩ := profile_unbounded_agreesAt_period_one R a w B (z : ℤ) hw lift
+  refine ⟨d, hd, hp, hclass, Int.natCast_modEq_iff.mp ?_⟩
+  simpa only [ResidueProfile.agreesAt, Int.natCast_mul] using ha
 
 /-- Agreement with a positive integer at arbitrarily large moduli prime to twice that
 integer minus one suffices for infinitely many matching tails. -/
@@ -10869,6 +10884,164 @@ theorem tendsto_fiber_along_local_covariance {ι : Type*} {l : Filter ι} {f : �
   exact hi
 
 end LocalCovarianceAgreement
+
+section SeedAmplification
+
+private theorem tailBase_add_firstRowSum_modEq_zero (μ : YoungDiagram) {m : ℕ}
+    (hm : m ∣ subdiagramCount μ) : tailBase μ + firstRowSum μ ≡ 0 [MOD m] := by
+  apply (Nat.modEq_zero_iff_dvd.mpr ?_).of_dvd hm
+  obtain h := subdiagramCount_prependRow_add_firstRowSum μ (tailWidth_le μ)
+  change tailBase μ + firstRowSum μ = _ at h
+  rw [h]
+  exact dvd_mul_left _ _
+
+private theorem tailBase_agrees_at_seed_period (R : ResidueProfile) {μ μ₀ : YoungDiagram}
+    (hseed : profileMatches R μ₀) (hperiod : subdiagramCount μ₀ ∣ subdiagramCount μ)
+    (hrow : firstRowSum μ ≡ firstRowSum μ₀ [MOD subdiagramCount μ₀]) :
+    tailBase μ ≡ R.value (subdiagramCount μ) [MOD subdiagramCount μ₀] := by
+  let q := subdiagramCount μ₀
+  have h₀ : tailBase μ₀ ≡ R.value q [MOD q] := by
+    simpa only [Nat.ModEq, Nat.mod_eq_of_lt (R.value_lt _ (count_pos μ₀)), q, profileMatches] using hseed
+  have hvalue := profile_value_modEq_of_dvd R (count_pos μ) (count_pos μ₀) hperiod
+  have hleft := (tailBase_add_firstRowSum_modEq_zero μ hperiod).trans
+    (tailBase_add_firstRowSum_modEq_zero μ₀ dvd_rfl).symm
+  exact ((Nat.ModEq.add_right_cancel hrow hleft).trans h₀).trans hvalue.symm
+
+private theorem firstRowSum_prependRow_modEq_of_width_modEq (σ : YoungDiagram)
+    {w v m : ℕ} (hw : σ.rowLen 0 ≤ w) (hv : σ.rowLen 0 ≤ v)
+    (h : w ≡ v [MOD 2 * m]) :
+    firstRowSum (prependRow w σ hw) ≡ firstRowSum (prependRow v σ hv) [MOD m] := by
+  have he := (h.mul (h.add_right 1)).mul_right (subdiagramCount σ) |>.add_right (firstRowSum σ)
+  rw [← firstRowSum_prependRow_moment σ hw, ← firstRowSum_prependRow_moment σ hv] at he
+  exact Nat.ModEq.mul_left_cancel' (by decide : 2 ≠ 0)
+    (Nat.ModEq.add_right_cancel' (firstRowSquareSum σ) he)
+
+private theorem firstRowSum_transpose_prependRow_modEq_of_width_modEq (σ : YoungDiagram)
+    {w v m : ℕ} (hw : σ.rowLen 0 ≤ w) (hv : σ.rowLen 0 ≤ v)
+    (h : w ≡ v [MOD m]) :
+    firstRowSum (prependRow w σ hw).transpose ≡ firstRowSum (prependRow v σ hv).transpose [MOD m] := by
+  have he := (h.add_right 1).mul_right (subdiagramCount σ + firstRowSum σ.transpose)
+  rw [← firstRowSum_transpose_prependRow_mixed_moment σ hw,
+    ← firstRowSum_transpose_prependRow_mixed_moment σ hv] at he
+  exact Nat.ModEq.add_right_cancel' 1 (Nat.ModEq.add_right_cancel' (firstRowSum σ)
+    (Nat.ModEq.add_right_cancel' (rowColumnMoment σ) he))
+
+private theorem infinite_profile_matches_of_row_extension_seed
+    (R : ResidueProfile) (σ : YoungDiagram) (c : ℕ) (z : ℤ) (hc : 0 < c)
+    (transform : YoungDiagram → YoungDiagram)
+    (hcount : ∀ μ, subdiagramCount (transform μ) = subdiagramCount μ)
+    (hrow : ∀ {w v m : ℕ} (hw : σ.rowLen 0 ≤ w) (hv : σ.rowLen 0 ≤ v),
+      w ≡ v [MOD c * m] →
+      firstRowSum (transform (prependRow w σ hw)) ≡ firstRowSum (transform (prependRow v σ hv)) [MOD m])
+    (hscaled : ∀ {w : ℕ} (hw : σ.rowLen 0 ≤ w), let μ := transform (prependRow w σ hw)
+      ((c * subdiagramCount σ : ℕ) : ℤ) * (tailBase μ : ℤ) ≡ z [ZMOD (subdiagramCount μ : ℤ)])
+    {v : ℕ} (hv : σ.rowLen 0 ≤ v)
+    (hseed : profileMatches R (transform (prependRow v σ hv)))
+    (h : ∀ B : ℕ, ∃ s : ℕ, B < s ∧
+      s.Coprime ((c * subdiagramCount σ) * subdiagramCount (prependRow v σ hv)) ∧
+      R.agreesAt (c * subdiagramCount σ) z s) :
+    {μ : YoungDiagram | profileMatches R μ ∧
+      subdiagramCount (prependRow v σ hv) ∣ subdiagramCount μ}.Infinite := by
+  intro hf
+  obtain ⟨B, hB⟩ := (hf.image subdiagramCount).bddAbove
+  let L := subdiagramCount σ
+  let d := c * L
+  let μ₀ := transform (prependRow v σ hv)
+  let q := subdiagramCount (prependRow v σ hv)
+  have hq : 0 < q := count_pos _
+  have hq₀ : subdiagramCount μ₀ = q := hcount _
+  have hd : 0 < d := Nat.mul_pos hc (count_pos σ)
+  let cutoff := (σ.rowLen 0 + 1) * L
+  obtain ⟨s, hs, hs₁, hunit, ha⟩ :=
+    profile_unbounded_agreesAt_period_one R d (d*q) (B+cutoff) z (Nat.mul_pos hd hq) h
+  have hcop : s.Coprime (d*q) := Nat.coprime_of_mul_modEq_one 1 (by simpa only [Nat.mul_one] using hunit)
+  obtain ⟨hsd, hsq⟩ := Nat.coprime_mul_iff_right.mp hcop
+  let m := q*s
+  have hlarge : B+cutoff < m := hs.trans_le (Nat.le_mul_of_pos_left s hq)
+  have hmq₀ : m ≡ q [MOD (c*q)*L] := by
+    have h' := (hunit.of_dvd (dvd_mul_right d q)).mul_left' q
+    simpa only [d, m, mul_one, mul_left_comm q c L, mul_assoc] using h'
+  have hqa : q + firstRowSum σ = (v+1)*L := subdiagramCount_prependRow_add_firstRowSum σ hv
+  have hmodL : m ≡ q [MOD L] := hmq₀.of_dvd (dvd_mul_left L (c*q))
+  have hdiv : L ∣ m + firstRowSum σ := by
+    apply Nat.modEq_zero_iff_dvd.mp
+    exact (hmodL.add_right _).trans (Nat.modEq_zero_iff_dvd.mpr (by rw [hqa]; exact dvd_mul_left _ _))
+  have hfit : (σ.rowLen 0 + 1)*subdiagramCount σ ≤ m := by
+    change cutoff ≤ m
+    omega
+  obtain ⟨w, hw, hμw⟩ := exists_prependRow_of_affine_period σ m hfit hdiv
+  let μ := transform (prependRow w σ hw)
+  have hμM : subdiagramCount μ = m := (hcount _).trans hμw
+  have hwa := subdiagramCount_prependRow_add_firstRowSum σ hw
+  change subdiagramCount (prependRow w σ hw) + firstRowSum σ = (w+1)*L at hwa
+  rw [hμw] at hwa
+  have hwidth : w ≡ v [MOD c*q] := by
+    have hed := hmq₀.add_right (firstRowSum σ)
+    rw [hwa, hqa] at hed
+    exact Nat.ModEq.add_right_cancel' 1 (Nat.ModEq.mul_right_cancel' (count_pos σ).ne' hed)
+  have hleft : tailBase μ ≡ R.value m [MOD q] := by
+    have hqdiv : subdiagramCount μ₀ ∣ subdiagramCount μ := by rw [hq₀, hμM]; exact dvd_mul_right q s
+    have hsr : firstRowSum μ ≡ firstRowSum μ₀ [MOD subdiagramCount μ₀] := by
+      rw [hq₀]
+      exact hrow hw hv hwidth
+    simpa only [hq₀, hμM] using tailBase_agrees_at_seed_period R (μ₀ := μ₀) hseed hqdiv hsr
+  have hright : tailBase μ ≡ R.value m [MOD s] := by
+    have hsdiv : s ∣ m := dvd_mul_left s q
+    have hcast : (s : ℤ) ∣ (subdiagramCount μ : ℤ) := Int.natCast_dvd_natCast.mpr (hμM.symm ▸ hsdiv)
+    have hμ := Int.ModEq.of_dvd hcast (hscaled hw)
+    have htail : (d : ℤ) * (tailBase μ : ℤ) ≡ (d : ℤ) * (R.value s : ℤ) [ZMOD (s : ℤ)] :=
+      hμ.trans ha.symm
+    rw [← Int.natCast_mul, ← Int.natCast_mul, Int.natCast_modEq_iff] at htail
+    exact (Nat.ModEq.cancel_left_of_coprime hsd htail).trans
+      (profile_value_modEq_of_dvd R (Nat.zero_lt_of_lt hlarge) (Nat.zero_lt_of_lt hs₁) hsdiv).symm
+  have hmatch : profileMatches R μ := by
+    have he := Nat.mod_lcm hleft hright
+    rw [hsq.symm.lcm_eq_mul] at he
+    unfold Nat.ModEq at he
+    rw [Nat.mod_eq_of_lt (R.value_lt _ (Nat.zero_lt_of_lt hlarge))] at he
+    unfold profileMatches
+    rwa [hμM]
+  have hmember : μ ∈ {μ : YoungDiagram | profileMatches R μ ∧
+      subdiagramCount (prependRow v σ hv) ∣ subdiagramCount μ} :=
+    ⟨hmatch, hμM.symm ▸ dvd_mul_right q s⟩
+  have hle := hB (Set.mem_image_of_mem subdiagramCount hmember)
+  change subdiagramCount μ ≤ B at hle
+  omega
+
+/-- One matching tail extends to infinitely many when fresh moduli agree with
+the fixed first-row variance. The seed period need not be coprime to the variance scale. -/
+theorem infinite_profile_matches_of_variance_seed (R : ResidueProfile) (σ : YoungDiagram)
+    {v : ℕ} (hv : σ.rowLen 0 ≤ v) (hseed : profileMatches R (prependRow v σ hv))
+    (h : ∀ B : ℕ, ∃ s : ℕ, B < s ∧
+      s.Coprime ((2 * subdiagramCount σ) * subdiagramCount (prependRow v σ hv)) ∧
+      R.agreesAt (2 * subdiagramCount σ) (rowVarianceNumerator σ) s) :
+    {μ : YoungDiagram | profileMatches R μ ∧
+      subdiagramCount (prependRow v σ hv) ∣ subdiagramCount μ}.Infinite := by
+  apply infinite_profile_matches_of_row_extension_seed R σ 2 (rowVarianceNumerator σ) (by decide)
+    id (fun _ => rfl) (fun hw hv hm => firstRowSum_prependRow_modEq_of_width_modEq σ hw hv hm) ?_ hv hseed h
+  intro w hw
+  push_cast
+  exact tailBase_prependRow_scaled_modEq σ hw
+
+/-- One transposed matching tail extends to infinitely many when fresh moduli
+agree with the row-column covariance of the fixed diagram. -/
+theorem infinite_profile_matches_of_covariance_seed (R : ResidueProfile) (σ : YoungDiagram)
+    {v : ℕ} (hv : σ.rowLen 0 ≤ v)
+    (hseed : profileMatches R (prependRow v σ hv).transpose)
+    (h : ∀ B : ℕ, ∃ s : ℕ, B < s ∧
+      s.Coprime (subdiagramCount σ * subdiagramCount (prependRow v σ hv)) ∧
+      R.agreesAt (subdiagramCount σ) (rowColumnCovarianceNumerator σ) s) :
+    {μ : YoungDiagram | profileMatches R μ ∧
+      subdiagramCount (prependRow v σ hv) ∣ subdiagramCount μ}.Infinite := by
+  refine infinite_profile_matches_of_row_extension_seed R σ 1 (rowColumnCovarianceNumerator σ) (by decide)
+    YoungDiagram.transpose subdiagramCount_transpose ?_ ?_ hv hseed ?_
+  · intro w v m hw hv hm
+    exact firstRowSum_transpose_prependRow_modEq_of_width_modEq σ hw hv (by simpa only [one_mul] using hm)
+  · intro w hw
+    simpa only [one_mul] using tailBase_transpose_prependRow_scaled_modEq σ hw
+  · simpa only [one_mul] using h
+
+end SeedAmplification
 
 section CountableTailFamilies
 
