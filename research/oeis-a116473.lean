@@ -5698,4 +5698,227 @@ theorem shifted_exponent_divisor_lower_bound_at_two_pow (e : ℕ) :
 
 end ShiftedDivisors
 
+section DyadicExponentRepresentations
+
+private theorem exists_dyadic_tail (q d k : ℕ) (hq : 2 ≤ q) (hd : 0 < d) (hk : 0 < k) :
+    let t := 1 + d * k
+    let E := q * t + (d - 1)
+    ∃ μ : YoungDiagram, subdiagramCount μ = 2 ^ t - 1 ∧
+      tailMatches μ (2 ^ E) ∧ tailBase μ ≤ 2 ^ E := by
+  let t := 1 + d * k
+  let E := q * t + (d - 1)
+  let m := 2 ^ t - 1
+  let r := 2 ^ (d - 1)
+  have ht2 : 2 ≤ t := by
+    have hp := Nat.mul_pos hd hk
+    dsimp [t]
+    omega
+  have hm : 1 < m := by
+    have hle : 4 ≤ (2 : ℕ) ^ t := Nat.pow_le_pow_right (by decide : 0 < (2 : ℕ)) ht2
+    dsimp [m]
+    omega
+  have hmpow : m + 1 = 2 ^ t := by
+    dsimp [m]
+    rw [Nat.sub_add_cancel (Nat.pow_pos (by decide : 0 < 2))]
+  have hbase : 2 ^ t ≡ 1 [MOD m] := by
+    have hzero : m ≡ 0 [MOD m] := Nat.modEq_zero_iff_dvd.mpr dvd_rfl
+    simpa only [hmpow, zero_add] using hzero.add_right 1
+  have hpow : 2 ^ E ≡ r [MOD m] := by
+    dsimp only [E]
+    rw [mul_comm q t, pow_add, pow_mul]
+    simpa only [r, one_pow, one_mul] using (hbase.pow q).mul_right r
+  have hs : 2 * r = 2 ^ d := by
+    dsimp only [r]
+    rw [← pow_succ', Nat.sub_add_cancel hd]
+  have hminus : m - 1 = 2 * ((2 : ℕ) ^ (d * k) - 1) := by
+    dsimp only [m, t]
+    rw [pow_add, pow_one]
+    have hp := Nat.pow_pos (n := d * k) (by decide : 0 < (2 : ℕ))
+    omega
+  have hdvd : (2 * r - 1) ∣ m - 1 := by
+    rw [hs, hminus]
+    exact (Nat.pow_sub_one_dvd_pow_sub_one 2 (dvd_mul_right d k)).mul_left 2
+  let R := integerResidueProfile ((2 ^ E : ℕ) : ℤ)
+  have hR : R.value m = r % m := by
+    change ((↑(2 ^ E : ℕ) % (m : ℤ)).toNat) = _
+    rw [← Int.natCast_mod, Int.toNat_natCast]
+    exact hpow
+  obtain ⟨μ, he, hr⟩ := exists_matching_hook_of_integer_period R hm (by dsimp [r]; positivity) hdvd hR
+  have hmatch : tailMatches μ (2 ^ E) := by
+    change profileMatches (integerResidueProfile ((2 ^ E : ℕ) : ℤ)) μ at hr
+    rw [profileMatches_integer_iff, Int.natCast_modEq_iff] at hr
+    exact hr
+  refine ⟨μ, he, hmatch, ?_⟩
+  have hw := rowLen_succ_le_subdiagramCount μ
+  have hh := rowLen_succ_le_subdiagramCount μ.transpose
+  rw [YoungDiagram.rowLen_transpose, subdiagramCount_transpose, he] at hh
+  rw [he] at hw
+  have hwidth : tailWidth μ ≤ m + 1 := max_le (by omega) (by omega)
+  have htail := subdiagramCount_prependRow_add_firstRowSum μ (tailWidth_le μ)
+  change tailBase μ + firstRowSum μ = (tailWidth μ + 1) * subdiagramCount μ at htail
+  rw [he] at htail
+  have hmprod : (m + 2) * m + 1 = 2 ^ (2 * t) := by
+    rw [mul_comm 2 t, pow_mul, ← hmpow]
+    ring
+  have hE : 2 * t ≤ E := (Nat.mul_le_mul_right t hq).trans (Nat.le_add_right _ _)
+  calc
+    tailBase μ ≤ (tailWidth μ + 1) * m := by omega
+    _ ≤ (m + 2) * m := Nat.mul_le_mul_right _ (by omega)
+    _ ≤ 2 ^ (2 * t) := by omega
+    _ ≤ 2 ^ E := Nat.pow_le_pow_right (by decide) hE
+
+private theorem dyadic_representation_recovers {q d k E : ℕ} (hd : 0 < d) (hk : 0 < k)
+    (he : E = q * (1 + d * k) + (d - 1)) :
+    E / (1 + d * k) = q ∧ E % (1 + d * k) + 1 = d := by
+  have hlt : d - 1 < 1 + d * k := by
+    have hh : d ≤ d * k := by
+      simpa only [mul_one] using Nat.mul_le_mul_left d (show 1 ≤ k from hk)
+    omega
+  have hpos : 0 < 1 + d * k := by omega
+  constructor
+  · rw [he, Nat.add_comm (q * (1 + d*k)) (d - 1), Nat.add_mul_div_right _ _ hpos, Nat.div_eq_of_lt hlt, zero_add]
+  · rw [he, Nat.add_comm (q * (1 + d*k)) (d - 1), Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hlt, Nat.sub_add_cancel hd]
+
+/-- Each distinct representation of the exponent as `q*(1+d*k)+(d-1)` with
+`q ≥ 2` and `d,k ≥ 1` gives a distinct wide diagram and its transpose. -/
+theorem twice_card_dyadic_exponent_representations_le (E : ℕ) (S : Finset (ℕ × ℕ × ℕ))
+    (hS : ∀ z ∈ S, 2 ≤ z.1 ∧ 0 < z.2.1 ∧ 0 < z.2.2 ∧
+      E = z.1 * (1 + z.2.1 * z.2.2) + (z.2.1 - 1)) :
+    2 * S.card ≤ Set.ncard {μ : YoungDiagram | subdiagramCount μ = 2 ^ E} := by
+  let J := {z // z ∈ S}
+  let t (z : J) := 1 + z.val.2.1 * z.val.2.2
+  have hex (z : J) : ∃ μ : YoungDiagram, subdiagramCount μ = 2 ^ t z - 1 ∧
+      tailMatches μ (2 ^ E) ∧ tailBase μ ≤ 2 ^ E := by
+    obtain ⟨hq, hd, hk, he⟩ := hS _ z.property
+    rw [he]
+    exact exists_dyadic_tail _ _ _ hq hd hk
+  choose μ hμ using hex
+  let wide (z : J) := extendTail (2 ^ E) (μ z)
+  have hinj : Function.Injective wide := by
+    intro u v h
+    have he : μ u = μ v := by
+      have hh := congrArg dropFirstRow h
+      simpa only [wide, extendTail, dropFirstRow_prependRow] using hh
+    have hpow : (2 : ℕ) ^ t u = 2 ^ t v := by
+      have hh := congrArg subdiagramCount he
+      rw [(hμ u).1, (hμ v).1] at hh
+      have hu := Nat.pow_pos (n := t u) (by decide : 0 < (2 : ℕ))
+      have hv := Nat.pow_pos (n := t v) (by decide : 0 < (2 : ℕ))
+      omega
+    have ht := Nat.pow_right_injective (by decide : 1 < (2 : ℕ)) hpow
+    obtain ⟨_, hdu, hku, heu⟩ := hS _ u.property
+    obtain ⟨_, hdv, hkv, hev⟩ := hS _ v.property
+    obtain ⟨hqu, hru⟩ := dyadic_representation_recovers hdu hku heu
+    obtain ⟨hqv, hrv⟩ := dyadic_representation_recovers hdv hkv hev
+    change E / t u = u.val.1 at hqu
+    change E / t v = v.val.1 at hqv
+    change E % t u + 1 = u.val.2.1 at hru
+    change E % t v + 1 = v.val.2.1 at hrv
+    rw [ht] at hqu hru
+    have hq := hqu.symm.trans hqv
+    have hd := hru.symm.trans hrv
+    have hk : u.val.2.2 = v.val.2.2 := by
+      dsimp only [t] at ht
+      rw [hd] at ht
+      exact Nat.eq_of_mul_eq_mul_left hdv (Nat.add_left_cancel ht)
+    apply Subtype.ext
+    exact Prod.ext hq (Prod.ext hd hk)
+  have hcount := twice_card_le_subdiagramCount_fiber wide
+    (fun z => extendTail_count (hμ z).2.2 (hμ z).2.1)
+    (fun z => extendTail_wide (2 ^ E) (μ z)) hinj
+  rwa [Nat.card_eq_fintype_card (α := J), Fintype.card_coe] at hcount
+
+/-- Positive solutions to the cubic equation on the exponent provide a
+pointwise lower bound at powers of two. -/
+theorem twice_ncard_dyadic_cubic_representations_le (E : ℕ) :
+    2 * Set.ncard {z : ℕ × ℕ × ℕ | 2 ≤ z.1 ∧ 0 < z.2.1 ∧ 0 < z.2.2 ∧
+      E + 1 = z.1 + z.2.1 + z.1 * z.2.1 * z.2.2} ≤
+      Set.ncard {μ : YoungDiagram | subdiagramCount μ = 2 ^ E} := by
+  let box := (Finset.range (E + 1)) ×ˢ ((Finset.range (E + 1)) ×ˢ (Finset.range (E + 1)))
+  let test (z : ℕ × ℕ × ℕ) : Prop := 2 ≤ z.1 ∧ 0 < z.2.1 ∧ 0 < z.2.2 ∧
+    E + 1 = z.1 + z.2.1 + z.1 * z.2.1 * z.2.2
+  classical
+  let U := box.filter test
+  have he : (U : Set (ℕ × ℕ × ℕ)) = {z | test z} := by
+    ext ⟨q,d,k⟩
+    simp only [U, box, Finset.mem_coe, Finset.mem_filter, Finset.mem_product, Finset.mem_range,
+      Set.mem_ofPred_eq]
+    refine ⟨And.right, ?_⟩
+    rintro ⟨hq, hd, hk, h⟩
+    change 2 ≤ q at hq
+    change 0 < d at hd
+    change 0 < k at hk
+    change E + 1 = q + d + q*d*k at h
+    have hl : k ≤ q*d*k := by
+      simpa only [one_mul] using Nat.mul_le_mul_right k (show 1 ≤ q*d from Nat.mul_pos (by omega) hd)
+    exact ⟨⟨by omega, by omega, by omega⟩, hq, hd, hk, h⟩
+  change 2 * Set.ncard {z | test z} ≤ _
+  rw [← he, Set.ncard_coe_finset]
+  apply twice_card_dyadic_exponent_representations_le E U
+  intro z hz
+  obtain ⟨hq, hd, hk, h⟩ := (Finset.mem_filter.mp hz).2
+  refine ⟨hq, hd, hk, ?_⟩
+  have he' : z.1 * (1 + z.2.1 * z.2.2) = z.1 + z.1 * z.2.1 * z.2.2 := by ring
+  rw [he']
+  omega
+
+/-- Divisors of the odd part of the preceding exponent give a third bound
+for the multiplicities at powers of two. -/
+theorem oddpart_pred_exponent_divisor_lower_bound_at_two_pow {E : ℕ} (hE : 2 ≤ E) :
+    2 * ((ordCompl[2] (E - 1)).divisors.card - 1) ≤
+      Set.ncard {μ : YoungDiagram | subdiagramCount μ = 2 ^ E} := by
+  classical
+  let D := (ordCompl[2] (E - 1)).divisors
+  let S := D.erase 1
+  let f (j : ℕ) : ℕ × ℕ × ℕ := (2, (E - 1) / j, (j - 1) / 2)
+  have hodd (j : ℕ) (hj : j ∈ S) : 2 * ((j - 1) / 2) + 1 = j ∧ 1 < j := by
+    obtain ⟨hne, hmem⟩ := Finset.mem_erase.mp hj
+    have hp := Nat.pos_of_mem_divisors hmem
+    have he : (E - 1) ≠ 0 := by omega
+    have h2 : ¬ 2 ∣ j := fun ht => (Nat.not_dvd_ordCompl Nat.prime_two he)
+      (ht.trans (Nat.dvd_of_mem_divisors hmem))
+    have hm : j % 2 = 1 := by
+      by_contra hh
+      exact h2 (Nat.dvd_of_mod_eq_zero (by omega))
+    exact ⟨by omega, by omega⟩
+  have hinj : Set.InjOn f S := by
+    intro i hi j hj h
+    have hk : (i - 1) / 2 = (j - 1) / 2 := congrArg (fun z : ℕ × ℕ × ℕ => z.2.2) h
+    have hi' := (hodd i hi).1
+    have hj' := (hodd j hj).1
+    omega
+  have hc : (S.image f).card = D.card - 1 := by
+    rw [Finset.card_image_of_injOn hinj]
+    have hD : 1 ∈ D := Nat.one_mem_divisors.mpr
+      (Nat.ordCompl_pos 2 (by omega : E - 1 ≠ 0)).ne'
+    exact Finset.card_erase_of_mem hD
+  have h := twice_card_dyadic_exponent_representations_le E (S.image f) (by
+    intro z hz
+    obtain ⟨j, hj, rfl⟩ := Finset.mem_image.mp hz
+    let d := (E - 1) / j
+    let k := (j - 1) / 2
+    have hj' := (Finset.mem_erase.mp hj).2
+    have he : j * d = E - 1 :=
+      Nat.mul_div_cancel' ((Nat.dvd_of_mem_divisors hj').trans (Nat.ordCompl_dvd (E - 1) 2))
+    have hd : 0 < d := by
+      by_contra hneg
+      simp only [Nat.eq_zero_of_not_pos hneg, mul_zero] at he
+      omega
+    have hkRep : 2 * k + 1 = j := (hodd j hj).1
+    have hk : 0 < k := by
+      have := (hodd j hj).2
+      omega
+    change 2 ≤ 2 ∧ 0 < d ∧ 0 < k ∧ E = 2 * (1 + d * k) + (d - 1)
+    refine ⟨le_rfl, hd, hk, ?_⟩
+    calc
+      E = j * d + 1 := by omega
+      _ = 2 * (1 + d * k) + (d - 1) := by
+        rw [← hkRep]
+        calc
+          (2 * k + 1) * d + 1 = 2 * (d * k) + d + 1 := by ring
+          _ = _ := by omega)
+  rwa [hc] at h
+
+end DyadicExponentRepresentations
+
 end A116473FirstRow
