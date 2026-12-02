@@ -9743,15 +9743,15 @@ private theorem hookResidue_of_unit_width (m n r u : ℕ) (hn : 0 < n) (hmn : m 
     exact ((Nat.ModEq.refl _).add hRmod.symm).trans (by rw [he]; simpa using hmod.mul_right R)
   exact ⟨a,1,h,by decide,hab,hCmod,hsumMod⟩
 
-private theorem hookResidue_of_three_exception (r u e : ℕ) (he : 0 < e)
-    (hr : r%3=2) (hu : 3^e ∣ u) : HookResidue (3^e) ((3^e)^2) r u := by
+private theorem hookResidue_of_three_exception (r u e f : ℕ) (he : 0 < e) (hef : e ≤ f)
+    (hr : r%3=2) (hu : 3^e ∣ u) : HookResidue (3^e) (3^f) r u := by
   let m := (3:ℕ)^e
-  let n := m^2
+  let n := (3:ℕ)^f
   have hm : 0 < m := pow_pos (by decide) _
-  have hn : 0 < n := pow_pos hm _
+  have hn : 0 < n := pow_pos (by decide) _
   have : NeZero m := ⟨hm.ne'⟩
   have : NeZero n := ⟨hn.ne'⟩
-  have hmn : m ∣ n := dvd_pow_self _ (by decide)
+  have hmn : m ∣ n := pow_dvd_pow _ hef
   obtain ⟨H₀,hunit,hroot⟩ := hook_two_three_root r e he hr
   let H := H₀.val+m
   let L := 1+2*H
@@ -9761,9 +9761,7 @@ private theorem hookResidue_of_three_exception (r u e : ℕ) (he : 0 < e)
   have hLunit : IsUnit (L:ZMod m) := hLm ▸ hunit
   have hLn : IsUnit (L:ZMod n) := by
     have h3 := (ZMod.isUnit_natCast_iff_not_dvd_pow Nat.prime_three he).mp hLunit
-    have hn' : n=3^(e*2) := by simp [n,m,pow_mul]
-    rw [hn']
-    exact (ZMod.isUnit_natCast_iff_not_dvd_pow Nat.prime_three (by omega)).mpr h3
+    exact (ZMod.isUnit_natCast_iff_not_dvd_pow Nat.prime_three (he.trans_le hef)).mpr h3
   let A := ((u:ZMod n)+3*(H:ZMod n))*(L:ZMod n)⁻¹
   have hA : A*(L:ZMod n)=(u:ZMod n)+3*(H:ZMod n) := by
     dsimp only [A]
@@ -9817,49 +9815,70 @@ private theorem add_mul_modEq_of_dvd (x K j k : ℕ) (h : k ∣ K) : x+j*K ≡ x
   have hm : x+K*j ≡ x [MOD K] := Nat.add_modulus_mul_modEq_iff.mpr (Nat.ModEq.refl x)
   simpa only [mul_comm j K] using hm.of_dvd h
 
-private theorem hookResidue_square_prime_pow (p e r u : ℕ) (hp : p.Prime) (he : 0 < e)
-    (hu : p^e ∣ u) : HookResidue (p^e) ((p^e)^2) r u := by
+private theorem hookResidue_modulus_one (n r u : ℕ) (hn : 0 < n) : HookResidue 1 n r u := by
+  have hc : (2*(1+n)-1).Coprime n := by
+    apply Nat.isCoprime_iff_coprime.mp
+    refine ⟨1,-2,?_⟩
+    rw [show 2*(1+n)-1=2*n+1 by omega]
+    push_cast
+    ring
+  obtain ⟨a,b,h,hb,hab,hM,_⟩ := hookResidue_of_unit_width 1 n 1 u hn (one_dvd _) (one_dvd _) hc
+  exact ⟨a,b,h,hb,hab,hM,Nat.modEq_one⟩
+
+private theorem hookResidue_prime_pow (p e f r u : ℕ) (hp : p.Prime)
+    (he : 0 < e) (hef : e ≤ f) (hu : p^e ∣ u) : HookResidue (p^e) (p^f) r u := by
   let m := p^e
-  let n := m^2
-  have hmn : m ∣ n := dvd_pow_self _ (by decide)
-  have hn : 0 < n := pow_pos (pow_pos hp.pos _) _
+  let n := p^f
+  have hmn : m ∣ n := pow_dvd_pow _ hef
+  have hn : 0 < n := pow_pos hp.pos _
   have hpn : p ∣ n := (dvd_pow_self p he.ne').trans hmn
   by_cases hp2 : p=2
   · subst p
     apply hookResidue_of_unit_width m n r u hn hmn hu
     have hodd : ¬ 2 ∣ 2*(r+n)-1 := by omega
-    exact ((Nat.prime_two.coprime_iff_not_dvd.mpr hodd).symm.pow_right e).pow_right 2
+    exact (Nat.prime_two.coprime_iff_not_dvd.mpr hodd).symm.pow_right f
   by_cases hp3 : p=3
   · subst p
     by_cases hr : r%3=2
-    · exact hookResidue_of_three_exception r u e he hr hu
+    · exact hookResidue_of_three_exception r u e f he hef hr hu
     apply hookResidue_of_unit_width m n r u hn hmn hu
     have hm0 : n%3=0 := Nat.mod_eq_zero_of_dvd hpn
     have hw : ¬ 3 ∣ 2*(r+n)-1 := by omega
-    exact ((Nat.prime_three.coprime_iff_not_dvd.mpr hw).symm.pow_right e).pow_right 2
+    exact (Nat.prime_three.coprime_iff_not_dvd.mpr hw).symm.pow_right f
   have h6 : p.Coprime 6 := hp.coprime_iff_not_dvd.mpr (by
     rw [show (6:ℕ)=2*3 by decide,hp.dvd_mul]
     exact not_or.mpr ⟨fun h => hp2 ((Nat.prime_dvd_prime_iff_eq hp Nat.prime_two).mp h),
       fun h => hp3 ((Nat.prime_dvd_prime_iff_eq hp Nat.prime_three).mp h)⟩)
-  exact hookResidue_of_coprime_six m n r u hn ((h6.pow_left e).pow_left 2) hmn hu
+  exact hookResidue_of_coprime_six m n r u hn (h6.pow_left f) hmn hu
 
 set_option maxHeartbeats 600000 in
-private theorem hookResidue_square_modulus (m r u : ℕ) (hm : 0 < m) (hu : m ∣ u) :
-    HookResidue m (m^2) r u := by
-  induction m using Nat.recOnPosPrimePosCoprime with
+private theorem hookResidue_modulus (m n r u : ℕ) (hn : 0 < n) (hmn : m ∣ n) (hu : m ∣ u) :
+    HookResidue m n r u := by
+  induction n using Nat.recOnPosPrimePosCoprime generalizing m with
   | zero => omega
-  | one => exact ⟨1,1,0,le_rfl,(hook_width_le_iff _ _ _ _).mpr le_rfl,by simpa only [one_pow] using Nat.modEq_one, Nat.modEq_one⟩
-  | prime_pow p e hp he => exact hookResidue_square_prime_pow p e r u hp he hu
+  | one =>
+    have hm : m=1 := Nat.dvd_one.mp hmn
+    subst m
+    exact hookResidue_modulus_one 1 r u hn
+  | prime_pow p f hp hf =>
+    obtain ⟨e,hef,rfl⟩ := (Nat.dvd_prime_pow hp).mp hmn
+    by_cases he : e=0
+    · subst e
+      exact hookResidue_modulus_one _ r u hn
+    · exact hookResidue_prime_pow p e f r u hp (by omega) hef hu
   | coprime s t hs ht hst ihs iht =>
     have hs0 : 0 < s := by omega
     have ht0 : 0 < t := by omega
-    obtain ⟨a,b,h,hb,hab,hC,hS⟩ := ihs hs0 ((dvd_mul_right s t).trans hu)
-    obtain ⟨a',b',h',hb',hab',hC',hS'⟩ := iht ht0 ((dvd_mul_left t s).trans hu)
-    let K := hookMomentPrecision (s^2)
-    let L := hookMomentPrecision (t^2)
-    have hKL : K.Coprime L := hookMomentPrecision_coprime ((hst.pow_left 2).pow_right 2)
-    have hK : 0 < K := hookMomentPrecision_pos (pow_pos hs0 _)
-    have hL : 0 < L := hookMomentPrecision_pos (pow_pos ht0 _)
+    have hsdiv := Nat.gcd_dvd_right m s
+    have htdiv := Nat.gcd_dvd_right m t
+    have hsplit := (Nat.gcd_mul_gcd_eq_iff_dvd_mul_of_coprime hst).mpr hmn
+    obtain ⟨a,b,h,hb,hab,hC,hS⟩ := ihs (m.gcd s) hs0 hsdiv ((Nat.gcd_dvd_left m s).trans hu)
+    obtain ⟨a',b',h',hb',hab',hC',hS'⟩ := iht (m.gcd t) ht0 htdiv ((Nat.gcd_dvd_left m t).trans hu)
+    let K := hookMomentPrecision s
+    let L := hookMomentPrecision t
+    have hKL : K.Coprime L := hookMomentPrecision_coprime hst
+    have hK : 0 < K := hookMomentPrecision_pos hs0
+    have hL : 0 < L := hookMomentPrecision_pos ht0
     let a₀ := Nat.chineseRemainder hKL a a'
     let b₀ := Nat.chineseRemainder hKL b b'
     let h₀ := Nat.chineseRemainder hKL h h'
@@ -9873,37 +9892,35 @@ private theorem hookResidue_square_modulus (m r u : ℕ) (hm : 0 < m) (hu : m �
       dsimp only [A]
       omega
     have hfit := (hook_width_le_iff A B H hB).mpr hBA
-    have hsC := prepend_hook_moments_modEq (s^2) A B H a b h (pow_pos hs0 _) hB hb hfit hab
+    have hsC := prepend_hook_moments_modEq s A B H a b h hs0 hB hb hfit hab
       ((add_mul_modEq_of_dvd _ _ _ _ (dvd_mul_right K L)).trans a₀.property.1)
       (by simpa only [one_mul] using
         (add_mul_modEq_of_dvd b₀.val (K*L) 1 K (dvd_mul_right K L)).trans b₀.property.1)
       h₀.property.1
-    have htC := prepend_hook_moments_modEq (t^2) A B H a' b' h' (pow_pos ht0 _) hB hb' hfit hab'
+    have htC := prepend_hook_moments_modEq t A B H a' b' h' ht0 hB hb' hfit hab'
       ((add_mul_modEq_of_dvd _ _ _ _ (dvd_mul_left L K)).trans a₀.property.2)
       (by simpa only [one_mul] using
         (add_mul_modEq_of_dvd b₀.val (K*L) 1 L (dvd_mul_left L K)).trans b₀.property.2)
       h₀.property.2
     refine ⟨A,B,H,hB,hfit,?_,?_⟩
-    · rw [mul_pow]
-      exact (Nat.modEq_and_modEq_iff_modEq_mul ((hst.pow_left 2).pow_right 2)).mp
-        ⟨hsC.1.trans hC,htC.1.trans hC'⟩
-    · exact (Nat.modEq_and_modEq_iff_modEq_mul hst).mp
-        ⟨(((hsC.2.of_dvd (dvd_pow_self s (by decide))).add_right r).trans hS),
-         (((htC.2.of_dvd (dvd_pow_self t (by decide))).add_right r).trans hS')⟩
+    · exact (Nat.modEq_and_modEq_iff_modEq_mul hst).mp ⟨hsC.1.trans hC,htC.1.trans hC'⟩
+    · rw [← hsplit]
+      exact (Nat.modEq_and_modEq_iff_modEq_mul (hst.gcd_both m m)).mp
+        ⟨(((hsC.2.of_dvd hsdiv).add_right r).trans hS),
+         (((htC.2.of_dvd htdiv).add_right r).trans hS')⟩
 
 /-- At every positive modulus, a prescribed residue can be realized by infinitely
 many tails with at most one box in every row after the first two. A multiple of
-the modulus prescribes their period class modulo its square. -/
-theorem infinite_local_tail_residues_square_period_class (m r u : ℕ) (hm : 0 < m) (hu : m ∣ u) :
-    {μ : YoungDiagram | μ.rowLen 2 ≤ 1 ∧ subdiagramCount μ ≡ u [MOD m^2] ∧
+the modulus prescribes their period class modulo any larger multiple. -/
+theorem infinite_local_tail_residues_arbitrary_period_class (m n r u : ℕ)
+    (hn : 0 < n) (hmn : m ∣ n) (hu : m ∣ u) :
+    {μ : YoungDiagram | μ.rowLen 2 ≤ 1 ∧ subdiagramCount μ ≡ u [MOD n] ∧
       tailBase μ ≡ r [MOD m]}.Infinite := by
   intro hf
   obtain ⟨Bound,hBound⟩ := (hf.image fun μ => μ.rowLen 0).bddAbove
-  obtain ⟨a,b,h,hb,hab,hC,hS⟩ := hookResidue_square_modulus m r u hm hu
-  let n := m^2
+  obtain ⟨a,b,h,hb,hab,hC,hS⟩ := hookResidue_modulus m n r u hn hmn hu
   let K := hookMomentPrecision n
   let A := a+(Bound+1)*K
-  have hn : 0 < n := pow_pos hm _
   have hK : 0 < K := hookMomentPrecision_pos hn
   have hlarge : Bound < A := by
     have hh := Nat.le_mul_of_pos_right (Bound+1) hK
@@ -9915,18 +9932,23 @@ theorem infinite_local_tail_residues_square_period_class (m r u : ℕ) (hm : 0 <
   have hEq := prepend_hook_moments_modEq n A b h a b h hn hb hb hfit hab
     (add_mul_modEq_of_dvd _ _ _ _ dvd_rfl) (Nat.ModEq.refl _) (Nat.ModEq.refl _)
   have hM : subdiagramCount μ ≡ u [MOD n] := hEq.1.trans hC
-  have hmn : m ∣ n := dvd_pow_self _ (by decide)
   have hd : m ∣ subdiagramCount μ := Nat.modEq_zero_iff_dvd.mp
     ((hM.of_dvd hmn).trans (Nat.modEq_zero_iff_dvd.mpr hu))
   have hr : tailBase μ ≡ r [MOD m] := (tail_residue_iff_firstRowSum hd).mpr
     (((hEq.2.of_dvd hmn).add_right r).trans hS)
   have hshape := rowLen_two_prepend_hook_le A b h hb hfit
-  have hx : μ ∈ {μ : YoungDiagram | μ.rowLen 2 ≤ 1 ∧ subdiagramCount μ ≡ u [MOD m^2] ∧
+  have hx : μ ∈ {μ : YoungDiagram | μ.rowLen 2 ≤ 1 ∧ subdiagramCount μ ≡ u [MOD n] ∧
       tailBase μ ≡ r [MOD m]} := ⟨hshape,hM,hr⟩
   have hle := hBound (Set.mem_image_of_mem (fun μ => μ.rowLen 0) hx)
   change (prependRow A σ hfit).rowLen 0 ≤ Bound at hle
   rw [rowLen_prependRow] at hle
   omega
+
+/-- A multiple of the smaller modulus can prescribe a period class modulo its square. -/
+theorem infinite_local_tail_residues_square_period_class (m r u : ℕ) (hm : 0 < m) (hu : m ∣ u) :
+    {μ : YoungDiagram | μ.rowLen 2 ≤ 1 ∧ subdiagramCount μ ≡ u [MOD m^2] ∧
+      tailBase μ ≡ r [MOD m]}.Infinite :=
+  infinite_local_tail_residues_arbitrary_period_class m (m^2) r u (pow_pos hm _) (dvd_pow_self m (by decide)) hu
 
 end HookLocalResidues
 
