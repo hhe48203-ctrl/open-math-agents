@@ -6104,4 +6104,232 @@ theorem twice_ncard_cubic_arm_representations_le_dyadic {n : ℕ} (hn : 0 < n) :
 
 end CubicFibers
 
+section CubicPeriodObstruction
+
+open scoped Nat
+
+private theorem pow_two_mod_seven (a : ℕ) :
+    (2 ^ a : ℕ) % 7 = 1 ∨ (2 ^ a : ℕ) % 7 = 2 ∨ (2 ^ a : ℕ) % 7 = 4 := by
+  induction a with
+  | zero => decide
+  | succ a ih =>
+    rw [pow_succ, Nat.mul_mod]
+    rcases ih with h | h | h <;> rw [h] <;> decide
+
+private theorem cubicArm_period_le_of_shift_divisibility {u L a d : ℕ}
+    (hu : 0 < u) (hL : 0 < L) (hm : 1 + u * L = 2 ^ a * d)
+    (hodd : d ∣ u + 2) (htwo : 0 < a → (2 ^ (a + 1) : ℕ) ∣ u + 7) :
+    1 + u * L ≤ 28 := by
+  have hdle : d ≤ u + 2 := Nat.le_of_dvd (by omega) hodd
+  by_cases ha : a = 0
+  · rw [ha, pow_zero, one_mul] at hm
+    by_cases hL1 : L = 1
+    · have hdu : d ∣ u + 1 := by simpa [hL1, add_comm] using (show d ∣ 1 + u * L from hm ▸ dvd_rfl)
+      have hd1 : d ∣ 1 := by
+        simpa using Nat.dvd_sub hodd hdu
+      have he : d = 1 := Nat.dvd_one.mp hd1
+      omega
+    have hmul : 2 * u ≤ u * L := by
+      simpa only [mul_comm 2 u] using Nat.mul_le_mul_left u (show 2 ≤ L by omega)
+    omega
+  have hap : 0 < a := by omega
+  let A : ℕ := 2 ^ a
+  let B : ℕ := 2 ^ (a + 1)
+  have hAB : B = 2 * A := by dsimp [B,A]; rw [pow_succ']
+  have hB_even : B % 2 = 0 := by omega
+  have hB : 4 ≤ B := Nat.pow_le_pow_right (by decide : 0 < 2) (by omega : 2 ≤ a + 1)
+  have hBdvd : B ∣ u + 7 := htwo hap
+  have hBle : B ≤ u + 7 := Nat.le_of_dvd (by omega) hBdvd
+  have hu_odd : u % 2 = 1 := by
+    have hev : 2 ∣ 1 + u * L := by
+      rw [hm]
+      exact ((dvd_pow_self _ hap.ne').mul_right d)
+    have hm2 := Nat.mod_eq_zero_of_dvd hev
+    rw [Nat.add_mod, Nat.mul_mod] at hm2
+    by_contra hn
+    have h0 : u % 2 = 0 := by omega
+    simp [h0] at hm2
+  have hub : u ≤ 6 := by
+    by_contra! hlu
+    obtain ⟨t, ht⟩ := hodd
+    have htp : 0 < t := by
+      by_contra! hh
+      rw [show t = 0 by omega, mul_zero] at ht
+      omega
+    have htl : t ≤ u + 2 := Nat.le_of_dvd (by omega) ⟨d, by rwa [mul_comm t d]⟩
+    have ht_odd : t % 2 = 1 := by
+      by_contra hn
+      have h0 : t % 2 = 0 := by omega
+      have hh := congrArg (· % 2) ht
+      rw [Nat.mul_mod d t, h0] at hh
+      simp at hh
+      omega
+    have hm' : 1 + u * L = A * d := hm
+    have hcalc : 1 + (u : ℤ) * L = (A : ℤ) * d := by exact_mod_cast hm'
+    have htcast : (u : ℤ) + 2 = (d : ℤ) * t := by exact_mod_cast ht
+    have hBcast : (B : ℤ) = 2 * (A : ℤ) := by exact_mod_cast hAB
+    have he : (B : ℤ) - t = (u : ℤ) * ((L : ℤ) * t - A) := by
+      linear_combination -t*hcalc + A*htcast + hBcast
+    let q : ℤ := (L : ℤ) * t - A
+    have huZ : 0 < (u : ℤ) := by exact_mod_cast hu
+    have hlow : -(u : ℤ) < (u : ℤ) * q := by
+      rw [← he]
+      omega
+    have hhigh : (u : ℤ) * q < 2 * (u : ℤ) := by
+      rw [← he]
+      omega
+    have hqlo : -1 < q := by
+      by_contra! hneg
+      nlinarith only [hlow, mul_nonneg huZ.le (show 0 ≤ -1 - q by omega)]
+    have hqhi : q < 2 := by
+      by_contra! hge
+      nlinarith only [hhigh, mul_nonneg huZ.le (show 0 ≤ q - 2 by omega)]
+    have hqne : q ≠ 0 := by
+      intro hz
+      change (L : ℤ) * t - A = 0 at hz
+      rw [hz, mul_zero] at he
+      omega
+    have hq1 : q = 1 := by omega
+    change (L : ℤ) * t - A = 1 at hq1
+    rw [hq1, mul_one] at he
+    have hEt : B = u + t := by omega
+    have hE : u + 7 = B := by
+      obtain ⟨j, hj⟩ := hBdvd
+      have hj1 : j = 1 := by
+        by_contra hj1
+        have hjne : j ≠ 0 := by rintro rfl; simp at hj
+        have hle := Nat.mul_le_mul_left B (show 2 ≤ j by omega)
+        omega
+      simpa [hj1] using hj
+    have ht7 : t = 7 := by omega
+    rw [ht7] at ht
+    have hmod := congrArg (· % 7) ht
+    rw [Nat.mul_mod, Nat.mod_self, mul_zero, Nat.zero_mod] at hmod
+    have hm7 := pow_two_mod_seven (a + 1)
+    change B % 7 = 1 ∨ B % 7 = 2 ∨ B % 7 = 4 at hm7
+    omega
+  have hA : A ≤ 4 := by
+    by_contra! hn
+    have hae : 3 ≤ a := by
+      by_contra! hh
+      exact (not_le_of_gt hn) (Nat.pow_le_pow_right (by decide : 0 < 2) (show a ≤ 2 by omega))
+    have hp : 8 ≤ A := Nat.pow_le_pow_right (by decide : 0 < 2) hae
+    omega
+  calc
+    1 + u * L = A * d := hm
+    _ ≤ 4 * 7 := Nat.mul_le_mul hA (by omega)
+    _ = 28 := by decide
+
+private theorem exists_large_count_with_cubic_period_obstruction (B X : ℕ) :
+    ∃ n : ℕ, X ≤ n ∧ (∀ d ≤ B, ¬ 2 ∣ d → d ∣ 2*n+1) ∧
+      ∀ u v L : ℕ, 0 < u → 0 < L → (u + v) % 2 = 1 →
+        2 * n = 1 + u + v + u * v * L → 1 + u * L ≤ B → 1 + u * L ≤ 28 := by
+  let D := (Finset.range (B + 1)).filter fun d => ¬ 2 ∣ d
+  let M := ∏ d ∈ D, d
+  let K : ℕ := 2 ^ (B + 3)
+  have hK : 3 ≤ K := (show 3 ≤ 2 ^ 3 by decide).trans
+    (Nat.pow_le_pow_right (by decide) (by omega))
+  have hMcop : Nat.Coprime 2 M := Nat.coprime_prod_right_iff.mpr fun d hd =>
+    Nat.prime_two.coprime_iff_not_dvd.mpr (Finset.mem_filter.mp hd).2
+  have hMpos : 0 < M := Finset.prod_pos fun d hd =>
+    Nat.pos_of_ne_zero fun he => (Finset.mem_filter.mp hd).2 (he ▸ dvd_zero 2)
+  have hModd : M % 2 = 1 := by
+    by_contra hn
+    exact (Nat.prime_two.coprime_iff_not_dvd.mp hMcop) (Nat.dvd_of_mod_eq_zero (by omega))
+  let s := (Nat.chineseRemainder (hMcop.pow_left (B + 3)) (K - 3) (M / 2))
+  let n := s.val + (K * M) * X
+  have hKn : K ∣ n + 3 := by
+    have hs : s.val + 3 ≡ K [MOD K] := by
+      simpa only [Nat.sub_add_cancel hK] using s.property.1.add_right 3
+    have hs' := Nat.modEq_zero_iff_dvd.mp (hs.trans (Nat.modEq_zero_iff_dvd.mpr dvd_rfl))
+    have hx : K ∣ (K*M)*X := by exact (dvd_mul_right K M).mul_right X
+    have hh := Nat.dvd_add hs' hx
+    simpa only [n, add_right_comm s.val 3 ((K*M)*X)] using hh
+  have hMn : M ∣ 2*n + 1 := by
+    have hs : 2*s.val+1 ≡ M [MOD M] := by
+      simpa only [show 2*(M/2)+1 = M by omega] using
+        (s.property.2.mul_left 2).add_right 1
+    have hs' := Nat.modEq_zero_iff_dvd.mp (hs.trans (Nat.modEq_zero_iff_dvd.mpr dvd_rfl))
+    have hx : M ∣ 2*((K*M)*X) := ((dvd_mul_left M K).mul_right X).mul_left 2
+    have hh := Nat.dvd_add hs' hx
+    simpa only [n, Nat.mul_add, add_right_comm (2*s.val) 1 (2*((K*M)*X))] using hh
+  refine ⟨n, ?_, ?_, ?_⟩
+  · have hprod : 0 < K*M := Nat.mul_pos (by omega) hMpos
+    have hx : X ≤ (K*M)*X := by simpa only [one_mul] using Nat.mul_le_mul_right X (show 1 ≤ K*M from hprod)
+    exact hx.trans (Nat.le_add_left _ _)
+  · intro d hd hodd
+    exact (Finset.dvd_prod_of_mem id (Finset.mem_filter.mpr
+      ⟨Finset.mem_range.mpr (by omega), hodd⟩ : d ∈ D)).trans hMn
+  intro u v L hu hL hparity he hB
+  let m := 1 + u * L
+  let a := m.factorization 2
+  let d := ordCompl[2] m
+  have hmp : 0 < m := by dsimp [m]; omega
+  have hm : m = 2 ^ a * d := (Nat.ordProj_mul_ordCompl_eq_self m 2).symm
+  have hdm : d ∣ m := Nat.ordCompl_dvd m 2
+  have hdD : d ∈ D := Finset.mem_filter.mpr ⟨Finset.mem_range.mpr
+    (by have := Nat.le_of_dvd hmp hdm; omega), Nat.not_dvd_ordCompl Nat.prime_two hmp.ne'⟩
+  have hdM : d ∣ M := Finset.dvd_prod_of_mem id hdD
+  have he' : 2*n = 1+u+v*m := by dsimp [m]; linear_combination he
+  have hodd : d ∣ u + 2 := by
+    have h := Nat.dvd_sub (hdM.trans hMn) (hdm.mul_left v)
+    rwa [show 2*n+1-v*m = u+2 by omega] at h
+  apply cubicArm_period_le_of_shift_divisibility hu hL hm hodd
+  intro ha
+  have hAm : 2 ^ a ∣ m := by rw [hm]; exact dvd_mul_right _ _
+  have hev : 2 ∣ m := (dvd_pow_self 2 ha.ne').trans hAm
+  have hu_odd : u % 2 = 1 := by
+    have hh := Nat.mod_eq_zero_of_dvd hev
+    change (1 + u * L) % 2 = 0 at hh
+    rw [Nat.add_mod, Nat.mul_mod] at hh
+    by_contra hn
+    have hz : u % 2 = 0 := by omega
+    simp [hz] at hh
+  have hv : 2 ∣ v := Nat.dvd_of_mod_eq_zero (by omega)
+  have h2m : (2 ^ (a+1) : ℕ) ∣ v*m := by
+    rw [pow_succ']
+    exact mul_dvd_mul hv hAm
+  have haB : a+1 ≤ B+3 := by
+    have ha' := Nat.lt_pow_self (n := a) (by decide : 1 < 2)
+    have ham' := Nat.le_of_dvd hmp hAm
+    omega
+  have h2K : (2 ^ (a+1) : ℕ) ∣ K := pow_dvd_pow 2 haB
+  have h2n : (2 ^ (a+1) : ℕ) ∣ 2*(n+3) := (h2K.trans hKn).mul_left 2
+  have h := Nat.dvd_sub h2n h2m
+  rwa [show 2*(n+3)-v*m = u+7 by omega] at h
+
+/-- For any cutoff, arbitrarily large counts avoid all cubic progressions whose
+period parameter lies strictly between 28 and the cutoff. -/
+theorem exists_large_count_avoiding_cubic_periods (B X : ℕ) :
+    ∃ n : ℕ, X ≤ n ∧ ∀ u v L : ℕ, 0 < u → 0 < L → (u + v) % 2 = 1 →
+      2 * n = 1 + u + v + u * v * L → 1 + u * L ≤ B → 1 + u * L ≤ 28 := by
+  obtain ⟨n, hn, _, hperiod⟩ := exists_large_count_with_cubic_period_obstruction B X
+  exact ⟨n, hn, hperiod⟩
+
+open Filter in
+/-- Even on a sequence avoiding all these cubic progressions in successively larger
+ranges, the full diagram multiplicities tend to infinity. -/
+theorem exists_growing_fibers_avoiding_cubic_periods :
+    ∃ f : ℕ → ℕ,
+      Tendsto (fun B => Set.ncard {μ : YoungDiagram | subdiagramCount μ = f B}) atTop atTop ∧
+      ∀ B u v L : ℕ, 0 < u → 0 < L → (u + v) % 2 = 1 →
+        2 * f B = 1 + u + v + u * v * L → 1 + u * L ≤ B → 1 + u * L ≤ 28 := by
+  choose f hf using fun B => exists_large_count_with_cubic_period_obstruction B B
+  refine ⟨f, ?_, fun B => (hf B).2.2⟩
+  apply tendsto_fiber_of_eventual_tail_matches (infinite_negative_half_residue_matches 1 (by decide))
+  · refine tendsto_atTop.mpr fun k => ?_
+    filter_upwards [eventually_ge_atTop k] with B hB
+    exact hB.trans (hf B).1
+  · rintro μ ⟨hc, hm⟩
+    filter_upwards [eventually_ge_atTop (subdiagramCount μ)] with B hB
+    apply tailMatches_of_scaled_modEq hc hm
+    apply Int.modEq_iff_dvd.mpr
+    have h := (hf B).2.1 _ hB (Nat.prime_two.coprime_iff_not_dvd.mp hc.symm)
+    have hZ : (subdiagramCount μ : ℤ) ∣ 2 * (f B : ℤ) + 1 := by exact_mod_cast h
+    change (subdiagramCount μ : ℤ) ∣ -(1 : ℤ) - 2 * (f B : ℤ)
+    rw [show -(1 : ℤ) - 2 * (f B : ℤ) = -(2 * (f B : ℤ) + 1) by ring]
+    exact dvd_neg.mpr hZ
+
+end CubicPeriodObstruction
+
 end A116473FirstRow
