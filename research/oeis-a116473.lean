@@ -4111,4 +4111,487 @@ theorem finite_profile_matches_bounds_oddPart_bottomWidth (R : ResidueProfile)
 
 end BottomWidthDivisibility
 
+section FirstRowVariance
+
+/-- The sum of squared first-row lengths among the subdiagrams. -/
+noncomputable def firstRowSquareSum (μ : YoungDiagram) : ℕ :=
+  ∑ ν ∈ subdiagramFinset μ, (ν.rowLen 0) ^ 2
+
+private theorem two_sum_width_interval_add_sq (a w : ℕ) (ha : a ≤ w) :
+    2 * (∑ k ∈ Finset.Ico a (w + 1), k) + a ^ 2 = w * (w + 1) + a := by
+  have h := Finset.sum_range_add_sum_Ico id (ha.trans (Nat.le_succ _))
+  have hs := congrArg (fun x : ℕ => x * 2) h
+  dsimp only [id] at hs
+  rw [Nat.add_mul, Finset.sum_range_id_mul_two, Finset.sum_range_id_mul_two,
+    Nat.succ_sub_one, mul_comm (w + 1) w] at hs
+  have he : a * (a - 1) + a = a ^ 2 := by
+    cases a with
+    | zero => simp
+    | succ a => simp only [Nat.add_sub_cancel]; ring
+  simp only [Nat.succ_eq_add_one] at hs
+  rw [Nat.mul_comm 2]
+  omega
+
+private theorem firstRowSum_prependRow_moment (σ : YoungDiagram) {w : ℕ} (hw : σ.rowLen 0 ≤ w) :
+    2 * firstRowSum (prependRow w σ hw) + firstRowSquareSum σ =
+      w * (w + 1) * subdiagramCount σ + firstRowSum σ := by
+  classical
+  let s := subdiagramFinset σ
+  have h : firstRowSum (prependRow w σ hw) =
+      ∑ ν ∈ s, ∑ k ∈ Finset.Ico (ν.rowLen 0) (w + 1), k := by
+    rw [firstRowSum_prependRow]
+    calc
+      _ = ∑ k ∈ Finset.range (w + 1), ∑ ν ∈ s, if ν.rowLen 0 ≤ k then k else 0 := by
+        apply Finset.sum_congr rfl
+        intro k _
+        rw [← card_subdiagramFinset, subdiagramFinset_capWidth, ← Finset.sum_filter]
+        simp [s, mul_comm]
+      _ = ∑ ν ∈ s, ∑ k ∈ Finset.range (w + 1), if ν.rowLen 0 ≤ k then k else 0 :=
+        Finset.sum_comm
+      _ = _ := by
+        apply Finset.sum_congr rfl
+        intro ν _
+        rw [← Finset.sum_filter]
+        congr 1
+        ext k
+        simp [and_comm]
+  rw [h, firstRowSquareSum, firstRowSum, ← card_subdiagramFinset]
+  change 2 * (∑ ν ∈ s, ∑ k ∈ Finset.Ico (ν.rowLen 0) (w + 1), k) +
+      (∑ ν ∈ s, (ν.rowLen 0) ^ 2) = w * (w + 1) * s.card + (∑ ν ∈ s, ν.rowLen 0)
+  rw [Finset.mul_sum, ← Finset.sum_add_distrib]
+  calc
+    _ = ∑ ν ∈ s, (w * (w + 1) + ν.rowLen 0) := by
+      apply Finset.sum_congr rfl
+      intro ν hν
+      exact two_sum_width_interval_add_sq _ _ ((rowLen_mono (mem_subdiagramFinset.mp hν) 0).trans hw)
+    _ = _ := by rw [Finset.sum_add_distrib]; simp [mul_comm]
+
+/-- The numerator of the residue for all new tails with fixed rows below their first row. -/
+noncomputable def rowVarianceNumerator (σ : YoungDiagram) : ℤ :=
+  (subdiagramCount σ : ℤ) * firstRowSquareSum σ - (firstRowSum σ : ℤ) ^ 2
+
+private theorem firstRowSum_variance_factorization (σ : YoungDiagram) {w : ℕ} (hw : σ.rowLen 0 ≤ w) :
+    let μ := prependRow w σ hw
+    2 * (subdiagramCount σ : ℤ) * (firstRowSum μ : ℤ) + rowVarianceNumerator σ =
+      (subdiagramCount μ : ℤ) * ((w : ℤ) * (subdiagramCount σ : ℤ) + (firstRowSum σ : ℤ)) := by
+  let μ := prependRow w σ hw
+  have hC : (subdiagramCount μ : ℤ) + (firstRowSum σ : ℤ) =
+      ((w : ℤ) + 1) * (subdiagramCount σ : ℤ) := by
+    exact_mod_cast subdiagramCount_prependRow_add_firstRowSum σ hw
+  have hS : 2 * (firstRowSum μ : ℤ) + (firstRowSquareSum σ : ℤ) =
+      (w : ℤ) * ((w : ℤ) + 1) * (subdiagramCount σ : ℤ) + (firstRowSum σ : ℤ) := by
+    exact_mod_cast firstRowSum_prependRow_moment σ hw
+  dsimp only [rowVarianceNumerator]
+  linear_combination (subdiagramCount σ : ℤ) * hS -
+    ((w : ℤ) * (subdiagramCount σ : ℤ) + (firstRowSum σ : ℤ)) * hC
+
+/-- Once a row is added to a fixed diagram, multiplying its resulting tail residue by
+twice the old count gives the numerator of the old first-row variance. -/
+theorem tailBase_prependRow_scaled_modEq (σ : YoungDiagram) {w : ℕ} (hw : σ.rowLen 0 ≤ w) :
+    let μ := prependRow w σ hw
+    2 * (subdiagramCount σ : ℤ) * (tailBase μ : ℤ) ≡ rowVarianceNumerator σ
+      [ZMOD (subdiagramCount μ : ℤ)] := by
+  let μ := prependRow w σ hw
+  have hdiv : (subdiagramCount μ : ℤ) ∣
+      2 * (subdiagramCount σ : ℤ) * (firstRowSum μ : ℤ) - -rowVarianceNumerator σ :=
+    ⟨(w : ℤ) * (subdiagramCount σ : ℤ) + (firstRowSum σ : ℤ),
+      by simpa only [sub_neg_eq_add] using firstRowSum_variance_factorization σ hw⟩
+  simpa only [neg_neg] using tailBase_scaled_modEq μ hdiv
+
+/-- With all but the first two rows fixed, an exact subdiagram count is equivalent
+to a factorization of an affine function of that count. -/
+theorem subdiagramCount_prependTwoRows_eq_iff_factorization (σ : YoungDiagram) {u w : ℕ}
+    (hu : σ.rowLen 0 ≤ u) (hw : u ≤ w) (n : ℕ) :
+    let μ := prependRow u σ hu
+    let ν := prependRow w μ ((rowLen_prependRow _ _).le.trans hw)
+    subdiagramCount ν = n ↔
+      2 * (subdiagramCount σ : ℤ) * (n : ℤ) - rowVarianceNumerator σ =
+        (subdiagramCount μ : ℤ) *
+          ((2 * ((w : ℤ) + 1) - (u : ℤ)) * (subdiagramCount σ : ℤ) - (firstRowSum σ : ℤ)) := by
+  let μ := prependRow u σ hu
+  let ν := prependRow w μ ((rowLen_prependRow _ _).le.trans hw)
+  let L : ℤ := subdiagramCount σ
+  let S : ℤ := firstRowSum σ
+  let F : ℤ := rowVarianceNumerator σ
+  have hcount : (subdiagramCount ν : ℤ) + (firstRowSum μ : ℤ) =
+      ((w : ℤ) + 1) * (subdiagramCount μ : ℤ) := by
+    exact_mod_cast subdiagramCount_prependRow_add_firstRowSum μ
+      ((rowLen_prependRow _ _).le.trans hw)
+  have hvar := firstRowSum_variance_factorization σ hu
+  have hproduct : 2 * L * (subdiagramCount ν : ℤ) - F =
+      (subdiagramCount μ : ℤ) * ((2 * ((w : ℤ) + 1) - (u : ℤ)) * L - S) := by
+    dsimp only [L, S, F]
+    linear_combination 2 * (subdiagramCount σ : ℤ) * hcount - hvar
+  change subdiagramCount ν = n ↔
+    2 * L * (n : ℤ) - F =
+      (subdiagramCount μ : ℤ) * ((2 * ((w : ℤ) + 1) - (u : ℤ)) * L - S)
+  constructor
+  · intro h
+    rwa [h] at hproduct
+  · intro h
+    have hp : 0 < L := by dsimp [L]; exact_mod_cast count_pos σ
+    have he : 2 * L * ((subdiagramCount ν : ℤ) - (n : ℤ)) = 0 := by
+      linear_combination hproduct - h
+    have hsub := (mul_eq_zero.mp he).resolve_left (by positivity)
+    exact_mod_cast sub_eq_zero.mp hsub
+
+/-- Conditions on a factor pair that realize two ordered rows above a fixed diagram. -/
+structure AdmissibleRowFactors (σ : YoungDiagram) (n : ℕ) (x y : ℤ) : Prop where
+  product : x * y = 2 * (subdiagramCount σ : ℤ) * (n : ℤ) - rowVarianceNumerator σ
+  left_modulus : (subdiagramCount σ : ℤ) ∣ x + (firstRowSum σ : ℤ)
+  right_modulus : (subdiagramCount σ : ℤ) ∣ y + (firstRowSum σ : ℤ)
+  width : ((σ.rowLen 0 : ℤ) + 1) * (subdiagramCount σ : ℤ) ≤ x + (firstRowSum σ : ℤ)
+  order : x + (subdiagramCount σ : ℤ) ≤ y
+  parity : 2 * (subdiagramCount σ : ℤ) ∣ x + y + 2 * (firstRowSum σ : ℤ) - (subdiagramCount σ : ℤ)
+
+/-- An admissible factor pair constructs two ordered rows with the desired exact count. -/
+theorem exists_prependTwoRows_of_factorization {σ : YoungDiagram} {n : ℕ} {x y : ℤ}
+    (h : AdmissibleRowFactors σ n x y) :
+    ∃ u w : ℕ, ∃ hu : σ.rowLen 0 ≤ u, ∃ hw : u ≤ w,
+      (subdiagramCount (prependRow u σ hu) : ℤ) = x ∧
+      subdiagramCount (prependRow w (prependRow u σ hu)
+        ((rowLen_prependRow _ _).le.trans hw)) = n := by
+  obtain ⟨hprod, hx, hy, hsize, horder, hpar⟩ := h
+  let L : ℤ := subdiagramCount σ
+  let S : ℤ := firstRowSum σ
+  have hp : 0 < L := by dsimp [L]; exact_mod_cast count_pos σ
+  obtain ⟨A, hA⟩ : L ∣ x + S := hx
+  obtain ⟨B, hB⟩ : L ∣ y + S := hy
+  obtain ⟨t, ht⟩ : 2 * L ∣ x + y + 2 * S - L := hpar
+  have ha : (σ.rowLen 0 : ℤ) + 1 ≤ A := by
+    have h : ((σ.rowLen 0 : ℤ) + 1) * L ≤ A * L := hsize.trans_eq (hA.trans (mul_comm L A))
+    exact (mul_le_mul_iff_left₀ hp).mp h
+  have hb : A + 1 ≤ B := by
+    apply (mul_le_mul_iff_right₀ hp).mp
+    have horder' : x + L ≤ y := horder
+    linarith only [hA, hB, horder']
+  have he : L * (A + B - 1 - 2 * t) = 0 := by linear_combination ht - hA - hB
+  have ht' := (mul_eq_zero.mp he).resolve_left hp.ne'
+  let u := (A - 1).toNat
+  let w := (t - 1).toNat
+  have hu' : (u : ℤ) = A - 1 := Int.toNat_of_nonneg (by omega)
+  have hw' : (w : ℤ) = t - 1 := Int.toNat_of_nonneg (by omega)
+  have hu : σ.rowLen 0 ≤ u := by exact_mod_cast (show (σ.rowLen 0 : ℤ) ≤ (u : ℤ) by omega)
+  have hw : u ≤ w := by exact_mod_cast (show (u : ℤ) ≤ (w : ℤ) by omega)
+  let μ := prependRow u σ hu
+  have hC : (subdiagramCount μ : ℤ) + S = ((u : ℤ) + 1) * L := by
+    dsimp only [S, L]
+    exact_mod_cast subdiagramCount_prependRow_add_firstRowSum σ hu
+  have hμ : (subdiagramCount μ : ℤ) = x := by
+    rw [hu'] at hC
+    linear_combination hC - hA
+  have hY : (2 * ((w : ℤ) + 1) - (u : ℤ)) * L - S = y := by
+    rw [hu', hw']
+    rw [show 2 * (t - 1 + 1) - (A - 1) = B by omega]
+    linarith only [hB]
+  refine ⟨u, w, hu, hw, hμ, (subdiagramCount_prependTwoRows_eq_iff_factorization σ hu hw n).mpr ?_⟩
+  change 2 * L * (n : ℤ) - rowVarianceNumerator σ =
+    (subdiagramCount μ : ℤ) * ((2 * ((w : ℤ) + 1) - (u : ℤ)) * L - S)
+  rw [hμ, hY]
+  exact hprod.symm
+
+private theorem dropFirstRow_fits (μ : YoungDiagram) : (dropFirstRow μ).rowLen 0 ≤ μ.rowLen 0 :=
+  rowLen_mono (fun ⟨i,_j⟩ h => μ.up_left_mem (Nat.le_succ i) le_rfl (mem_dropFirstRow.mp h)) 0
+
+private theorem prependRow_congr {σ τ : YoungDiagram} {v w : ℕ}
+    (hσ : σ.rowLen 0 ≤ v) (hτ : τ.rowLen 0 ≤ w) (h : σ = τ) (he : v = w) :
+    prependRow v σ hσ = prependRow w τ hτ := by
+  subst τ
+  subst w
+  rfl
+
+private theorem eq_of_dropFirstRow_eq_of_count_eq {μ ν : YoungDiagram}
+    (hd : dropFirstRow μ = dropFirstRow ν) (hc : subdiagramCount μ = subdiagramCount ν) : μ = ν := by
+  let σ := dropFirstRow μ
+  have hf : σ.rowLen 0 ≤ ν.rowLen 0 := by
+    dsimp [σ]
+    rw [hd]
+    exact dropFirstRow_fits ν
+  have hμ : prependRow (μ.rowLen 0) σ (dropFirstRow_fits μ) = μ :=
+    prepend_dropFirstRow rfl (dropFirstRow_fits μ)
+  have hν : prependRow (ν.rowLen 0) σ hf = ν :=
+    (prependRow_congr hf (dropFirstRow_fits ν) hd rfl).trans (prepend_dropFirstRow rfl _)
+  have hCμ := subdiagramCount_prependRow_add_firstRowSum σ (dropFirstRow_fits μ)
+  have hCν := subdiagramCount_prependRow_add_firstRowSum σ hf
+  rw [hμ, hc] at hCμ
+  rw [hν] at hCν
+  have hwidth := (Nat.mul_left_inj (count_pos σ).ne').mp (hCμ.symm.trans hCν)
+  have hwidth' : μ.rowLen 0 = ν.rowLen 0 := by omega
+  exact hμ.symm.trans ((prependRow_congr _ _ rfl hwidth').trans hν)
+
+/-- Counts the exact fiber by admissible pairs consisting of the fixed lower diagram
+and the left factor. The right factor is determined by the product. -/
+theorem subdiagramCount_fiber_eq_ncard_factorizations (n : ℕ) :
+    Set.ncard {ν : YoungDiagram | subdiagramCount ν = n} =
+      Set.ncard {p : YoungDiagram × ℤ | ∃ y : ℤ, AdmissibleRowFactors p.1 n p.2 y} := by
+  let f (ν : YoungDiagram) : YoungDiagram × ℤ :=
+    (dropFirstRow (dropFirstRow ν), subdiagramCount (dropFirstRow ν))
+  let T : Set YoungDiagram := {ν | subdiagramCount ν = n}
+  let U : Set (YoungDiagram × ℤ) := {p | ∃ y : ℤ, AdmissibleRowFactors p.1 n p.2 y}
+  have hinj : Set.InjOn f T := by
+    intro μ hμ ν hν h
+    have hd : dropFirstRow (dropFirstRow μ) = dropFirstRow (dropFirstRow ν) :=
+      congrArg Prod.fst h
+    have hc : subdiagramCount (dropFirstRow μ) = subdiagramCount (dropFirstRow ν) :=
+      Int.ofNat_inj.mp (congrArg Prod.snd h)
+    exact eq_of_dropFirstRow_eq_of_count_eq (eq_of_dropFirstRow_eq_of_count_eq hd hc) (hμ.trans hν.symm)
+  have himage : f '' T = U := by
+    ext p
+    constructor
+    · rintro ⟨ν, hν, rfl⟩
+      let μ := dropFirstRow ν
+      let σ := dropFirstRow μ
+      let w := ν.rowLen 0
+      let u := μ.rowLen 0
+      let hu : σ.rowLen 0 ≤ u := dropFirstRow_fits μ
+      let hw : u ≤ w := dropFirstRow_fits ν
+      have eμ : prependRow u σ hu = μ := prepend_dropFirstRow rfl hu
+      have eν : prependRow w μ hw = ν := prepend_dropFirstRow rfl hw
+      have hC : (subdiagramCount μ : ℤ) + (firstRowSum σ : ℤ) =
+          ((u : ℤ) + 1) * (subdiagramCount σ : ℤ) := by
+        rw [← eμ]
+        exact_mod_cast subdiagramCount_prependRow_add_firstRowSum σ hu
+      let L : ℤ := subdiagramCount σ
+      let S : ℤ := firstRowSum σ
+      let x : ℤ := subdiagramCount μ
+      let y : ℤ := (2 * ((w : ℤ) + 1) - (u : ℤ)) * L - S
+      have hl : 0 < L := by dsimp [L]; exact_mod_cast count_pos σ
+      change ∃ y : ℤ, AdmissibleRowFactors σ n x y
+      refine ⟨y, ?_⟩
+      refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+      · have e : prependRow w (prependRow u σ hu) ((rowLen_prependRow _ _).le.trans hw) = ν :=
+          (prependRow_congr _ hw eμ rfl).trans eν
+        have he := (subdiagramCount_prependTwoRows_eq_iff_factorization σ hu hw n).mp
+          (show subdiagramCount (prependRow w (prependRow u σ hu) _) = n by rw [e]; exact hν)
+        rw [eμ] at he
+        exact he.symm
+      · exact ⟨(u : ℤ) + 1, hC.trans (mul_comm _ _)⟩
+      · exact ⟨2 * ((w : ℤ) + 1) - (u : ℤ), by dsimp only [y]; ring⟩
+      · have hle : (σ.rowLen 0 : ℤ) ≤ (u : ℤ) := by exact_mod_cast hu
+        exact (mul_le_mul_of_nonneg_right (add_le_add_left hle 1) hl.le).trans_eq hC.symm
+      · have hh : (u : ℤ) ≤ (w : ℤ) := by exact_mod_cast hw
+        dsimp only [x, y, L, S]
+        nlinarith only [hC, mul_nonneg hl.le (sub_nonneg.mpr hh)]
+      · refine ⟨(w : ℤ) + 1, ?_⟩
+        dsimp only [x, y, L, S]
+        linear_combination hC
+    · rintro ⟨y, hy⟩
+      obtain ⟨u, w, hu, hw, hx, hc⟩ := exists_prependTwoRows_of_factorization hy
+      refine ⟨prependRow w (prependRow u p.1 hu) ((rowLen_prependRow _ _).le.trans hw), hc, ?_⟩
+      dsimp only [f]
+      rw [dropFirstRow_prependRow, dropFirstRow_prependRow, hx]
+  change T.ncard = U.ncard
+  rw [← himage, hinj.ncard_image]
+
+/-- At periods coprime to twice the count of the fixed rows, the variance congruence
+is sufficient for a tail match. -/
+theorem profileMatches_prependRow_iff_variance (R : ResidueProfile) (σ : YoungDiagram) {w : ℕ}
+    (hw : σ.rowLen 0 ≤ w)
+    (hcop : (subdiagramCount (prependRow w σ hw)).Coprime (2 * subdiagramCount σ)) :
+    let μ := prependRow w σ hw
+    profileMatches R μ ↔
+      2 * (subdiagramCount σ : ℤ) * (R.value (subdiagramCount μ) : ℤ) ≡ rowVarianceNumerator σ
+        [ZMOD (subdiagramCount μ : ℤ)] := by
+  let μ := prependRow w σ hw
+  have hvar := tailBase_prependRow_scaled_modEq σ hw
+  change profileMatches R μ ↔
+    2 * (subdiagramCount σ : ℤ) * (R.value (subdiagramCount μ) : ℤ) ≡ rowVarianceNumerator σ
+      [ZMOD (subdiagramCount μ : ℤ)]
+  constructor
+  · intro hm
+    have hn : tailBase μ ≡ R.value (subdiagramCount μ) [MOD subdiagramCount μ] :=
+      hm.trans (Nat.mod_eq_of_lt (R.value_lt _ (count_pos μ))).symm
+    exact ((Int.natCast_modEq_iff.mpr hn).mul_left _).symm.trans hvar
+  · intro hm
+    apply profileMatches_of_scaled_modEq R hcop
+    · simpa only [Nat.cast_mul, Nat.cast_ofNat] using hvar
+    · simpa only [Nat.cast_mul, Nat.cast_ofNat] using hm
+
+/-- A profile agreeing with the scaled variance of a diagram at all periods prime to
+twice its count matches infinitely many tails, provided its width sum is coprime to its
+count. -/
+theorem infinite_profile_matches_of_rowVariance (R : ResidueProfile) (σ : YoungDiagram)
+    (hprimitive : (subdiagramCount σ).Coprime (firstRowSum σ))
+    (hR : ∀ m : ℕ, 0 < m → m.Coprime (2 * subdiagramCount σ) →
+      2 * (subdiagramCount σ : ℤ) * (R.value m : ℤ) ≡ rowVarianceNumerator σ [ZMOD (m : ℤ)]) :
+    {μ | profileMatches R μ}.Infinite := by
+  let L := subdiagramCount σ
+  have hcop (w : ℕ) (hw : σ.rowLen 0 ≤ w) :
+      (subdiagramCount (prependRow w σ hw)).Coprime L := by
+    let M := subdiagramCount (prependRow w σ hw)
+    have hsum : M + firstRowSum σ = (w + 1) * L :=
+      subdiagramCount_prependRow_add_firstRowSum σ hw
+    have hdiv : Nat.gcd M L ∣ firstRowSum σ := by
+      rw [← Nat.add_sub_cancel_left M (firstRowSum σ), hsum]
+      exact Nat.dvd_sub ((Nat.gcd_dvd_right M L).mul_left (w + 1)) (Nat.gcd_dvd_left M L)
+    have he := Nat.dvd_gcd (Nat.gcd_dvd_right M L) hdiv
+    change Nat.gcd L (firstRowSum σ) = 1 at hprimitive
+    rw [hprimitive] at he
+    exact Nat.dvd_one.mp he
+  have hoddWidth (A : ℕ) (hA : σ.rowLen 0 ≤ A) :
+      ∃ w : ℕ, A ≤ w ∧ ∃ hw : σ.rowLen 0 ≤ w, (subdiagramCount (prependRow w σ hw)).Coprime 2 := by
+    let M := subdiagramCount (prependRow A σ hA)
+    by_cases h : M.Coprime 2
+    · exact ⟨A, le_rfl, hA, h⟩
+    have hd : 2 ∣ M := by
+      by_contra hh
+      exact h ((Nat.prime_two.coprime_iff_not_dvd.mpr hh).symm)
+    have hl : ¬ 2 ∣ L := fun hL => h ((hcop A hA).coprime_dvd_right hL)
+    let hA' := hA.trans (Nat.le_succ _)
+    refine ⟨A + 1, Nat.le_succ _, hA', (Nat.prime_two.coprime_iff_not_dvd.mpr ?_).symm⟩
+    rw [subdiagramCount_prependRow_add σ hA 1, one_mul]
+    intro hd'
+    change 2 ∣ M + L at hd'
+    have he := Nat.dvd_sub hd' hd
+    rw [Nat.add_sub_cancel_left] at he
+    exact hl he
+  intro hfin
+  obtain ⟨B, hB⟩ := (hfin.image fun μ => μ.rowLen 0).bddAbove
+  obtain ⟨w, hw, hσ, hodd⟩ := hoddWidth (B + σ.rowLen 0 + 1) (by omega)
+  let μ := prependRow w σ hσ
+  have hc : (subdiagramCount μ).Coprime (2 * L) :=
+    Nat.coprime_mul_iff_right.mpr ⟨hodd, hcop w hσ⟩
+  have hm : profileMatches R μ :=
+    (profileMatches_prependRow_iff_variance R σ hσ hc).mpr (hR _ (count_pos μ) hc)
+  have hle := hB (Set.mem_image_of_mem (fun μ : YoungDiagram => μ.rowLen 0) hm)
+  change μ.rowLen 0 ≤ B at hle
+  dsimp only [μ] at hle
+  rw [rowLen_prependRow] at hle
+  omega
+
+end FirstRowVariance
+
+section GeneralThreeRows
+
+private theorem fromRows_prependRow (a : ℕ) (rows : List ℕ) (h : (fromRows rows).rowLen 0 ≤ a) :
+    fromRows (a :: rows) = prependRow a (fromRows rows) h := by
+  simp only [fromRows]
+  congr 1
+  exact capWidth_eq_self h
+
+private theorem firstRowSum_prependRow_succ' (μ : YoungDiagram) {w : ℕ} (hw : μ.rowLen 0 ≤ w) :
+    firstRowSum (prependRow (w + 1) μ (hw.trans (Nat.le_succ _))) =
+      firstRowSum (prependRow w μ hw) + (w + 1) * subdiagramCount μ := by
+  rw [firstRowSum_prependRow, firstRowSum_prependRow, Finset.sum_range_succ,
+    capWidth_eq_self (hw.trans (Nat.le_succ _))]
+
+private theorem two_rows_moments_int (b c : ℕ) (h : c ≤ b) :
+    2 * (subdiagramCount (fromRows [b,c]) : ℤ) = ((c : ℤ) + 1) * (2 * (b : ℤ) - (c : ℤ) + 2) ∧
+    6 * (firstRowSum (fromRows [b,c]) : ℤ) =
+      ((c : ℤ) + 1) * (3 * (b : ℤ) * ((b : ℤ) + 1) - (c : ℤ) * ((c : ℤ) - 1)) := by
+  have hlin : subdiagramCount (fromRows [c]) = c + 1 := by
+    simpa [List.replicate_succ] using (rectangle_row_moments 1 c).1
+  induction b, h using Nat.le_induction with
+  | base =>
+    have h1 := (rectangle_row_moments 2 c).1
+    have h2 := (rectangle_row_moments 2 c).2
+    simp only [List.replicate_succ, List.replicate_zero] at h1 h2
+    have hchoose2 := Nat.choose_succ_right_eq (c + 2) 1
+    have hchoose3 := Nat.choose_succ_right_eq (c + 2) 2
+    rw [show c + 2 - 1 = c + 1 by omega, Nat.choose_one_right] at hchoose2
+    rw [Nat.add_sub_cancel] at hchoose3
+    have e2 : ((c + 2).choose 2 : ℤ) * 2 = ((c : ℤ) + 2) * ((c : ℤ) + 1) := by
+      exact_mod_cast hchoose2
+    have e3 : ((c + 2).choose 3 : ℤ) * 3 = ((c + 2).choose 2 : ℤ) * (c : ℤ) := by
+      exact_mod_cast hchoose3
+    rw [h1, h2]
+    constructor
+    · linear_combination e2
+    · push_cast
+      linear_combination 4 * e3 + (2 * (c : ℤ)) * e2
+  | succ b hb ih =>
+    let μ := fromRows [c]
+    have hw : μ.rowLen 0 ≤ b := by simpa only [μ, rowLen_fromRows_cons] using hb
+    have hw' : μ.rowLen 0 ≤ b + 1 := hw.trans (Nat.le_succ _)
+    have hbshape : fromRows [b,c] = prependRow b μ hw := fromRows_prependRow b [c] hw
+    have hbs : fromRows [b + 1,c] = prependRow (b+1) μ hw' := fromRows_prependRow (b+1) [c] hw'
+    have hCount : (subdiagramCount (fromRows [b+1,c]) : ℤ) =
+        (subdiagramCount (fromRows [b,c]) : ℤ) + ((c : ℤ) + 1) := by
+      rw [hbs, hbshape, subdiagramCount_prependRow_add μ hw 1, one_mul]
+      dsimp only [μ]
+      rw [hlin]
+      push_cast
+      rfl
+    have hSum : (firstRowSum (fromRows [b+1,c]) : ℤ) =
+        (firstRowSum (fromRows [b,c]) : ℤ) + ((b : ℤ) + 1) * ((c : ℤ) + 1) := by
+      rw [hbs, hbshape, firstRowSum_prependRow_succ' μ hw]
+      dsimp only [μ]
+      rw [hlin]
+      push_cast
+      rfl
+    obtain ⟨hC, hS⟩ := ih
+    constructor
+    · push_cast
+      linear_combination 2 * hCount + hC
+    · push_cast
+      linear_combination 6 * hSum + hS
+
+private theorem three_rows_count_scaled_int {a b c : ℕ} (hab : b ≤ a) (hbc : c ≤ b) :
+    6 * (subdiagramCount (fromRows [a,b,c]) : ℤ) =
+      ((c : ℤ) + 1) * (3 * ((a : ℤ) + 1) * (2 * (b : ℤ) - (c : ℤ) + 2) -
+        3 * (b : ℤ) * ((b : ℤ) + 1) + (c : ℤ) * ((c : ℤ) - 1)) := by
+  let μ := fromRows [b,c]
+  have hw : μ.rowLen 0 ≤ a := by simpa only [μ, rowLen_fromRows_cons] using hab
+  have hshape : fromRows [a,b,c] = prependRow a μ hw := fromRows_prependRow a [b,c] hw
+  have hh : (subdiagramCount (fromRows [a,b,c]) : ℤ) + (firstRowSum μ : ℤ) =
+      ((a : ℤ) + 1) * (subdiagramCount μ : ℤ) := by
+    rw [hshape]
+    exact_mod_cast subdiagramCount_prependRow_add_firstRowSum μ hw
+  obtain ⟨hC, hS⟩ := two_rows_moments_int b c hbc
+  change 2 * (subdiagramCount μ : ℤ) = ((c : ℤ) + 1) * (2 * (b : ℤ) - (c : ℤ) + 2) at hC
+  change 6 * (firstRowSum μ : ℤ) =
+    ((c : ℤ) + 1) * (3 * (b : ℤ) * ((b : ℤ) + 1) - (c : ℤ) * ((c : ℤ) - 1)) at hS
+  linear_combination 6 * hh + 3 * ((a : ℤ) + 1) * hC - hS
+
+/-- The count of a three-row Young diagram with arbitrary bottom row, written as a
+factorization after subtracting a constant depending only on that bottom row. -/
+theorem subdiagramCount_three_rows_factorization {a b c : ℕ} (hab : b ≤ a) (hbc : c ≤ b) :
+    let v : ℤ := 2 * (b : ℤ) - (c : ℤ) + 2
+    24 * (subdiagramCount (fromRows [a,b,c]) : ℤ) - ((c : ℤ) + 1) * (c : ℤ) * ((c : ℤ) + 2) =
+      ((c : ℤ) + 1) * v * (12 * (a : ℤ) - 3 * v - 6 * (c : ℤ) + 18) := by
+  dsimp
+  linear_combination 4 * three_rows_count_scaled_int hab hbc
+
+private theorem thirdRow_succ_dvd_six_mul_count {a b c : ℕ} (hab : b ≤ a) (hbc : c ≤ b) :
+    c + 1 ∣ 6 * subdiagramCount (fromRows [a,b,c]) := by
+  apply Int.natCast_dvd_natCast.mp
+  push_cast
+  rw [three_rows_count_scaled_int hab hbc]
+  exact dvd_mul_right _ _
+
+/-- A diagram with three row bounds and a prime count has at most four possible
+bottom-row lengths, including zero for a shorter diagram. -/
+theorem thirdRow_cases_of_prime_count {a b c : ℕ} (hab : b ≤ a) (hbc : c ≤ b)
+    (hp : (subdiagramCount (fromRows [a,b,c])).Prime) :
+    c = 0 ∨ c = 1 ∨ c = 2 ∨ c = 5 := by
+  by_cases hz : c = 0
+  · exact Or.inl hz
+  let μ := fromRows [b,c]
+  have hw : μ.rowLen 0 ≤ a := by simpa only [μ, rowLen_fromRows_cons] using hab
+  have hshape : fromRows [a,b,c] = prependRow a μ hw := fromRows_prependRow a [b,c] hw
+  have hC : subdiagramCount μ ≤ subdiagramCount (fromRows [a,b,c]) := by
+    have h := subdiagramCount_prependRow_add_firstRowSum μ hw
+    rw [← hshape] at h
+    have hs := (firstRowSum_le_width_mul_count μ).trans (Nat.mul_le_mul_right _ hw)
+    have ha : (a + 1) * subdiagramCount μ = a * subdiagramCount μ + subdiagramCount μ := by ring
+    omega
+  have he : c + 1 < subdiagramCount μ := by
+    have h := (two_rows_moments_int b c hbc).1
+    change 2 * (subdiagramCount μ : ℤ) = ((c : ℤ) + 1) * (2 * (b : ℤ) - (c : ℤ) + 2) at h
+    have hb' : (c : ℤ) ≤ (b : ℤ) := by exact_mod_cast hbc
+    have hc' : 0 < (c : ℤ) := by exact_mod_cast Nat.pos_of_ne_zero hz
+    have hh : (c : ℤ) + 1 < (subdiagramCount μ : ℤ) := by
+      nlinarith only [h, mul_pos (show 0 < (c : ℤ) + 1 by omega)
+        (show 0 < 2 * (b : ℤ) - (c : ℤ) by omega)]
+    exact_mod_cast hh
+  have hlt := he.trans_le hC
+  have hcop : (c + 1).Coprime (subdiagramCount (fromRows [a,b,c])) :=
+    (hp.coprime_iff_not_dvd.mpr (fun h => (not_le_of_gt hlt) (Nat.le_of_dvd (by omega) h))).symm
+  have hd := hcop.dvd_of_dvd_mul_right (thirdRow_succ_dvd_six_mul_count hab hbc)
+  have hl := Nat.le_of_dvd (by decide : 0 < 6) hd
+  have hc5 : c ≤ 5 := by omega
+  interval_cases c <;> simp_all
+
+end GeneralThreeRows
+
 end A116473FirstRow
