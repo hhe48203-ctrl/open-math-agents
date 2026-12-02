@@ -9477,6 +9477,18 @@ private theorem exists_local_tail_residues_with_period_class (m n r u Bound : �
     linear_combination 12*hvar+hsum
   exact ⟨a,b,h,hb,hab,by omega,hmod,htail⟩
 
+private theorem rowLen_two_prepend_hook_le (a b h : ℕ) (hb : 1 ≤ b)
+    (hab : (hookDiagram b h hb).rowLen 0 ≤ a) :
+    (prependRow a (hookDiagram b h hb) hab).rowLen 2 ≤ 1 := by
+  let σ := hookDiagram b h hb
+  by_contra! he
+  have hm : (2,1) ∈ prependRow a σ hab := YoungDiagram.mem_iff_lt_rowLen.mpr he
+  have hσ : (1,1) ∈ σ := mem_prependRow_succ.mp
+    (show (1+1,1) ∈ prependRow a σ hab from hm)
+  have hcol : (0,1) ∈ oneColumn h := mem_prependRow_succ.mp
+    (show (0+1,1) ∈ prependRow b (oneColumn h) ((oneColumn_width_le h).trans hb) from hσ)
+  exact (not_lt_of_ge (oneColumn_width_le h)) (YoungDiagram.mem_iff_lt_rowLen.mp hcol)
+
 /-- The first two rows over a column can realize every prescribed tail residue
 modulo `m` while their periods occupy any prescribed class modulo `n` that
 consists of multiples of `m`. The larger modulus must be coprime to six. -/
@@ -9490,14 +9502,7 @@ theorem infinite_local_tail_residues_with_period_class (m n r u : ℕ)
     exists_local_tail_residues_with_period_class m n r u Bound hn hc hmn hmu
   let σ := hookDiagram b h hb
   let μ := prependRow a σ hab
-  have hshape : μ.rowLen 2 ≤ 1 := by
-    by_contra! he
-    have hm : (2,1) ∈ μ := YoungDiagram.mem_iff_lt_rowLen.mpr he
-    have hσ : (1,1) ∈ σ := mem_prependRow_succ.mp
-      (show (1+1,1) ∈ prependRow a σ hab from hm)
-    have hcol : (0,1) ∈ oneColumn h := mem_prependRow_succ.mp
-      (show (0+1,1) ∈ prependRow b (oneColumn h) ((oneColumn_width_le h).trans hb) from hσ)
-    exact (not_lt_of_ge (oneColumn_width_le h)) (YoungDiagram.mem_iff_lt_rowLen.mp hcol)
+  have hshape := rowLen_two_prepend_hook_le a b h hb hab
   have hμ : μ ∈ {μ : YoungDiagram | μ.rowLen 2 ≤ 1 ∧ subdiagramCount μ ≡ u [MOD n] ∧
       tailBase μ ≡ r [MOD m]} := ⟨hshape,hmod,htail⟩
   have hle := hBound (Set.mem_image_of_mem (fun μ => μ.rowLen 0) hμ)
@@ -9514,6 +9519,414 @@ theorem infinite_local_tail_residues_of_profile (R : ResidueProfile) (m : ℕ)
       tailBase μ ≡ R.value m [MOD m]}.Infinite :=
   infinite_local_tail_residues_with_period_class m (m^2) (R.value m) m
     (pow_pos hm _) (hc.pow_left _) (dvd_pow_self m (by decide)) dvd_rfl
+
+
+/-- Lift a simple root whose derivative is one modulo three. -/
+private theorem quadratic_mod_three_pow (b c x₀ : ℤ)
+    (hroot : (3:ℤ) ∣ x₀^2+b*x₀+c) (hder : 2*x₀+b ≡ 1 [ZMOD 3]) (e : ℕ) :
+    ∃ x : ℤ, x ≡ x₀ [ZMOD 3] ∧ (3:ℤ)^(e+1) ∣ x^2+b*x+c := by
+  induction e with
+  | zero => exact ⟨x₀,Int.ModEq.refl _,by simpa using hroot⟩
+  | succ e ih =>
+    obtain ⟨x,hx,k,hk⟩ := ih
+    let M : ℤ := 3^(e+1)
+    let y := x-M*k
+    have hM : (3:ℤ) ∣ M := dvd_pow_self 3 (by omega)
+    have hdy : y ≡ x₀ [ZMOD 3] := by
+      refine (Int.modEq_iff_dvd.mpr ?_ : y ≡ x [ZMOD 3]).trans hx
+      simpa only [y,sub_sub_cancel] using hM.mul_right k
+    have hd : 2*x+b ≡ 1 [ZMOD 3] := ((hx.mul_left 2).add_right b).trans hder
+    obtain ⟨t,ht⟩ := hd.dvd
+    obtain ⟨m,hm⟩ := hM
+    refine ⟨y,hdy,k*t+m*k^2,?_⟩
+    change x^2+b*x+c=M*k at hk
+    change y^2+b*y+c=M*3*(k*t+m*k^2)
+    dsimp only [y]
+    linear_combination hk+M*k*ht+M*k^2*hm
+
+private theorem hook_two_three_root (r e : ℕ) (he : 0 < e) (hr : r%3=2) :
+    ∃ H : ZMod (3^e), IsUnit (1+2*H) ∧ H*(H+5)=2*(r:ZMod (3^e))*(1+2*H) := by
+  have : NeZero (3^e) := ⟨pow_ne_zero _ (by decide)⟩
+  have hR : (3:ℤ) ∣ (r:ℤ)-2 := by
+    have hm : r ≡ 2 [MOD 3] := by exact hr
+    exact (Int.natCast_modEq_iff.mpr hm.symm).dvd
+  obtain ⟨k,hk⟩ := hR
+  have hroot : (3:ℤ) ∣ (2:ℤ)^2+(5-4*(r:ℤ))*2-2*(r:ℤ) :=
+    ⟨-2-10*k,by linear_combination -10*hk⟩
+  have hder : 2*2+(5-4*(r:ℤ)) ≡ 1 [ZMOD 3] :=
+    Int.modEq_iff_dvd.mpr ⟨4*k,by linear_combination 4*hk⟩
+  obtain ⟨x,hx,hd⟩ := quadratic_mod_three_pow (5-4*(r:ℤ)) (-2*(r:ℤ)) 2 (by simpa only [sub_eq_add_neg,neg_mul] using hroot) hder (e-1)
+  rw [Nat.sub_add_cancel he] at hd
+  refine ⟨(x:ZMod (3^e)),?_,?_⟩
+  · let f := ZMod.castHom (dvd_pow_self 3 he.ne') (ZMod 3)
+    have hfx : f (x:ZMod (3^e))=(2:ZMod 3) := by
+      rw [map_intCast]
+      exact (ZMod.intCast_eq_intCast_iff _ _ 3).mpr hx
+    have he' : f (1+2*(x:ZMod (3^e))) ≠ 0 := by
+      rw [map_add,map_mul,map_one,map_ofNat,hfx]
+      decide
+    by_contra h
+    let X := (1+2*(x:ZMod (3^e)))
+    change ¬ IsUnit X at h
+    rw [← ZMod.natCast_zmod_val X,ZMod.isUnit_natCast_iff_not_dvd_pow Nat.prime_three he,not_not] at h
+    apply he'
+    change f X=0
+    rw [← ZMod.natCast_zmod_val X,map_natCast,ZMod.natCast_eq_zero_iff]
+    exact h
+  · have h := (ZMod.intCast_zmod_eq_zero_iff_dvd _ _).mpr (show ((3^e:ℕ):ℤ) ∣ _ by exact_mod_cast hd)
+    push_cast at h
+    linear_combination h
+
+private theorem prepend_hook_moments (a b h : ℕ) (hb : 1 ≤ b)
+    (hab : (hookDiagram b h hb).rowLen 0 ≤ a) :
+    let μ := prependRow a (hookDiagram b h hb) hab
+    let H : ℤ := (h:ℤ)+1
+    2*(subdiagramCount μ:ℤ)=2*((a:ℤ)+1)*(1+(b:ℤ)*H)-(b:ℤ)*H*((b:ℤ)+1) ∧
+      6*(firstRowSum μ:ℤ)=3*(a:ℤ)*((a:ℤ)+1)*(1+(b:ℤ)*H)+(b:ℤ)*H*(1-(b:ℤ)^2) := by
+  let σ := hookDiagram b h hb
+  let μ := prependRow a σ hab
+  let H : ℤ := (h:ℤ)+1
+  obtain ⟨hc,hs⟩ := hookDiagram_moments b h hb
+  have hC : (subdiagramCount σ:ℤ)=1+(b:ℤ)*H := by dsimp only [σ,H]; exact_mod_cast hc
+  have hS : 2*(firstRowSum σ:ℤ)=H*(b:ℤ)*((b:ℤ)+1) := by dsimp only [σ,H]; exact_mod_cast hs
+  have hT : 6*(firstRowSquareSum σ:ℤ)=H*(b:ℤ)*((b:ℤ)+1)*(2*(b:ℤ)+1) := by
+    dsimp only [σ,H]
+    exact_mod_cast hookDiagram_square_moment b h hb
+  have h1 : (subdiagramCount μ:ℤ)+(firstRowSum σ:ℤ)=((a:ℤ)+1)*(subdiagramCount σ:ℤ) := by
+    exact_mod_cast subdiagramCount_prependRow_add_firstRowSum σ hab
+  have h2 : 2*(firstRowSum μ:ℤ)+(firstRowSquareSum σ:ℤ)=
+      (a:ℤ)*((a:ℤ)+1)*(subdiagramCount σ:ℤ)+(firstRowSum σ:ℤ) := by
+    exact_mod_cast firstRowSum_prependRow_moment σ hab
+  constructor
+  · linear_combination 2*h1-hS+2*((a:ℤ)+1)*hC
+  · have h3 : 12*(firstRowSum μ:ℤ)=6*(a:ℤ)*((a:ℤ)+1)*(1+(b:ℤ)*H)+2*(b:ℤ)*H*(1-(b:ℤ)^2) := by
+      linear_combination 6*h2-hT+3*hS+6*(a:ℤ)*((a:ℤ)+1)*hC
+    linarith only [h3]
+
+private def hookMomentPrecision (n : ℕ) : ℕ := n*n.gcd 6
+
+private theorem hookMomentPrecision_pos {n : ℕ} (hn : 0 < n) : 0 < hookMomentPrecision n :=
+  Nat.mul_pos hn (Nat.gcd_pos_of_pos_left _ hn)
+
+private theorem hookMomentPrecision_coprime {s t : ℕ} (h : s.Coprime t) :
+    (hookMomentPrecision s).Coprime (hookMomentPrecision t) := by
+  have hd (n : ℕ) : hookMomentPrecision n ∣ n^2 := by
+    rw [pow_two]
+    exact mul_dvd_mul dvd_rfl (Nat.gcd_dvd_left _ _)
+  exact ((h.pow_left 2).pow_right 2).coprime_dvd_left (hd s) |>.coprime_dvd_right (hd t)
+
+private theorem hookMomentPrecision_div_gcd (n : ℕ) :
+    hookMomentPrecision n / (hookMomentPrecision n).gcd 6 = n := by
+  let a := n%6
+  have ha : a < 6 := Nat.mod_lt _ (by decide)
+  have hh : a ≡ n [MOD 6] := Nat.mod_modEq _ _
+  have hg := hh.gcd_eq
+  have he : (hookMomentPrecision n).gcd 6 = n.gcd 6 := by
+    change (n*n.gcd 6).gcd 6 = n.gcd 6
+    rw [← hg]
+    rw [← (hh.mul_right (a.gcd 6)).gcd_eq]
+    interval_cases h : a <;> decide
+  rw [he,hookMomentPrecision]
+  by_cases h : n=0
+  · subst n
+    decide
+  exact Nat.mul_div_cancel _ (Nat.gcd_pos_of_pos_left _ (Nat.pos_of_ne_zero h))
+
+private theorem prepend_hook_moments_modEq (n a b h a' b' h' : ℕ) (hn : 0 < n)
+    (hb : 1 ≤ b) (hb' : 1 ≤ b')
+    (hab : (hookDiagram b h hb).rowLen 0 ≤ a) (hab' : (hookDiagram b' h' hb').rowLen 0 ≤ a')
+    (ha : a ≡ a' [MOD hookMomentPrecision n]) (hbmod : b ≡ b' [MOD hookMomentPrecision n])
+    (hh : h ≡ h' [MOD hookMomentPrecision n]) :
+    let μ := prependRow a (hookDiagram b h hb) hab
+    let ν := prependRow a' (hookDiagram b' h' hb') hab'
+    subdiagramCount μ ≡ subdiagramCount ν [MOD n] ∧ firstRowSum μ ≡ firstRowSum ν [MOD n] := by
+  let μ := prependRow a (hookDiagram b h hb) hab
+  let ν := prependRow a' (hookDiagram b' h' hb') hab'
+  let K := hookMomentPrecision n
+  have haZ := (ZMod.natCast_eq_natCast_iff _ _ _).mpr ha
+  have hbZ := (ZMod.natCast_eq_natCast_iff _ _ _).mpr hbmod
+  have hhZ := (ZMod.natCast_eq_natCast_iff _ _ _).mpr hh
+  obtain ⟨hM,hS⟩ := prepend_hook_moments a b h hb hab
+  obtain ⟨hM',hS'⟩ := prepend_hook_moments a' b' h' hb' hab'
+  have hEq (x y : ℕ) (h : 6*(x:ZMod K)=6*(y:ZMod K)) : x ≡ y [MOD n] := by
+    have hm : 6*x ≡ 6*y [MOD K] := (ZMod.natCast_eq_natCast_iff _ _ _).mp (by push_cast; exact h)
+    have he := hm.cancel_left_div_gcd (hookMomentPrecision_pos hn)
+    rwa [hookMomentPrecision_div_gcd] at he
+  constructor
+  · have hc := congrArg (fun z : ℤ => (z:ZMod K)) hM
+    have hc' := congrArg (fun z : ℤ => (z:ZMod K)) hM'
+    push_cast at hc hc'
+    rw [haZ,hbZ,hhZ] at hc
+    exact hEq _ _ (by linear_combination 3*hc-3*hc')
+  · have hs := congrArg (fun z : ℤ => (z:ZMod K)) hS
+    have hs' := congrArg (fun z : ℤ => (z:ZMod K)) hS'
+    push_cast at hs hs'
+    rw [haZ,hbZ,hhZ] at hs
+    exact hEq _ _ (hs.trans hs'.symm)
+
+private def HookResidue (m n r u : ℕ) : Prop :=
+  ∃ a b h : ℕ, ∃ hb : 1 ≤ b, ∃ hab : (hookDiagram b h hb).rowLen 0 ≤ a,
+    let μ := prependRow a (hookDiagram b h hb) hab
+    subdiagramCount μ ≡ u [MOD n] ∧ firstRowSum μ+r ≡ 0 [MOD m]
+
+private theorem tail_residue_iff_firstRowSum {μ : YoungDiagram} {m r : ℕ}
+    (hm : m ∣ subdiagramCount μ) :
+    tailBase μ ≡ r [MOD m] ↔ firstRowSum μ+r ≡ 0 [MOD m] := by
+  have ht := subdiagramCount_prependRow_add_firstRowSum μ (tailWidth_le μ)
+  change tailBase μ+firstRowSum μ = _ at ht
+  have hdiv : m ∣ tailBase μ+firstRowSum μ := ht ▸ hm.mul_left _
+  have hz := Nat.modEq_zero_iff_dvd.mpr hdiv
+  rw [add_comm (firstRowSum μ)]
+  exact ⟨fun h => (h.add_right _).symm.trans hz,
+    fun h => Nat.ModEq.add_right_cancel' _ (hz.trans h.symm)⟩
+
+private theorem hookResidue_of_coprime_six (m n r u : ℕ) (hn : 0 < n)
+    (h6 : n.Coprime 6) (hmn : m ∣ n) (hmu : m ∣ u) : HookResidue m n r u := by
+  obtain ⟨a,b,h,hb,hab,_,hM,hR⟩ :=
+    exists_local_tail_residues_with_period_class m n r u 0 hn h6 hmn hmu
+  have hd := Nat.modEq_zero_iff_dvd.mp ((hM.of_dvd hmn).trans (Nat.modEq_zero_iff_dvd.mpr hmu))
+  exact ⟨a,b,h,hb,hab,hM,(tail_residue_iff_firstRowSum hd).mp hR⟩
+
+private theorem hook_width_le_iff (a b h : ℕ) (hb : 1 ≤ b) :
+    (hookDiagram b h hb).rowLen 0 ≤ a ↔ b ≤ a := by
+  unfold hookDiagram
+  rw [rowLen_prependRow]
+
+private theorem hookResidue_of_unit_width (m n r u : ℕ) (hn : 0 < n) (hmn : m ∣ n) (hmu : m ∣ u)
+    (hunit : (2*(r+n)-1).Coprime n) : HookResidue m n r u := by
+  have : NeZero n := ⟨hn.ne'⟩
+  let R := r+n
+  let a := 2*R-1
+  have ha : 1 ≤ a := by dsimp only [a,R]; omega
+  have hA : a+1=2*R := by dsimp only [a]; omega
+  have hunitZ : IsUnit (a:ZMod n) := (ZMod.isUnit_iff_coprime _ _).mpr hunit
+  let L : ZMod n := ((u:ZMod n)-1)*(a:ZMod n)⁻¹
+  have hL : 1+(a:ZMod n)*L=(u:ZMod n) := by
+    dsimp only [L]
+    rw [mul_comm (a:ZMod n),mul_assoc,ZMod.inv_mul_of_unit _ hunitZ,mul_one]
+    ring
+  let h := L.val+2*n-2
+  have hh2 : h+2=L.val+2*n := Nat.sub_add_cancel (by omega)
+  have hh : (h:ZMod n)+2=L := by
+    have hhCast := congrArg (fun k : ℕ => (k:ZMod n)) hh2
+    push_cast at hhCast
+    rw [ZMod.natCast_self] at hhCast
+    simpa using hhCast
+  have hab : (hookDiagram 1 h (by decide)).rowLen 0 ≤ a := (hook_width_le_iff _ _ _ _).mpr ha
+  let μ := prependRow a (hookDiagram 1 h (by decide)) hab
+  obtain ⟨hM,hS⟩ := prepend_hook_moments a 1 h (by decide) hab
+  have hC : subdiagramCount μ=1+a*(h+2) := by
+    have he : (subdiagramCount μ:ℤ)=1+(a:ℤ)*((h:ℤ)+2) := by
+      norm_num only [Nat.cast_one] at hM
+      linarith only [hM]
+    exact_mod_cast he
+  have hSum : firstRowSum μ=a*R*(h+2) := by
+    have hv : (a:ℤ)+1=2*(R:ℤ) := by exact_mod_cast hA
+    have he : (firstRowSum μ:ℤ)=(a:ℤ)*(R:ℤ)*((h:ℤ)+2) := by
+      norm_num only [Nat.cast_one] at hS
+      rw [hv] at hS
+      linarith only [hS]
+    exact_mod_cast he
+  have hCmod : subdiagramCount μ ≡ u [MOD n] := by
+    apply (ZMod.natCast_eq_natCast_iff _ _ _).mp
+    rw [hC]
+    push_cast
+    rwa [hh]
+  have hRmod : R ≡ r [MOD m] := by
+    dsimp only [R]
+    simpa only [add_zero] using (Nat.modEq_zero_iff_dvd.mpr hmn).add_left r
+  have hu0 : u ≡ 0 [MOD m] := Nat.modEq_zero_iff_dvd.mpr hmu
+  have hmod : (1+a*(h+2)) ≡ 0 [MOD m] := hC ▸ (hCmod.of_dvd hmn).trans hu0
+  have hsumMod : firstRowSum μ+r ≡ 0 [MOD m] := by
+    rw [hSum]
+    have he : a*R*(h+2)+R=(1+a*(h+2))*R := by ring
+    exact ((Nat.ModEq.refl _).add hRmod.symm).trans (by rw [he]; simpa using hmod.mul_right R)
+  exact ⟨a,1,h,by decide,hab,hCmod,hsumMod⟩
+
+private theorem hookResidue_of_three_exception (r u e : ℕ) (he : 0 < e)
+    (hr : r%3=2) (hu : 3^e ∣ u) : HookResidue (3^e) ((3^e)^2) r u := by
+  let m := (3:ℕ)^e
+  let n := m^2
+  have hm : 0 < m := pow_pos (by decide) _
+  have hn : 0 < n := pow_pos hm _
+  have : NeZero m := ⟨hm.ne'⟩
+  have : NeZero n := ⟨hn.ne'⟩
+  have hmn : m ∣ n := dvd_pow_self _ (by decide)
+  obtain ⟨H₀,hunit,hroot⟩ := hook_two_three_root r e he hr
+  let H := H₀.val+m
+  let L := 1+2*H
+  have hH : 0 < H := by dsimp only [H]; omega
+  have hHmod : (H:ZMod m)=H₀ := by simp [H]
+  have hLm : (L:ZMod m)=1+2*H₀ := by simp [L,hHmod]
+  have hLunit : IsUnit (L:ZMod m) := hLm ▸ hunit
+  have hLn : IsUnit (L:ZMod n) := by
+    have h3 := (ZMod.isUnit_natCast_iff_not_dvd_pow Nat.prime_three he).mp hLunit
+    have hn' : n=3^(e*2) := by simp [n,m,pow_mul]
+    rw [hn']
+    exact (ZMod.isUnit_natCast_iff_not_dvd_pow Nat.prime_three (by omega)).mpr h3
+  let A := ((u:ZMod n)+3*(H:ZMod n))*(L:ZMod n)⁻¹
+  have hA : A*(L:ZMod n)=(u:ZMod n)+3*(H:ZMod n) := by
+    dsimp only [A]
+    rw [mul_assoc,ZMod.inv_mul_of_unit _ hLn,mul_one]
+  let a := (A-1).val+2*n
+  have ha : 2 ≤ a := by dsimp only [a]; omega
+  let h := H-1
+  have hh : h+1=H := Nat.sub_add_cancel hH
+  have hAmod : (a:ZMod n)+1=A := by simp [a]
+  have hab : (hookDiagram 2 h (by decide)).rowLen 0 ≤ a := (hook_width_le_iff _ _ _ _).mpr ha
+  let μ := prependRow a (hookDiagram 2 h (by decide)) hab
+  obtain ⟨hM,hS⟩ := prepend_hook_moments a 2 h (by decide) hab
+  have hHInt : (h:ℤ)+1=(H:ℤ) := by exact_mod_cast hh
+  have hC : (subdiagramCount μ:ℤ)+3*(H:ℤ)=((a:ℤ)+1)*(L:ℤ) := by
+    norm_num only [Nat.cast_ofNat] at hM
+    rw [hHInt] at hM
+    dsimp only [L]
+    push_cast
+    linarith only [hM]
+  have hSm : 2*(firstRowSum μ:ℤ)=(a:ℤ)*((a:ℤ)+1)*(L:ℤ)-2*(H:ℤ) := by
+    norm_num only [Nat.cast_ofNat] at hS
+    rw [hHInt] at hS
+    dsimp only [L]
+    push_cast
+    linarith only [hS]
+  have hCmod : subdiagramCount μ ≡ u [MOD n] := by
+    have h := congrArg (fun x : ℤ => (x:ZMod n)) hC
+    push_cast at h
+    rw [hAmod,hA] at h
+    exact (ZMod.natCast_eq_natCast_iff _ _ _).mp (add_right_cancel h)
+  have hC0 : (subdiagramCount μ:ZMod m)=0 := by
+    have h := (hCmod.of_dvd hmn).trans (Nat.modEq_zero_iff_dvd.mpr hu)
+    simpa only [Nat.cast_zero] using (ZMod.natCast_eq_natCast_iff _ 0 _).mpr h
+  have hSmod : (firstRowSum μ:ZMod m)+(r:ZMod m)=0 := by
+    have hC' := congrArg (fun x : ℤ => (x:ZMod m)) hC
+    have hS' := congrArg (fun x : ℤ => (x:ZMod m)) hSm
+    push_cast at hC' hS'
+    rw [hC0,zero_add] at hC'
+    have hL' : (L:ZMod m)=1+2*(H:ZMod m) := by simp [L]
+    rw [← hHmod,← hL'] at hroot
+    have h2 : IsUnit (2:ZMod m) := (ZMod.isUnit_natCast_iff_not_dvd_pow Nat.prime_three he).mpr (by decide)
+    apply (h2.mul hLunit).mul_right_inj.mp
+    change (2*(L:ZMod m))*((firstRowSum μ:ZMod m)+(r:ZMod m))=(2*(L:ZMod m))*0
+    linear_combination (L:ZMod m)*hS'-
+      ((a:ZMod m)*(L:ZMod m)+3*(H:ZMod m))*hC'-5*(H:ZMod m)*hL'-hroot
+  refine ⟨a,2,h,by decide,hab,hCmod,(ZMod.natCast_eq_natCast_iff _ 0 _).mp ?_⟩
+  push_cast
+  exact hSmod
+
+private theorem add_mul_modEq_of_dvd (x K j k : ℕ) (h : k ∣ K) : x+j*K ≡ x [MOD k] := by
+  have hm : x+K*j ≡ x [MOD K] := Nat.add_modulus_mul_modEq_iff.mpr (Nat.ModEq.refl x)
+  simpa only [mul_comm j K] using hm.of_dvd h
+
+private theorem hookResidue_square_prime_pow (p e r u : ℕ) (hp : p.Prime) (he : 0 < e)
+    (hu : p^e ∣ u) : HookResidue (p^e) ((p^e)^2) r u := by
+  let m := p^e
+  let n := m^2
+  have hmn : m ∣ n := dvd_pow_self _ (by decide)
+  have hn : 0 < n := pow_pos (pow_pos hp.pos _) _
+  have hpn : p ∣ n := (dvd_pow_self p he.ne').trans hmn
+  by_cases hp2 : p=2
+  · subst p
+    apply hookResidue_of_unit_width m n r u hn hmn hu
+    have hodd : ¬ 2 ∣ 2*(r+n)-1 := by omega
+    exact ((Nat.prime_two.coprime_iff_not_dvd.mpr hodd).symm.pow_right e).pow_right 2
+  by_cases hp3 : p=3
+  · subst p
+    by_cases hr : r%3=2
+    · exact hookResidue_of_three_exception r u e he hr hu
+    apply hookResidue_of_unit_width m n r u hn hmn hu
+    have hm0 : n%3=0 := Nat.mod_eq_zero_of_dvd hpn
+    have hw : ¬ 3 ∣ 2*(r+n)-1 := by omega
+    exact ((Nat.prime_three.coprime_iff_not_dvd.mpr hw).symm.pow_right e).pow_right 2
+  have h6 : p.Coprime 6 := hp.coprime_iff_not_dvd.mpr (by
+    rw [show (6:ℕ)=2*3 by decide,hp.dvd_mul]
+    exact not_or.mpr ⟨fun h => hp2 ((Nat.prime_dvd_prime_iff_eq hp Nat.prime_two).mp h),
+      fun h => hp3 ((Nat.prime_dvd_prime_iff_eq hp Nat.prime_three).mp h)⟩)
+  exact hookResidue_of_coprime_six m n r u hn ((h6.pow_left e).pow_left 2) hmn hu
+
+set_option maxHeartbeats 600000 in
+private theorem hookResidue_square_modulus (m r u : ℕ) (hm : 0 < m) (hu : m ∣ u) :
+    HookResidue m (m^2) r u := by
+  induction m using Nat.recOnPosPrimePosCoprime with
+  | zero => omega
+  | one => exact ⟨1,1,0,le_rfl,(hook_width_le_iff _ _ _ _).mpr le_rfl,by simpa only [one_pow] using Nat.modEq_one, Nat.modEq_one⟩
+  | prime_pow p e hp he => exact hookResidue_square_prime_pow p e r u hp he hu
+  | coprime s t hs ht hst ihs iht =>
+    have hs0 : 0 < s := by omega
+    have ht0 : 0 < t := by omega
+    obtain ⟨a,b,h,hb,hab,hC,hS⟩ := ihs hs0 ((dvd_mul_right s t).trans hu)
+    obtain ⟨a',b',h',hb',hab',hC',hS'⟩ := iht ht0 ((dvd_mul_left t s).trans hu)
+    let K := hookMomentPrecision (s^2)
+    let L := hookMomentPrecision (t^2)
+    have hKL : K.Coprime L := hookMomentPrecision_coprime ((hst.pow_left 2).pow_right 2)
+    have hK : 0 < K := hookMomentPrecision_pos (pow_pos hs0 _)
+    have hL : 0 < L := hookMomentPrecision_pos (pow_pos ht0 _)
+    let a₀ := Nat.chineseRemainder hKL a a'
+    let b₀ := Nat.chineseRemainder hKL b b'
+    let h₀ := Nat.chineseRemainder hKL h h'
+    let B := b₀.val+K*L
+    let A := a₀.val+(B+1)*(K*L)
+    let H := h₀.val
+    have hQ : 0 < K*L := Nat.mul_pos hK hL
+    have hB : 1 ≤ B := by dsimp only [B]; omega
+    have hBA : B ≤ A := by
+      have he := Nat.le_mul_of_pos_right (B+1) hQ
+      dsimp only [A]
+      omega
+    have hfit := (hook_width_le_iff A B H hB).mpr hBA
+    have hsC := prepend_hook_moments_modEq (s^2) A B H a b h (pow_pos hs0 _) hB hb hfit hab
+      ((add_mul_modEq_of_dvd _ _ _ _ (dvd_mul_right K L)).trans a₀.property.1)
+      (by simpa only [one_mul] using
+        (add_mul_modEq_of_dvd b₀.val (K*L) 1 K (dvd_mul_right K L)).trans b₀.property.1)
+      h₀.property.1
+    have htC := prepend_hook_moments_modEq (t^2) A B H a' b' h' (pow_pos ht0 _) hB hb' hfit hab'
+      ((add_mul_modEq_of_dvd _ _ _ _ (dvd_mul_left L K)).trans a₀.property.2)
+      (by simpa only [one_mul] using
+        (add_mul_modEq_of_dvd b₀.val (K*L) 1 L (dvd_mul_left L K)).trans b₀.property.2)
+      h₀.property.2
+    refine ⟨A,B,H,hB,hfit,?_,?_⟩
+    · rw [mul_pow]
+      exact (Nat.modEq_and_modEq_iff_modEq_mul ((hst.pow_left 2).pow_right 2)).mp
+        ⟨hsC.1.trans hC,htC.1.trans hC'⟩
+    · exact (Nat.modEq_and_modEq_iff_modEq_mul hst).mp
+        ⟨(((hsC.2.of_dvd (dvd_pow_self s (by decide))).add_right r).trans hS),
+         (((htC.2.of_dvd (dvd_pow_self t (by decide))).add_right r).trans hS')⟩
+
+/-- At every positive modulus, a prescribed residue can be realized by infinitely
+many tails with at most one box in every row after the first two. A multiple of
+the modulus prescribes their period class modulo its square. -/
+theorem infinite_local_tail_residues_square_period_class (m r u : ℕ) (hm : 0 < m) (hu : m ∣ u) :
+    {μ : YoungDiagram | μ.rowLen 2 ≤ 1 ∧ subdiagramCount μ ≡ u [MOD m^2] ∧
+      tailBase μ ≡ r [MOD m]}.Infinite := by
+  intro hf
+  obtain ⟨Bound,hBound⟩ := (hf.image fun μ => μ.rowLen 0).bddAbove
+  obtain ⟨a,b,h,hb,hab,hC,hS⟩ := hookResidue_square_modulus m r u hm hu
+  let n := m^2
+  let K := hookMomentPrecision n
+  let A := a+(Bound+1)*K
+  have hn : 0 < n := pow_pos hm _
+  have hK : 0 < K := hookMomentPrecision_pos hn
+  have hlarge : Bound < A := by
+    have hh := Nat.le_mul_of_pos_right (Bound+1) hK
+    dsimp only [A]
+    omega
+  have hfit : (hookDiagram b h hb).rowLen 0 ≤ A := hab.trans (Nat.le_add_right _ _)
+  let σ := hookDiagram b h hb
+  let μ := prependRow A σ hfit
+  have hEq := prepend_hook_moments_modEq n A b h a b h hn hb hb hfit hab
+    (add_mul_modEq_of_dvd _ _ _ _ dvd_rfl) (Nat.ModEq.refl _) (Nat.ModEq.refl _)
+  have hM : subdiagramCount μ ≡ u [MOD n] := hEq.1.trans hC
+  have hmn : m ∣ n := dvd_pow_self _ (by decide)
+  have hd : m ∣ subdiagramCount μ := Nat.modEq_zero_iff_dvd.mp
+    ((hM.of_dvd hmn).trans (Nat.modEq_zero_iff_dvd.mpr hu))
+  have hr : tailBase μ ≡ r [MOD m] := (tail_residue_iff_firstRowSum hd).mpr
+    (((hEq.2.of_dvd hmn).add_right r).trans hS)
+  have hshape := rowLen_two_prepend_hook_le A b h hb hfit
+  have hx : μ ∈ {μ : YoungDiagram | μ.rowLen 2 ≤ 1 ∧ subdiagramCount μ ≡ u [MOD m^2] ∧
+      tailBase μ ≡ r [MOD m]} := ⟨hshape,hM,hr⟩
+  have hle := hBound (Set.mem_image_of_mem (fun μ => μ.rowLen 0) hx)
+  change (prependRow A σ hfit).rowLen 0 ≤ Bound at hle
+  rw [rowLen_prependRow] at hle
+  omega
 
 end HookLocalResidues
 
