@@ -6332,4 +6332,289 @@ theorem exists_growing_fibers_avoiding_cubic_periods :
 
 end CubicPeriodObstruction
 
+section DurfeeDecomposition
+
+private theorem exists_missing_diagonal_cell (μ : YoungDiagram) : ∃ k, (k,k) ∉ μ := by
+  refine ⟨μ.rowLen 0, ?_⟩
+  intro h
+  exact (lt_irrefl _) ((YoungDiagram.mem_iff_lt_rowLen.mp h).trans_le
+    (μ.rowLen_anti 0 _ (Nat.zero_le _)))
+
+/-- The side length of the largest square contained in a Young diagram. -/
+noncomputable def durfeeRank (μ : YoungDiagram) : ℕ := Nat.find (exists_missing_diagonal_cell μ)
+
+theorem mem_diag_iff_lt_durfeeRank (μ : YoungDiagram) (k : ℕ) :
+    (k,k) ∈ μ ↔ k < durfeeRank μ := by
+  constructor
+  · intro h
+    by_contra! hk
+    exact (Nat.find_spec (exists_missing_diagonal_cell μ)) (μ.up_left_mem hk hk h)
+  · intro hk
+    by_contra hn
+    exact (not_le_of_gt hk) (Nat.find_min' (exists_missing_diagonal_cell μ) hn)
+
+theorem durfeeRank_mono {μ ν : YoungDiagram} (h : μ ≤ ν) : durfeeRank μ ≤ durfeeRank ν := by
+  by_contra! hl
+  have hc := (mem_diag_iff_lt_durfeeRank μ _).mpr hl
+  exact (lt_irrefl _) ((mem_diag_iff_lt_durfeeRank ν _).mp (h hc))
+
+private def shiftColumn (k : ℕ) : (ℕ × ℕ) ↪ (ℕ × ℕ) where
+  toFun p := (p.1, p.2 + k)
+  inj' := by
+    rintro ⟨i,j⟩ ⟨u,v⟩ h
+    change (i, j + k) = (u, v + k) at h
+    obtain ⟨hrow, hcol⟩ := Prod.mk.inj h
+    exact Prod.ext hrow (Nat.add_right_cancel hcol)
+
+private theorem shiftColumn_apply (k i j : ℕ) : shiftColumn k (i,j) = (i,j+k) := rfl
+
+/-- The portion to the right of the first `k` columns, in the first `k` rows. -/
+noncomputable def durfeeArm (μ : YoungDiagram) (k : ℕ) : YoungDiagram where
+  cells := (μ.cells.preimage (shiftColumn k) (shiftColumn k).injective.injOn).filter
+    (fun p => p.1 < k)
+  isLowerSet := by
+    rintro ⟨i,j⟩ ⟨u,v⟩ hl h
+    simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_preimage, shiftColumn_apply,
+      YoungDiagram.mem_cells] at h ⊢
+    exact ⟨μ.up_left_mem hl.1 (Nat.add_le_add_right hl.2 k) h.1, hl.1.trans_lt h.2⟩
+
+@[simp] theorem mem_durfeeArm {μ : YoungDiagram} {k i j : ℕ} :
+    (i,j) ∈ durfeeArm μ k ↔ (i,j+k) ∈ μ ∧ i < k := by
+  change (i,j) ∈ (μ.cells.preimage (shiftColumn k) (shiftColumn k).injective.injOn).filter _ ↔ _
+  simp only [Finset.mem_filter, Finset.mem_preimage, shiftColumn_apply, YoungDiagram.mem_cells]
+
+private theorem durfeeArm_mono {μ ν : YoungDiagram} (h : μ ≤ ν) (k : ℕ) :
+    durfeeArm μ k ≤ durfeeArm ν k := by
+  rintro ⟨i,j⟩ hp
+  exact mem_durfeeArm.mpr ⟨h (mem_durfeeArm.mp hp).1, (mem_durfeeArm.mp hp).2⟩
+
+private def insideDurfeeArms (k : ℕ) (A B : YoungDiagram) (p : ℕ × ℕ) : Prop :=
+  (p.1 < k ∧ p.2 < k) ∨
+    (p.1 < k ∧ k ≤ p.2 ∧ (p.1,p.2-k) ∈ A) ∨
+    (p.2 < k ∧ k ≤ p.1 ∧ (p.2,p.1-k) ∈ B)
+
+private theorem insideDurfeeArms_isLowerSet (k : ℕ) (A B : YoungDiagram) :
+    IsLowerSet {p | insideDurfeeArms k A B p} := by
+  rintro ⟨i,j⟩ ⟨u,v⟩ hle h
+  have hu : u ≤ i := hle.1
+  have hv : v ≤ j := hle.2
+  rcases h with ⟨hi,hj⟩ | ⟨hi,_,hA⟩ | ⟨hj,_,hB⟩
+  · exact Or.inl ⟨hu.trans_lt hi, hv.trans_lt hj⟩
+  · by_cases hk : v < k
+    · exact Or.inl ⟨hu.trans_lt hi, hk⟩
+    · exact Or.inr (Or.inl ⟨hu.trans_lt hi, Nat.le_of_not_gt hk,
+        A.up_left_mem hu (Nat.sub_le_sub_right hv k) hA⟩)
+  · by_cases hk : u < k
+    · exact Or.inl ⟨hk, hv.trans_lt hj⟩
+    · exact Or.inr (Or.inr ⟨hv.trans_lt hj, Nat.le_of_not_gt hk,
+        B.up_left_mem hv (Nat.sub_le_sub_right hu k) hB⟩)
+
+private noncomputable def assembleDurfee (μ : YoungDiagram) (k : ℕ) (A B : YoungDiagram) :
+    YoungDiagram := by
+  classical
+  exact ⟨μ.cells.filter (insideDurfeeArms k A B), by
+    intro p q hle hp
+    simp only [Finset.mem_coe, Finset.mem_filter, YoungDiagram.mem_cells] at hp ⊢
+    exact ⟨μ.isLowerSet hle hp.1, insideDurfeeArms_isLowerSet k A B hle hp.2⟩⟩
+
+private theorem mem_assembleDurfee {μ A B : YoungDiagram} {k i j : ℕ} :
+    (i,j) ∈ assembleDurfee μ k A B ↔ (i,j) ∈ μ ∧ insideDurfeeArms k A B (i,j) := by
+  classical
+  change (i,j) ∈ μ.cells.filter (insideDurfeeArms k A B) ↔ _
+  rw [Finset.mem_filter, YoungDiagram.mem_cells]
+
+private theorem assembleDurfee_le (μ : YoungDiagram) (k : ℕ) (A B : YoungDiagram) :
+    assembleDurfee μ k A B ≤ μ := by
+  rintro ⟨i,j⟩ h
+  exact (mem_assembleDurfee.mp h).1
+
+private theorem durfeeRank_assembleDurfee {μ A B : YoungDiagram} {k : ℕ}
+    (hk : k ≤ durfeeRank μ) : durfeeRank (assembleDurfee μ k A B) = k := by
+  have hupper : durfeeRank (assembleDurfee μ k A B) ≤ k := by
+    by_contra! hlt
+    have hp := (mem_diag_iff_lt_durfeeRank (assembleDurfee μ k A B) k).mpr hlt
+    simpa [insideDurfeeArms] using (mem_assembleDurfee.mp hp).2
+  apply le_antisymm hupper
+  by_contra! hlt
+  let t := durfeeRank (assembleDurfee μ k A B)
+  have ht : t < k := hlt
+  have hp : (t,t) ∈ μ := (mem_diag_iff_lt_durfeeRank μ t).mpr (ht.trans_le hk)
+  exact (lt_irrefl t) ((mem_diag_iff_lt_durfeeRank _ t).mp
+    (mem_assembleDurfee.mpr ⟨hp, Or.inl ⟨ht,ht⟩⟩))
+
+private theorem durfeeArm_assembleDurfee {μ A B : YoungDiagram} {k : ℕ} (hA : A ≤ durfeeArm μ k) :
+    durfeeArm (assembleDurfee μ k A B) k = A := by
+  apply SetLike.ext
+  rintro ⟨i,j⟩
+  simp only [mem_durfeeArm, mem_assembleDurfee, insideDurfeeArms,
+    Nat.not_lt.mpr (Nat.le_add_left k j), and_false, false_and, false_or, or_false,
+    Nat.le_add_left k j, true_and, Nat.add_sub_cancel]
+  constructor
+  · exact fun h => h.1.2.2
+  · intro h
+    obtain ⟨hμ, hi⟩ := mem_durfeeArm.mp (hA h)
+    exact ⟨⟨hμ, hi, h⟩, hi⟩
+
+private theorem assembleDurfee_transpose (μ : YoungDiagram) (k : ℕ) (A B : YoungDiagram) :
+    (assembleDurfee μ k A B).transpose = assembleDurfee μ.transpose k B A := by
+  apply SetLike.ext
+  rintro ⟨i,j⟩
+  rw [YoungDiagram.mem_transpose, Prod.swap_prod_mk, mem_assembleDurfee, mem_assembleDurfee,
+    YoungDiagram.mem_transpose, Prod.swap_prod_mk]
+  unfold insideDurfeeArms
+  tauto
+
+private theorem transpose_le_transpose {ν μ : YoungDiagram} (h : ν ≤ μ) : ν.transpose ≤ μ.transpose := by
+  rintro ⟨i,j⟩ hp
+  exact YoungDiagram.mem_transpose.mpr (h (YoungDiagram.mem_transpose.mp hp))
+
+private theorem assembleDurfee_of_rank {ν μ : YoungDiagram} {k : ℕ} (hν : ν ≤ μ)
+    (hk : durfeeRank ν = k) : assembleDurfee μ k (durfeeArm ν k) (durfeeArm ν.transpose k) = ν := by
+  apply SetLike.ext
+  rintro ⟨i,j⟩
+  rw [mem_assembleDurfee]
+  constructor
+  · rintro ⟨_, h⟩
+    rcases h with ⟨hi,hj⟩ | ⟨hi,hj,hA⟩ | ⟨hj,hi,hB⟩
+    · have hm : (max i j,max i j) ∈ ν := (mem_diag_iff_lt_durfeeRank ν _).mpr
+        (hk ▸ max_lt hi hj)
+      exact ν.up_left_mem (le_max_left _ _) (le_max_right _ _) hm
+    · have he := (mem_durfeeArm.mp hA).1
+      rwa [Nat.sub_add_cancel hj] at he
+    · have he := YoungDiagram.mem_transpose.mp (mem_durfeeArm.mp hB).1
+      rwa [Prod.swap_prod_mk, Nat.sub_add_cancel hi] at he
+  · intro h
+    refine ⟨hν h, ?_⟩
+    by_cases hi : i < k <;> by_cases hj : j < k
+    · exact Or.inl ⟨hi,hj⟩
+    · have hle := Nat.le_of_not_gt hj
+      exact Or.inr (Or.inl ⟨hi, hle, mem_durfeeArm.mpr ⟨by rwa [Nat.sub_add_cancel hle], hi⟩⟩)
+    · have hle := Nat.le_of_not_gt hi
+      exact Or.inr (Or.inr ⟨hj, hle, mem_durfeeArm.mpr
+        ⟨by rwa [Nat.sub_add_cancel hle, YoungDiagram.mem_transpose, Prod.swap_prod_mk], hj⟩⟩)
+    · have hcell := ν.up_left_mem (Nat.le_of_not_gt hi) (Nat.le_of_not_gt hj) h
+      have hl := (mem_diag_iff_lt_durfeeRank ν k).mp hcell
+      omega
+
+/-- Subdiagrams of Durfee rank `k` are in bijection with independent choices of
+subdiagrams of the right and lower arms outside the square. -/
+noncomputable def durfeeSliceEquiv (μ : YoungDiagram) (k : ℕ) (hk : k ≤ durfeeRank μ) :
+    {ν : YoungDiagram // ν ≤ μ ∧ durfeeRank ν = k} ≃
+      Set.Iic (durfeeArm μ k) × Set.Iic (durfeeArm μ.transpose k) where
+  toFun ν := ⟨⟨durfeeArm ν.val k, durfeeArm_mono ν.property.1 k⟩,
+    ⟨durfeeArm ν.val.transpose k, durfeeArm_mono (transpose_le_transpose ν.property.1) k⟩⟩
+  invFun arms := ⟨assembleDurfee μ k arms.1.val arms.2.val,
+    assembleDurfee_le μ k _ _, durfeeRank_assembleDurfee hk⟩
+  left_inv ν := Subtype.ext (assembleDurfee_of_rank ν.property.1 ν.property.2)
+  right_inv arms := by
+    apply Prod.ext <;> apply Subtype.ext
+    · exact durfeeArm_assembleDurfee arms.1.property
+    · change durfeeArm (assembleDurfee μ k arms.1.val arms.2.val).transpose k = arms.2.val
+      rw [assembleDurfee_transpose, durfeeArm_assembleDurfee arms.2.property]
+
+/-- The number of subdiagrams in one Durfee slice factors into its two arm counts. -/
+theorem subdiagramCount_durfeeSlice (μ : YoungDiagram) (k : ℕ) (hk : k ≤ durfeeRank μ) :
+    Set.ncard {ν : YoungDiagram | ν ≤ μ ∧ durfeeRank ν = k} =
+      subdiagramCount (durfeeArm μ k) * subdiagramCount (durfeeArm μ.transpose k) := by
+  let S : Set YoungDiagram := {ν | ν ≤ μ ∧ durfeeRank ν = k}
+  have h : Nat.card S = _ := Nat.card_congr (durfeeSliceEquiv μ k hk)
+  simpa only [Nat.card_prod, Nat.card_coe_set_eq, S, subdiagramCount] using h
+
+/-- Sum of the products of the two arm counts over all possible Durfee ranks. -/
+theorem subdiagramCount_eq_sum_durfee (μ : YoungDiagram) :
+    subdiagramCount μ = ∑ k ∈ Finset.range (durfeeRank μ + 1),
+      subdiagramCount (durfeeArm μ k) * subdiagramCount (durfeeArm μ.transpose k) := by
+  classical
+  rw [← card_subdiagramFinset, Finset.card_eq_sum_card_fiberwise
+    (f := durfeeRank) (t := Finset.range (durfeeRank μ + 1)) (by
+      intro ν hν
+      exact Finset.mem_range.mpr (Nat.lt_succ_of_le (durfeeRank_mono (mem_subdiagramFinset.mp hν))))]
+  apply Finset.sum_congr rfl
+  intro k hk
+  have he : ((subdiagramFinset μ).filter (fun ν => durfeeRank ν = k) : Set YoungDiagram) =
+      {ν | ν ≤ μ ∧ durfeeRank ν = k} := by
+    ext ν
+    simp
+  rw [← Set.ncard_coe_finset, he]
+  exact subdiagramCount_durfeeSlice μ k (Nat.le_of_lt_succ (Finset.mem_range.mp hk))
+
+private theorem rowLen_zero_eq_durfeeArm_add_rank {ν : YoungDiagram} {k : ℕ}
+    (hk : durfeeRank ν = k) : ν.rowLen 0 = k + (durfeeArm ν k).rowLen 0 := by
+  cases k with
+  | zero =>
+    have hν : ν.rowLen 0 = 0 := by
+      by_contra! hn
+      have hc : (0,0) ∈ ν := YoungDiagram.mem_iff_lt_rowLen.mpr (Nat.pos_of_ne_zero hn)
+      have hr := (mem_diag_iff_lt_durfeeRank ν 0).mp hc
+      omega
+    have hA : (durfeeArm ν 0).rowLen 0 = 0 := by
+      by_contra! hn
+      have hc : (0,0) ∈ durfeeArm ν 0 := YoungDiagram.mem_iff_lt_rowLen.mpr (Nat.pos_of_ne_zero hn)
+      exact (lt_irrefl 0) (mem_durfeeArm.mp hc).2
+    simp [hν, hA]
+  | succ k =>
+    have hν : k + 1 ≤ ν.rowLen 0 := by
+      have hc : (k,k) ∈ ν := (mem_diag_iff_lt_durfeeRank ν k).mpr (by omega)
+      exact YoungDiagram.mem_iff_lt_rowLen.mp (ν.up_left_mem (Nat.zero_le k) le_rfl hc)
+    have hA : (durfeeArm ν (k + 1)).rowLen 0 = ν.rowLen 0 - (k + 1) := by
+      apply eq_of_lt_iff_lt
+      intro j
+      rw [← YoungDiagram.mem_iff_lt_rowLen, mem_durfeeArm, YoungDiagram.mem_iff_lt_rowLen,
+        and_iff_left (Nat.zero_lt_succ k)]
+      omega
+    rw [hA]
+    omega
+
+private theorem sum_rowLen_durfeeSlice (μ : YoungDiagram) (k : ℕ) (hk : k ≤ durfeeRank μ) :
+    ∑ ν ∈ (subdiagramFinset μ).filter (fun ν => durfeeRank ν = k), ν.rowLen 0 =
+      (k * subdiagramCount (durfeeArm μ k) + firstRowSum (durfeeArm μ k)) *
+        subdiagramCount (durfeeArm μ.transpose k) := by
+  classical
+  let F := (subdiagramFinset μ).filter (fun ν => durfeeRank ν = k)
+  let A := subdiagramFinset (durfeeArm μ k)
+  let B := subdiagramFinset (durfeeArm μ.transpose k)
+  let arms (ν : YoungDiagram) := (durfeeArm ν k, durfeeArm ν.transpose k)
+  let assemble (p : YoungDiagram × YoungDiagram) := assembleDurfee μ k p.1 p.2
+  have hA (ν) (hν : ν ∈ F) : arms ν ∈ A ×ˢ B := by
+    have hle := mem_subdiagramFinset.mp (Finset.mem_filter.mp hν).1
+    exact Finset.mem_product.mpr ⟨mem_subdiagramFinset.mpr (durfeeArm_mono hle k),
+      mem_subdiagramFinset.mpr (durfeeArm_mono (transpose_le_transpose hle) k)⟩
+  have hF (p) (_ : p ∈ A ×ˢ B) : assemble p ∈ F :=
+    Finset.mem_filter.mpr ⟨mem_subdiagramFinset.mpr (assembleDurfee_le μ k _ _), durfeeRank_assembleDurfee hk⟩
+  calc
+    _ = ∑ p ∈ A ×ˢ B, (k + p.1.rowLen 0) := by
+      apply Finset.sum_nbij' arms assemble hA hF
+      · intro ν hν
+        obtain ⟨hle, hνr⟩ := Finset.mem_filter.mp hν
+        exact assembleDurfee_of_rank (mem_subdiagramFinset.mp hle) hνr
+      · intro p hp
+        obtain ⟨ha,hb⟩ := Finset.mem_product.mp hp
+        apply Prod.ext
+        · exact durfeeArm_assembleDurfee (mem_subdiagramFinset.mp ha)
+        · change durfeeArm (assembleDurfee μ k p.1 p.2).transpose k = p.2
+          rw [assembleDurfee_transpose, durfeeArm_assembleDurfee (mem_subdiagramFinset.mp hb)]
+      · intro ν hν
+        exact rowLen_zero_eq_durfeeArm_add_rank (Finset.mem_filter.mp hν).2
+    _ = _ := by
+      rw [Finset.sum_product, ← card_subdiagramFinset, ← card_subdiagramFinset (durfeeArm μ.transpose k)]
+      rw [firstRowSum]
+      change (∑ a ∈ A, ∑ _ ∈ B, (k+a.rowLen 0)) = (k*A.card + ∑ a ∈ A, a.rowLen 0) * B.card
+      simp only [Finset.sum_const, nsmul_eq_mul, Nat.cast_id, ← Finset.mul_sum, Finset.sum_add_distrib]
+      ring
+
+/-- The first-row sum decomposes by Durfee rank and separates the two arms. -/
+theorem firstRowSum_eq_sum_durfee (μ : YoungDiagram) :
+    firstRowSum μ = ∑ k ∈ Finset.range (durfeeRank μ + 1),
+      (k * subdiagramCount (durfeeArm μ k) + firstRowSum (durfeeArm μ k)) *
+        subdiagramCount (durfeeArm μ.transpose k) := by
+  classical
+  conv_lhs => rw [firstRowSum]
+  rw [← Finset.sum_fiberwise_of_maps_to (g := durfeeRank) (t := Finset.range (durfeeRank μ + 1)) (by
+    intro ν hν
+    exact Finset.mem_range.mpr (Nat.lt_succ_of_le (durfeeRank_mono (mem_subdiagramFinset.mp hν))))]
+  exact Finset.sum_congr rfl fun k hk => sum_rowLen_durfeeSlice μ k
+    (Nat.le_of_lt_succ (Finset.mem_range.mp hk))
+
+end DurfeeDecomposition
+
 end A116473FirstRow
