@@ -11043,6 +11043,243 @@ theorem infinite_profile_matches_of_covariance_seed (R : ResidueProfile) (σ : Y
 
 end SeedAmplification
 
+section FiniteRationalAgreement
+
+private def sparseDigitPrefix (p : ℕ) : ℕ → ℕ
+  | 0 => p.sqrt
+  | k + 1 => sparseDigitPrefix p k + p ^ (2 ^ k)
+
+private theorem sparseDigitPrefix_lt (p k : ℕ) (hp : 1 < p) :
+    sparseDigitPrefix p k < p ^ (2 ^ k) := by
+  induction k with
+  | zero =>
+    simp only [sparseDigitPrefix, pow_zero, pow_one]
+    by_contra! h
+    have hs := Nat.sqrt_le p
+    have hp' := Nat.mul_le_mul h h
+    nlinarith
+  | succ k ih =>
+    let x := p ^ (2 ^ k)
+    have hx : 1 < x := one_lt_pow₀ hp (by positivity)
+    have hmul : 2 * x ≤ x * x := Nat.mul_le_mul_right x (by omega)
+    rw [sparseDigitPrefix, pow_succ (2 : ℕ), pow_mul, pow_two]
+    change sparseDigitPrefix p k + x < x * x
+    omega
+
+private theorem sparseDigitPrefix_modEq (p : ℕ) {i j : ℕ} (hij : i ≤ j) :
+    sparseDigitPrefix p j ≡ sparseDigitPrefix p i [MOD p ^ (2 ^ i)] := by
+  induction j, hij using Nat.le_induction with
+  | base => exact Nat.ModEq.refl _
+  | succ j hij ih =>
+    have hpow : 2 ^ i ≤ 2 ^ j := Nat.pow_le_pow_right (by decide) hij
+    have hm : p ^ (2 ^ j) ≡ 0 [MOD p ^ (2 ^ i)] :=
+      Nat.modEq_zero_iff_dvd.mpr (Nat.pow_dvd_pow p hpow)
+    exact ((by
+      simpa only [sparseDigitPrefix, add_zero] using hm.add_left (sparseDigitPrefix p j) :
+      sparseDigitPrefix p (j + 1) ≡ sparseDigitPrefix p j [MOD p ^ (2 ^ i)])).trans ih
+
+open Filter in
+private theorem exists_profile_with_sparse_prime_digits :
+    ∃ R : ResidueProfile, ∀ p : ℕ, p.Prime → ∀ k,
+      R.value (p ^ (2 ^ k)) = sparseDigitPrefix p k := by
+  classical
+  let P (k : ℕ) := (Finset.range (k + 1)).filter Nat.Prime
+  have hcrt (k : ℕ) : ∃ n : ℕ, ∀ p ∈ P k, n ≡ sparseDigitPrefix p k [MOD p ^ (2 ^ k)] := by
+    have hP (p : ℕ) (hp : p ∈ P k) : p.Prime := (Finset.mem_filter.mp hp).2
+    let hne : ∀ p ∈ P k, p ^ (2 ^ k) ≠ 0 := fun p hp => pow_ne_zero _ (hP p hp).ne_zero
+    have hc : Set.Pairwise (↑(P k) : Set ℕ) (fun p q => (p ^ (2 ^ k)).Coprime (q ^ (2 ^ k))) := by
+      intro p hp q hq hpq
+      have h := (hP p hp).coprime_iff_not_dvd.mpr fun hh => hpq (((Nat.dvd_prime (hP q hq)).mp hh).resolve_left (hP p hp).ne_one)
+      exact (h.pow_left _).pow_right _
+    exact ⟨_, (Nat.chineseRemainderOfFinset (fun p => sparseDigitPrefix p k)
+      (fun p => p ^ (2 ^ k)) (P k) hne hc).property⟩
+  choose n hn using hcrt
+  obtain ⟨U, hU⟩ := Filter.exists_ultrafilter_le (Filter.map n atTop)
+  obtain ⟨R, hR⟩ := exists_profile_eventually U
+  refine ⟨R, fun p hp k => ?_⟩
+  let M := p ^ (2 ^ k)
+  have hpos : 0 < M := pow_pos hp.pos _
+  have hh : ∀ᶠ j : ℕ in atTop, n j % M = sparseDigitPrefix p k := by
+    filter_upwards [eventually_ge_atTop (max p k)] with j hj
+    have hmem : p ∈ P j := Finset.mem_filter.mpr
+      ⟨Finset.mem_range.mpr (Nat.lt_succ_of_le ((le_max_left p k).trans hj)), hp⟩
+    have hk := (le_max_right p k).trans hj
+    have hm := (hn j p hmem).of_dvd (Nat.pow_dvd_pow p (Nat.pow_le_pow_right (by decide) hk))
+    have he := hm.trans (sparseDigitPrefix_modEq p hk)
+    exact (show n j % M = sparseDigitPrefix p k % M from he).trans
+      (Nat.mod_eq_of_lt (sparseDigitPrefix_lt p k hp.one_lt))
+  have hm : ∀ᶠ x : ℕ in Filter.map n atTop, x % M = sparseDigitPrefix p k := Filter.eventually_map.mpr hh
+  have hu : ∀ᶠ x : ℕ in (U : Filter ℕ), x % M = sparseDigitPrefix p k := hm.filter_mono hU
+  obtain ⟨x, hx, hy⟩ := (hu.and (hR M hpos)).exists
+  exact hy.symm.trans hx
+
+private theorem profile_agreesAt_false_of_lt_difference (R : ResidueProfile) (a m : ℕ) (z : ℤ)
+    (h₀ : 0 < (a : ℤ) * (R.value m : ℤ) - z)
+    (h₁ : (a : ℤ) * (R.value m : ℤ) - z < (m : ℤ)) : ¬ R.agreesAt a z m := by
+  intro he
+  have hdiv := Int.modEq_iff_dvd.mp he.symm
+  have hh := Int.emod_eq_zero_of_dvd hdiv
+  rw [Int.emod_eq_of_lt h₀.le h₁] at hh
+  omega
+
+private theorem sparse_profile_avoids_large_primes (R : ResidueProfile)
+    (hR : ∀ p : ℕ, p.Prime → ∀ k, R.value (p ^ (2 ^ k)) = sparseDigitPrefix p k)
+    (a : ℕ) (ha : 0 < a) (z : ℤ) {p : ℕ} (hp : p.Prime)
+    (hlarge : (a + z.natAbs + 2)^2 < p) : ¬ R.agreesAt a z p := by
+  have hs : R.value p = p.sqrt := by
+    simpa only [pow_zero, pow_one, sparseDigitPrefix] using hR p hp 0
+  have hlow : a + z.natAbs + 2 ≤ p.sqrt := Nat.le_sqrt'.mpr hlarge.le
+  have hsquare : p.sqrt * p.sqrt ≤ p := Nat.sqrt_le p
+  have hza : -(z.natAbs : ℤ) ≤ z ∧ z ≤ (z.natAbs : ℤ) := by
+    rw [Int.natCast_natAbs]
+    exact ⟨neg_abs_le z, le_abs_self z⟩
+  have ha' : 1 ≤ (a : ℤ) := by exact_mod_cast ha
+  have hlow' : (a : ℤ) + (z.natAbs : ℤ) + 2 ≤ (p.sqrt : ℤ) := by exact_mod_cast hlow
+  have hsquare' : (p.sqrt : ℤ) * (p.sqrt : ℤ) ≤ (p : ℤ) := by exact_mod_cast hsquare
+  apply profile_agreesAt_false_of_lt_difference
+  · rw [hs]
+    have hmul : (p.sqrt : ℤ) ≤ (a : ℤ) * p.sqrt := by nlinarith
+    linarith [hza.2]
+  · rw [hs]
+    have hmul : ((a : ℤ) + 1) * (p.sqrt : ℤ) ≤ (p.sqrt : ℤ) * p.sqrt := by nlinarith
+    linarith [hza.1]
+
+private theorem sparse_profile_avoids_a_power (R : ResidueProfile)
+    (hR : ∀ p : ℕ, p.Prime → ∀ k, R.value (p ^ (2 ^ k)) = sparseDigitPrefix p k)
+    (a : ℕ) (ha : 0 < a) (z : ℤ) {p : ℕ} (hp : p.Prime) : ∃ e, ¬ R.agreesAt a z (p ^ e) := by
+  let k := 2*a + z.natAbs + 2
+  let x := p ^ (2 ^ k)
+  let y := sparseDigitPrefix p (k+1)
+  have hx : k < x := (Nat.lt_pow_self (by decide : 1 < 2)).trans (Nat.lt_pow_self hp.one_lt)
+  have hy : x ≤ y ∧ y < 2*x := by
+    have hc := sparseDigitPrefix_lt p k hp.one_lt
+    dsimp only [y, sparseDigitPrefix, x]
+    change p ^ (2 ^ k) ≤ sparseDigitPrefix p k + p ^ (2 ^ k) ∧
+      sparseDigitPrefix p k + p ^ (2 ^ k) < 2 * p ^ (2 ^ k)
+    omega
+  have he : p ^ (2 ^ (k+1)) = x*x := by dsimp only [x]; rw [pow_succ (2 : ℕ), pow_mul, pow_two]
+  have heq : R.value (p ^ (2 ^ (k+1))) = y := hR p hp (k+1)
+  have hxa : (2*a : ℤ) + (z.natAbs : ℤ) + 2 < (x : ℤ) := by
+    exact_mod_cast (show 2*a + z.natAbs + 2 < x from hx)
+  have hza : -(z.natAbs : ℤ) ≤ z ∧ z ≤ (z.natAbs : ℤ) := by
+    rw [Int.natCast_natAbs]
+    exact ⟨neg_abs_le z, le_abs_self z⟩
+  have ha' : 1 ≤ (a : ℤ) := by exact_mod_cast ha
+  have hy₀ : (x : ℤ) ≤ (y : ℤ) := by exact_mod_cast hy.1
+  have hy₁ : (y : ℤ) < 2*(x : ℤ) := by exact_mod_cast hy.2
+  refine ⟨2 ^ (k+1), profile_agreesAt_false_of_lt_difference R a _ z ?_ ?_⟩
+  · rw [heq]
+    have hmul : (y : ℤ) ≤ (a : ℤ) * y := by nlinarith
+    linarith [hza.2]
+  · rw [heq, he, Int.natCast_mul]
+    have hmul : (a : ℤ) * y ≤ (a : ℤ) * (2*(x : ℤ)) := by nlinarith
+    have hmul' : ((2*a : ℤ) + 1)*(x : ℤ) ≤ (x : ℤ)*(x : ℤ) := by nlinarith
+    linarith [hza.1]
+
+/-- One compatible profile agrees with each fixed fraction at only finitely many
+positive moduli. The bound may depend on the fraction. -/
+theorem exists_profile_with_finite_rational_agreement :
+    ∃ R : ResidueProfile, ∀ (a : ℕ) (z : ℤ), 0 < a →
+      {m : ℕ | 0 < m ∧ R.agreesAt a z m}.Finite := by
+  classical
+  obtain ⟨R, hR⟩ := exists_profile_with_sparse_prime_digits
+  refine ⟨R, fun a z ha => ?_⟩
+  let P := (Finset.range ((a + z.natAbs + 2)^2 + 1)).filter Nat.Prime
+  have hae (p : ℕ) : ∃ e, p.Prime → ¬ R.agreesAt a z (p ^ e) := by
+    by_cases hp : p.Prime
+    · obtain ⟨e, he⟩ := sparse_profile_avoids_a_power R hR a ha z hp
+      exact ⟨e, fun _ => he⟩
+    · exact ⟨0, fun hp' => (hp hp').elim⟩
+  choose e he using hae
+  refine (Set.finite_le_nat (∏ p ∈ P, p ^ e p)).subset ?_
+  rintro m ⟨hm, hmatch⟩
+  have hP : m.primeFactors ⊆ P := by
+    intro p hp
+    have hp' := Nat.prime_of_mem_primeFactors hp
+    refine Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (Nat.lt_succ_of_le ?_), hp'⟩
+    by_contra! hlarge
+    have hb := sparse_profile_avoids_large_primes R hR a ha z hp' hlarge
+    exact hb (profile_agreesAt_of_dvd R hm hp'.pos (Nat.dvd_of_mem_primeFactors hp) hmatch)
+  have heq : (∏ p ∈ P, p ^ m.factorization p) = m := by
+    have hfact := Nat.prod_factorization_pow_eq_self hm.ne'
+    change (∏ p ∈ m.factorization.support, p ^ m.factorization p) = m at hfact
+    rw [Nat.support_factorization] at hfact
+    calc
+      _ = ∏ p ∈ m.primeFactors, p ^ m.factorization p := by
+        apply (Finset.prod_subset hP ?_).symm
+        intro p _ hp
+        rw [← Nat.support_factorization, Finsupp.notMem_support_iff] at hp
+        rw [hp, pow_zero]
+      _ = m := hfact
+  change m ≤ _
+  rw [← heq]
+  apply Finset.prod_le_prod'
+  intro p hp
+  by_cases hpm : p ∈ m.primeFactors
+  · have hpp := Nat.prime_of_mem_primeFactors hpm
+    have hlt : m.factorization p < e p := by
+      by_contra! hge
+      have hd := (hpp.pow_dvd_iff_le_factorization hm.ne').mpr hge
+      exact he p hpp (profile_agreesAt_of_dvd R hm (pow_pos hpp.pos _) hd hmatch)
+    exact Nat.pow_le_pow_right hpp.pos hlt.le
+  · rw [← Nat.support_factorization, Finsupp.notMem_support_iff] at hpm
+    rw [hpm, pow_zero]
+    exact Nat.one_le_pow _ _ (Finset.mem_filter.mp hp).2.pos
+
+end FiniteRationalAgreement
+
+section FixedAnchorObstruction
+
+private theorem finite_matched_tails_of_finite_scaled_agreement (R : ResidueProfile) (a : ℕ) (z : ℤ)
+    (hf : {m : ℕ | 0 < m ∧ R.agreesAt a z m}.Finite) :
+    {μ : YoungDiagram | profileMatches R μ ∧
+      (a : ℤ) * (tailBase μ : ℤ) ≡ z [ZMOD (subdiagramCount μ : ℤ)]}.Finite := by
+  refine (hf.biUnion fun m _ => subdiagramCount_fiber_finite m).subset ?_
+  rintro μ ⟨hmatch, hscaled⟩
+  let m := subdiagramCount μ
+  have hm : 0 < m := count_pos μ
+  have he : tailBase μ ≡ R.value m [MOD m] := by
+    change tailBase μ % m = R.value m % m
+    rw [Nat.mod_eq_of_lt (R.value_lt m hm)]
+    exact hmatch
+  have hcast := (Int.natCast_modEq_iff.mpr he).mul_left (a : ℤ)
+  have hr : R.agreesAt a z m := hcast.symm.trans hscaled
+  exact Set.mem_iUnion₂.mpr ⟨m, ⟨hm, hr⟩, rfl⟩
+
+private theorem exists_prepend_of_fixed_lower_diagram {μ σ : YoungDiagram} (h : dropFirstRow μ = σ) :
+    ∃ hw : σ.rowLen 0 ≤ μ.rowLen 0, prependRow (μ.rowLen 0) σ hw = μ := by
+  have hw : σ.rowLen 0 ≤ μ.rowLen 0 := h ▸ dropFirstRow_fits μ
+  exact ⟨hw, (prependRow_congr hw (dropFirstRow_fits μ) h.symm rfl).trans (prepend_dropFirstRow rfl _)⟩
+
+/-- There is one compatible profile for which each fixed lower diagram gives
+only finitely many complete matches, in either orientation and with arbitrary period primes. -/
+theorem exists_profile_with_finite_matches_at_each_fixed_lower_diagram :
+    ∃ R : ResidueProfile, ∀ σ : YoungDiagram,
+      {μ : YoungDiagram | profileMatches R μ ∧
+        (dropFirstRow μ = σ ∨ dropFirstRow μ.transpose = σ)}.Finite := by
+  obtain ⟨R, hR⟩ := exists_profile_with_finite_rational_agreement
+  refine ⟨R, fun σ => ?_⟩
+  let L := subdiagramCount σ
+  have hL : 0 < L := count_pos σ
+  let var := rowVarianceNumerator σ
+  let cov := rowColumnCovarianceNumerator σ
+  have hvar := finite_matched_tails_of_finite_scaled_agreement R (2*L) var
+    (hR _ _ (Nat.mul_pos (by decide) hL))
+  have hcov := finite_matched_tails_of_finite_scaled_agreement R L cov (hR _ _ hL)
+  refine (hvar.union hcov).subset ?_
+  rintro μ ⟨hmatch, hshape⟩
+  rcases hshape with h | h
+  · obtain ⟨hw, he⟩ := exists_prepend_of_fixed_lower_diagram h
+    exact Or.inl ⟨hmatch, by
+      have hs := tailBase_prependRow_scaled_modEq σ hw
+      simpa only [var, L, he, Nat.cast_mul, Nat.cast_ofNat] using hs⟩
+  · obtain ⟨hw, he⟩ := exists_prepend_of_fixed_lower_diagram h
+    have he' : (prependRow (μ.transpose.rowLen 0) σ hw).transpose = μ := by
+      rw [he, YoungDiagram.transpose_transpose]
+    exact Or.inr ⟨hmatch, by simpa only [cov, L, he'] using tailBase_transpose_prependRow_scaled_modEq σ hw⟩
+
+end FixedAnchorObstruction
+
 section CountableTailFamilies
 
 set_option maxHeartbeats 2000000 in
