@@ -11396,6 +11396,121 @@ theorem exists_dyadic_profile_with_infinite_matches_and_finite_rational_agreemen
 
 end VaryingDyadicTails
 
+section AffinePrimeChanges
+
+private theorem exists_profile_componentwise_affine (R : ResidueProfile) (b c : ℕ → ℕ) :
+    ∃ S : ResidueProfile, ∀ p : ℕ, p.Prime → ∀ e : ℕ,
+      S.value (p^e) ≡ b p + c p * R.value (p^e) [MOD p^e] := by
+  let digits (p k : ℕ) := (b p + c p * R.value (p^k)) % p^k
+  have hbound (p : ℕ) (hp : p.Prime) (k : ℕ) : digits p k < p^k :=
+    Nat.mod_lt _ (pow_pos hp.pos _)
+  have hmod (p : ℕ) (hp : p.Prime) {i j : ℕ} (h : i ≤ j) : digits p j ≡ digits p i [MOD p^i] := by
+    let hm := Nat.pow_dvd_pow p h
+    have he := profile_value_modEq_of_dvd R (pow_pos hp.pos j) (pow_pos hp.pos i) hm
+    exact ((Nat.mod_modEq _ _).of_dvd hm).trans
+      (((he.mul_left (c p)).add_left (b p)).trans (Nat.mod_modEq _ _).symm)
+  obtain ⟨S, hS⟩ := exists_profile_of_prime_chains (fun _ k => k) digits (fun _ _ => monotone_id) hbound hmod
+  refine ⟨S, fun p hp k => ?_⟩
+  rw [hS p hp k]
+  exact Nat.mod_modEq _ _
+
+private theorem scaled_agreement_of_affine_prime_component (R S : ResidueProfile)
+    (a b c m : ℕ) (z : ℤ) (h : S.value m ≡ b + c * R.value m [MOD m])
+    (he : S.agreesAt a z m) : R.agreesAt (a*c) (z-(a:ℤ)*(b:ℤ)) m := by
+  have hcast := Int.natCast_modEq_iff.mpr h
+  push_cast at hcast
+  have hscaled := ((hcast.mul_left (a:ℤ)).symm.trans he).add_right (-((a:ℤ)*b))
+  unfold ResidueProfile.agreesAt
+  push_cast
+  convert hscaled using 1 <;> ring
+
+private theorem exists_prime_power_disagreement_of_finite_agreement (R : ResidueProfile)
+    (p a : ℕ) (z : ℤ) (hp : p.Prime)
+    (h : {m : ℕ | 0 < m ∧ R.agreesAt a z m}.Finite) : ∃ e, ¬ R.agreesAt a z (p^e) := by
+  obtain ⟨B, hB⟩ := h.bddAbove
+  refine ⟨B, fun he => ?_⟩
+  exact (not_le_of_gt (Nat.lt_pow_self hp.one_lt)) (hB ⟨pow_pos hp.pos B, he⟩)
+
+private theorem modEq_of_factorization_agreement {u v m : ℕ} (hm : 0 < m)
+    (h : ∀ p ∈ m.primeFactors, u ≡ v [MOD p^m.factorization p]) : u ≡ v [MOD m] := by
+  apply Nat.modEq_iff_dvd.mpr
+  rw [← Int.natAbs_dvd_natAbs, Int.natAbs_natCast]
+  let d := ((v:ℤ) - (u:ℤ)).natAbs
+  by_cases hd : d = 0
+  · rw [show ((v:ℤ)-(u:ℤ)).natAbs = 0 from hd]
+    exact dvd_zero _
+  apply (Nat.factorization_le_iff_dvd hm.ne' hd).mp
+  intro p
+  by_cases hp : p ∈ m.primeFactors
+  · have hprime := Nat.prime_of_mem_primeFactors hp
+    have hdv := Int.natAbs_dvd_natAbs.mpr (h p hp).dvd
+    rw [Int.natAbs_natCast] at hdv
+    exact (hprime.pow_dvd_iff_le_factorization hd).mp hdv
+  · rw [← Nat.support_factorization, Finsupp.notMem_support_iff] at hp
+    rw [hp]
+    exact Nat.zero_le _
+
+/-- Every prescribed residue class contains a profile with infinitely many
+complete matches at powers of two and only finitely many agreement moduli
+for each fixed rational number. -/
+theorem exists_profile_in_any_residue_class_with_infinite_dyadic_matches (m r : ℕ) (hm : 0 < m) :
+    ∃ S : ResidueProfile, S.value m = r % m ∧
+      {μ : YoungDiagram | (∃ j : ℕ, subdiagramCount μ = 2^j) ∧ profileMatches S μ}.Infinite ∧
+      ∀ (a : ℕ) (z : ℤ), 0 < a → {n : ℕ | 0 < n ∧ S.agreesAt a z n}.Finite := by
+  obtain ⟨R, hR, hinf, hfinite⟩ :=
+    exists_dyadic_profile_with_infinite_matches_and_finite_rational_agreement (m.factorization 2) r
+  let b (p : ℕ) := if p ≠ 2 ∧ p ∣ m then r else 0
+  let c (p : ℕ) := if p ≠ 2 ∧ p ∣ m then m else 1
+  have hc (p : ℕ) : 0 < c p := by dsimp [c]; split <;> omega
+  obtain ⟨S, hS⟩ := exists_profile_componentwise_affine R b c
+  have htwo (k : ℕ) : S.value (2^k) = R.value (2^k) := by
+    have he : S.value (2^k) ≡ R.value (2^k) [MOD 2^k] := by
+      simpa [b,c] using hS 2 Nat.prime_two k
+    have hp : 0 < (2:ℕ)^k := by positivity
+    change S.value (2^k) % 2^k = R.value (2^k) % 2^k at he
+    rwa [Nat.mod_eq_of_lt (S.value_lt _ hp), Nat.mod_eq_of_lt (R.value_lt _ hp)] at he
+  refine ⟨S, ?_, ?_, ?_⟩
+  · have hadd : S.value m ≡ r [MOD m] := by
+      apply modEq_of_factorization_agreement hm
+      intro p hp
+      have hp' := Nat.prime_of_mem_primeFactors hp
+      let k := m.factorization p
+      have hpow : p^k ∣ m := (hp'.pow_dvd_iff_le_factorization hm.ne').mpr le_rfl
+      have hcompat := profile_value_modEq_of_dvd S hm (pow_pos hp'.pos k) hpow
+      refine hcompat.trans ?_
+      by_cases hp2 : p = 2
+      · subst p
+        rw [htwo k, hR]
+        exact Nat.mod_modEq _ _
+      · have he : S.value (p^k) ≡ r + m * R.value (p^k) [MOD p^k] := by
+          simpa [b,c,hp2,Nat.dvd_of_mem_primeFactors hp] using hS p hp' k
+        have hzero : m * R.value (p^k) ≡ 0 [MOD p^k] :=
+          Nat.modEq_zero_iff_dvd.mpr (hpow.trans (dvd_mul_right _ _))
+        exact he.trans (by simpa only [add_zero] using hzero.add_left r)
+    simpa only [Nat.ModEq, Nat.mod_eq_of_lt (S.value_lt m hm)] using hadd
+  · apply hinf.mono
+    rintro μ ⟨⟨j, hj⟩, hmatch⟩
+    refine ⟨⟨j, hj⟩, ?_⟩
+    unfold profileMatches at hmatch ⊢
+    rwa [hj, htwo j, ← hj]
+  · intro a z ha
+    obtain ⟨B, hB⟩ := (hfinite a z ha).bddAbove
+    apply finite_agreement_of_prime_avoidance S a (max B m) z
+    · intro p hp hlarge he
+      have hpd : ¬ p ∣ m := fun hp' =>
+        (not_le_of_gt ((le_max_right B m).trans_lt hlarge)) (Nat.le_of_dvd hm hp')
+      have hpoint : S.value p ≡ 0 + 1 * R.value p [MOD p] := by
+        simpa [b,c,hpd] using hS p hp 1
+      have hq := scaled_agreement_of_affine_prime_component R S a 0 1 p z hpoint he
+      have hq' : R.agreesAt a z p := by simpa only [mul_one, Int.natCast_zero, mul_zero, sub_zero] using hq
+      exact (not_le_of_gt ((le_max_left B m).trans_lt hlarge)) (hB ⟨hp.pos, hq'⟩)
+    · intro p hp
+      obtain ⟨e, he⟩ := exists_prime_power_disagreement_of_finite_agreement R p (a*c p)
+        (z-(a:ℤ)*(b p:ℤ)) hp (hfinite _ _ (Nat.mul_pos ha (hc p)))
+      exact ⟨e, fun hs => he (scaled_agreement_of_affine_prime_component R S a (b p) (c p) _ z (hS p hp e) hs)⟩
+
+end AffinePrimeChanges
+
 section FixedAnchorObstruction
 
 private theorem finite_matched_tails_of_finite_scaled_agreement (R : ResidueProfile) (a : ℕ) (z : ℤ)
