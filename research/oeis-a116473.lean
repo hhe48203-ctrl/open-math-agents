@@ -11079,39 +11079,49 @@ private theorem sparseDigitPrefix_modEq (p : ℕ) {i j : ℕ} (hij : i ≤ j) :
       sparseDigitPrefix p (j + 1) ≡ sparseDigitPrefix p j [MOD p ^ (2 ^ i)])).trans ih
 
 open Filter in
-private theorem exists_profile_with_sparse_prime_digits :
-    ∃ R : ResidueProfile, ∀ p : ℕ, p.Prime → ∀ k,
-      R.value (p ^ (2 ^ k)) = sparseDigitPrefix p k := by
+private theorem exists_profile_of_prime_chains (E residue : ℕ → ℕ → ℕ)
+    (hmono : ∀ p : ℕ, p.Prime → Monotone (E p))
+    (hbound : ∀ p : ℕ, p.Prime → ∀ k, residue p k < p ^ E p k)
+    (hmod : ∀ p : ℕ, p.Prime → ∀ {i j : ℕ}, i ≤ j → residue p j ≡ residue p i [MOD p ^ E p i]) :
+    ∃ R : ResidueProfile, ∀ p : ℕ, p.Prime → ∀ k, R.value (p ^ E p k) = residue p k := by
   classical
   let P (k : ℕ) := (Finset.range (k + 1)).filter Nat.Prime
-  have hcrt (k : ℕ) : ∃ n : ℕ, ∀ p ∈ P k, n ≡ sparseDigitPrefix p k [MOD p ^ (2 ^ k)] := by
+  have hcrt (k : ℕ) : ∃ n : ℕ, ∀ p ∈ P k, n ≡ residue p k [MOD p ^ E p k] := by
     have hP (p : ℕ) (hp : p ∈ P k) : p.Prime := (Finset.mem_filter.mp hp).2
-    let hne : ∀ p ∈ P k, p ^ (2 ^ k) ≠ 0 := fun p hp => pow_ne_zero _ (hP p hp).ne_zero
-    have hc : Set.Pairwise (↑(P k) : Set ℕ) (fun p q => (p ^ (2 ^ k)).Coprime (q ^ (2 ^ k))) := by
+    let hne : ∀ p ∈ P k, p ^ E p k ≠ 0 := fun p hp => pow_ne_zero _ (hP p hp).ne_zero
+    have hc : Set.Pairwise (↑(P k) : Set ℕ) (fun p q => (p ^ E p k).Coprime (q ^ E q k)) := by
       intro p hp q hq hpq
       have h := (hP p hp).coprime_iff_not_dvd.mpr fun hh => hpq (((Nat.dvd_prime (hP q hq)).mp hh).resolve_left (hP p hp).ne_one)
       exact (h.pow_left _).pow_right _
-    exact ⟨_, (Nat.chineseRemainderOfFinset (fun p => sparseDigitPrefix p k)
-      (fun p => p ^ (2 ^ k)) (P k) hne hc).property⟩
+    exact ⟨_, (Nat.chineseRemainderOfFinset (fun p => residue p k)
+      (fun p => p ^ E p k) (P k) hne hc).property⟩
   choose n hn using hcrt
   obtain ⟨U, hU⟩ := Filter.exists_ultrafilter_le (Filter.map n atTop)
   obtain ⟨R, hR⟩ := exists_profile_eventually U
   refine ⟨R, fun p hp k => ?_⟩
-  let M := p ^ (2 ^ k)
+  let M := p ^ E p k
   have hpos : 0 < M := pow_pos hp.pos _
-  have hh : ∀ᶠ j : ℕ in atTop, n j % M = sparseDigitPrefix p k := by
+  have hh : ∀ᶠ j : ℕ in atTop, n j % M = residue p k := by
     filter_upwards [eventually_ge_atTop (max p k)] with j hj
     have hmem : p ∈ P j := Finset.mem_filter.mpr
       ⟨Finset.mem_range.mpr (Nat.lt_succ_of_le ((le_max_left p k).trans hj)), hp⟩
     have hk := (le_max_right p k).trans hj
-    have hm := (hn j p hmem).of_dvd (Nat.pow_dvd_pow p (Nat.pow_le_pow_right (by decide) hk))
-    have he := hm.trans (sparseDigitPrefix_modEq p hk)
-    exact (show n j % M = sparseDigitPrefix p k % M from he).trans
-      (Nat.mod_eq_of_lt (sparseDigitPrefix_lt p k hp.one_lt))
-  have hm : ∀ᶠ x : ℕ in Filter.map n atTop, x % M = sparseDigitPrefix p k := Filter.eventually_map.mpr hh
-  have hu : ∀ᶠ x : ℕ in (U : Filter ℕ), x % M = sparseDigitPrefix p k := hm.filter_mono hU
+    have hm := (hn j p hmem).of_dvd (Nat.pow_dvd_pow p (hmono p hp hk))
+    have he := hm.trans (hmod p hp hk)
+    exact (show n j % M = residue p k % M from he).trans
+      (Nat.mod_eq_of_lt (hbound p hp k))
+  have hm : ∀ᶠ x : ℕ in Filter.map n atTop, x % M = residue p k := Filter.eventually_map.mpr hh
+  have hu : ∀ᶠ x : ℕ in (U : Filter ℕ), x % M = residue p k := hm.filter_mono hU
   obtain ⟨x, hx, hy⟩ := (hu.and (hR M hpos)).exists
   exact hy.symm.trans hx
+
+private theorem exists_profile_with_sparse_prime_digits :
+    ∃ R : ResidueProfile, ∀ p : ℕ, p.Prime → ∀ k,
+      R.value (p ^ (2 ^ k)) = sparseDigitPrefix p k :=
+  exists_profile_of_prime_chains (fun _ k => 2 ^ k) sparseDigitPrefix
+    (fun _ _ _ _ h => Nat.pow_le_pow_right (by decide) h)
+    (fun p hp k => sparseDigitPrefix_lt p k hp.one_lt)
+    (fun p _ _ _ h => sparseDigitPrefix_modEq p h)
 
 private theorem profile_agreesAt_false_of_lt_difference (R : ResidueProfile) (a m : ℕ) (z : ℤ)
     (h₀ : 0 < (a : ℤ) * (R.value m : ℤ) - z)
@@ -11123,11 +11133,11 @@ private theorem profile_agreesAt_false_of_lt_difference (R : ResidueProfile) (a 
   omega
 
 private theorem sparse_profile_avoids_large_primes (R : ResidueProfile)
-    (hR : ∀ p : ℕ, p.Prime → ∀ k, R.value (p ^ (2 ^ k)) = sparseDigitPrefix p k)
-    (a : ℕ) (ha : 0 < a) (z : ℤ) {p : ℕ} (hp : p.Prime)
+    (a : ℕ) (ha : 0 < a) (z : ℤ) {p : ℕ} (_hp : p.Prime)
+    (hR : ∀ k, R.value (p ^ (2 ^ k)) = sparseDigitPrefix p k)
     (hlarge : (a + z.natAbs + 2)^2 < p) : ¬ R.agreesAt a z p := by
   have hs : R.value p = p.sqrt := by
-    simpa only [pow_zero, pow_one, sparseDigitPrefix] using hR p hp 0
+    simpa only [pow_zero, pow_one, sparseDigitPrefix] using hR 0
   have hlow : a + z.natAbs + 2 ≤ p.sqrt := Nat.le_sqrt'.mpr hlarge.le
   have hsquare : p.sqrt * p.sqrt ≤ p := Nat.sqrt_le p
   have hza : -(z.natAbs : ℤ) ≤ z ∧ z ≤ (z.natAbs : ℤ) := by
@@ -11145,8 +11155,8 @@ private theorem sparse_profile_avoids_large_primes (R : ResidueProfile)
     linarith [hza.1]
 
 private theorem sparse_profile_avoids_a_power (R : ResidueProfile)
-    (hR : ∀ p : ℕ, p.Prime → ∀ k, R.value (p ^ (2 ^ k)) = sparseDigitPrefix p k)
-    (a : ℕ) (ha : 0 < a) (z : ℤ) {p : ℕ} (hp : p.Prime) : ∃ e, ¬ R.agreesAt a z (p ^ e) := by
+    (a : ℕ) (ha : 0 < a) (z : ℤ) {p : ℕ} (hp : p.Prime)
+    (hR : ∀ k, R.value (p ^ (2 ^ k)) = sparseDigitPrefix p k) : ∃ e, ¬ R.agreesAt a z (p ^ e) := by
   let k := 2*a + z.natAbs + 2
   let x := p ^ (2 ^ k)
   let y := sparseDigitPrefix p (k+1)
@@ -11158,7 +11168,7 @@ private theorem sparse_profile_avoids_a_power (R : ResidueProfile)
       sparseDigitPrefix p k + p ^ (2 ^ k) < 2 * p ^ (2 ^ k)
     omega
   have he : p ^ (2 ^ (k+1)) = x*x := by dsimp only [x]; rw [pow_succ (2 : ℕ), pow_mul, pow_two]
-  have heq : R.value (p ^ (2 ^ (k+1))) = y := hR p hp (k+1)
+  have heq : R.value (p ^ (2 ^ (k+1))) = y := hR (k+1)
   have hxa : (2*a : ℤ) + (z.natAbs : ℤ) + 2 < (x : ℤ) := by
     exact_mod_cast (show 2*a + z.natAbs + 2 < x from hx)
   have hza : -(z.natAbs : ℤ) ≤ z ∧ z ≤ (z.natAbs : ℤ) := by
@@ -11176,18 +11186,15 @@ private theorem sparse_profile_avoids_a_power (R : ResidueProfile)
     have hmul' : ((2*a : ℤ) + 1)*(x : ℤ) ≤ (x : ℤ)*(x : ℤ) := by nlinarith
     linarith [hza.1]
 
-/-- One compatible profile agrees with each fixed fraction at only finitely many
-positive moduli. The bound may depend on the fraction. -/
-theorem exists_profile_with_finite_rational_agreement :
-    ∃ R : ResidueProfile, ∀ (a : ℕ) (z : ℤ), 0 < a →
-      {m : ℕ | 0 < m ∧ R.agreesAt a z m}.Finite := by
+private theorem finite_agreement_of_prime_avoidance (R : ResidueProfile) (a B : ℕ) (z : ℤ)
+    (hlargePrime : ∀ p : ℕ, p.Prime → B < p → ¬ R.agreesAt a z p)
+    (hpower : ∀ p : ℕ, p.Prime → ∃ e, ¬ R.agreesAt a z (p ^ e)) :
+    {m : ℕ | 0 < m ∧ R.agreesAt a z m}.Finite := by
   classical
-  obtain ⟨R, hR⟩ := exists_profile_with_sparse_prime_digits
-  refine ⟨R, fun a z ha => ?_⟩
-  let P := (Finset.range ((a + z.natAbs + 2)^2 + 1)).filter Nat.Prime
+  let P := (Finset.range (B + 1)).filter Nat.Prime
   have hae (p : ℕ) : ∃ e, p.Prime → ¬ R.agreesAt a z (p ^ e) := by
     by_cases hp : p.Prime
-    · obtain ⟨e, he⟩ := sparse_profile_avoids_a_power R hR a ha z hp
+    · obtain ⟨e, he⟩ := hpower p hp
       exact ⟨e, fun _ => he⟩
     · exact ⟨0, fun hp' => (hp hp').elim⟩
   choose e he using hae
@@ -11198,7 +11205,7 @@ theorem exists_profile_with_finite_rational_agreement :
     have hp' := Nat.prime_of_mem_primeFactors hp
     refine Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (Nat.lt_succ_of_le ?_), hp'⟩
     by_contra! hlarge
-    have hb := sparse_profile_avoids_large_primes R hR a ha z hp' hlarge
+    have hb := hlargePrime p hp' hlarge
     exact hb (profile_agreesAt_of_dvd R hm hp'.pos (Nat.dvd_of_mem_primeFactors hp) hmatch)
   have heq : (∏ p ∈ P, p ^ m.factorization p) = m := by
     have hfact := Nat.prod_factorization_pow_eq_self hm.ne'
@@ -11226,7 +11233,168 @@ theorem exists_profile_with_finite_rational_agreement :
     rw [hpm, pow_zero]
     exact Nat.one_le_pow _ _ (Finset.mem_filter.mp hp).2.pos
 
+/-- One compatible profile agrees with each fixed fraction at only finitely many
+positive moduli. The bound may depend on the fraction. -/
+theorem exists_profile_with_finite_rational_agreement :
+    ∃ R : ResidueProfile, ∀ (a : ℕ) (z : ℤ), 0 < a →
+      {m : ℕ | 0 < m ∧ R.agreesAt a z m}.Finite := by
+  classical
+  obtain ⟨R, hR⟩ := exists_profile_with_sparse_prime_digits
+  refine ⟨R, fun a z ha => ?_⟩
+  exact finite_agreement_of_prime_avoidance R a ((a + z.natAbs + 2)^2) z
+    (fun _ hp h => sparse_profile_avoids_large_primes R a ha z hp (hR _ hp) h)
+    (fun _ hp => sparse_profile_avoids_a_power R a ha z hp (hR _ hp))
+
 end FiniteRationalAgreement
+
+section VaryingDyadicTails
+
+private theorem exists_hook_at_dyadic_refinement (e r k : ℕ) :
+    ∃ e' r' : ℕ, e < e' ∧ r' ≡ r [MOD 2^e] ∧ k < r' ∧ (k+1)*(r'+1) < 2^e' ∧
+      ∃ μ : YoungDiagram, subdiagramCount μ = 2^e' ∧ tailMatches μ r' := by
+  let r' := r+(k+1)*2^e
+  have hp : 0 < (2:ℕ)^e := by positivity
+  have hk : k < r' := by dsimp [r']; nlinarith
+  have hr : 0 < r' := Nat.zero_lt_of_lt hk
+  let w := 2*r'-1
+  have hw : 0 < w := by dsimp [w]; omega
+  have hc : (2:ℕ).Coprime w := by
+    apply Nat.coprime_two_left.mpr
+    refine ⟨r'-1, ?_⟩
+    dsimp [w]
+    omega
+  let N := e+(k+1)*(r'+1)+1
+  let e' := w.totient*N
+  have hN : N ≤ e' := by
+    have h := Nat.mul_le_mul_right N (Nat.totient_pos.mpr hw)
+    simpa [e'] using h
+  have hlarge : (k+1)*(r'+1) < (2:ℕ)^e' := by
+    have h : e' < (2:ℕ)^e' := Nat.lt_pow_self (by decide)
+    dsimp only [N] at hN
+    omega
+  have hlt : e < e' := by dsimp only [N] at hN; omega
+  have hm : (2:ℕ)^e' ≡ 1 [MOD w] := by
+    dsimp only [e']
+    rw [pow_mul]
+    simpa only [one_pow] using (Nat.ModEq.pow_totient hc).pow N
+  have h₂ : 1 < (2:ℕ)^e' := one_lt_pow₀ (by decide) (by omega)
+  have hd : (2*r'-1) ∣ (2:ℕ)^e'-1 := (Nat.modEq_iff_dvd' h₂.le).mp hm.symm
+  let R := integerResidueProfile (r' : ℤ)
+  have hR (m : ℕ) : R.value m = r' % m := by
+    simp only [R, integerResidueProfile, ← Int.natCast_mod, Int.toNat_natCast]
+  obtain ⟨μ, hμ, hmatch⟩ := exists_matching_hook_of_integer_period R h₂ hr hd (hR _)
+  have htail : tailMatches μ r' := by
+    simpa only [profileMatches, hR, tailMatches, Nat.ModEq] using hmatch
+  refine ⟨e', r', hlt, ?_, hk, hlarge, μ, hμ, htail⟩
+  unfold r'
+  simp [Nat.ModEq, Nat.add_mod]
+
+/-- Every dyadic residue class contains a compatible profile with infinitely many
+complete matches at powers of two, and only finitely many agreement moduli for
+each fixed fraction. -/
+theorem exists_dyadic_profile_with_infinite_matches_and_finite_rational_agreement (e r : ℕ) :
+    ∃ R : ResidueProfile, R.value (2^e) = r % (2^e) ∧
+      {μ : YoungDiagram | (∃ j : ℕ, subdiagramCount μ = 2^j) ∧ profileMatches R μ}.Infinite ∧
+      ∀ (a : ℕ) (z : ℤ), 0 < a → {m : ℕ | 0 < m ∧ R.agreesAt a z m}.Finite := by
+  classical
+  choose exponent value hnext using exists_hook_at_dyadic_refinement
+  let stage : ℕ → ℕ × ℕ := Nat.rec (e, r%(2^e)) fun k u =>
+    (exponent u.1 u.2 k, value u.1 u.2 k)
+  let E (k : ℕ) := (stage k).1
+  let A (k : ℕ) := (stage k).2
+  have hstep (k : ℕ) : E k < E (k+1) ∧ A (k+1) ≡ A k [MOD 2^(E k)] ∧
+      k < A (k+1) ∧ (k+1)*(A (k+1)+1) < 2^(E (k+1)) ∧
+      ∃ μ : YoungDiagram, subdiagramCount μ = 2^(E (k+1)) ∧ tailMatches μ (A (k+1)) :=
+    hnext (E k) (A k) k
+  have hmono : StrictMono E := strictMono_nat_of_lt_succ fun k => (hstep k).1
+  have hsmall (k : ℕ) : A k < 2^(E k) := by
+    cases k with
+    | zero => exact Nat.mod_lt _ (by positivity)
+    | succ k =>
+      have h := (hstep k).2.2.2.1
+      have hh : A (k+1)+1 ≤ (k+1)*(A (k+1)+1) :=
+        Nat.le_mul_of_pos_left _ (Nat.succ_pos k)
+      exact (Nat.lt_succ_self _).trans (hh.trans_lt h)
+  have hcompat {i j : ℕ} (hij : i ≤ j) : A j ≡ A i [MOD 2^(E i)] := by
+    induction j, hij using Nat.le_induction with
+    | base => exact Nat.ModEq.refl _
+    | succ j hij ih =>
+      exact (((hstep j).2.1).of_dvd (Nat.pow_dvd_pow _ (hmono.monotone hij))).trans ih
+  let exp (p k : ℕ) := if p = 2 then E k else 2^k
+  let pref (p k : ℕ) := if p = 2 then A k else sparseDigitPrefix p k
+  have hE (p : ℕ) (_ : p.Prime) : Monotone (exp p) := by
+    intro i j h
+    by_cases hp : p = 2
+    · simpa only [exp, if_pos hp] using hmono.monotone h
+    · simpa only [exp, if_neg hp] using Nat.pow_le_pow_right (by decide : 0 < (2:ℕ)) h
+  have hbound (p : ℕ) (hp : p.Prime) (k : ℕ) : pref p k < p^exp p k := by
+    by_cases hp2 : p = 2
+    · subst p
+      simpa only [pref, exp, if_pos rfl] using hsmall k
+    · simpa only [pref, exp, if_neg hp2] using sparseDigitPrefix_lt p k hp.one_lt
+  have hmod (p : ℕ) (_ : p.Prime) {i j : ℕ} (h : i ≤ j) : pref p j ≡ pref p i [MOD p^exp p i] := by
+    by_cases hp : p = 2
+    · subst p
+      simpa only [pref, exp, if_pos rfl] using hcompat h
+    · simpa only [pref, exp, if_neg hp] using sparseDigitPrefix_modEq p h
+  obtain ⟨R, hR⟩ := exists_profile_of_prime_chains exp pref hE hbound hmod
+  have htwo (k : ℕ) : R.value (2^(E k)) = A k := by
+    simpa only [exp, pref, if_pos rfl] using hR 2 Nat.prime_two k
+  have hodd (p : ℕ) (hp : p.Prime) (hp2 : p ≠ 2) (k : ℕ) :
+      R.value (p^(2^k)) = sparseDigitPrefix p k := by
+    simpa only [exp, pref, if_neg hp2] using hR p hp k
+  refine ⟨R, htwo 0, ?_, ?_⟩
+  · intro hf
+    obtain ⟨B, hB⟩ := (hf.image subdiagramCount).bddAbove
+    have hgrowth (k : ℕ) : k ≤ E k := by
+      induction k with
+      | zero => exact Nat.zero_le _
+      | succ k ih => have ht := (hstep k).1; omega
+    obtain ⟨μ, hperiod, htail⟩ := (hstep B).2.2.2.2
+    have hmatch : profileMatches R μ := by
+      change tailBase μ % subdiagramCount μ = A (B+1) % subdiagramCount μ at htail
+      rw [hperiod, Nat.mod_eq_of_lt (hsmall (B+1))] at htail
+      unfold profileMatches
+      rwa [hperiod, htwo (B+1)]
+    have hl := hB (Set.mem_image_of_mem subdiagramCount ⟨⟨_, hperiod⟩, hmatch⟩)
+    change subdiagramCount μ ≤ B at hl
+    rw [hperiod] at hl
+    have hg : B+1 < (2:ℕ)^(E (B+1)) :=
+      (hgrowth _).trans_lt (Nat.lt_pow_self (by decide))
+    omega
+  · intro a z ha
+    let B := (a+z.natAbs+2)^2
+    apply finite_agreement_of_prime_avoidance R a B z
+    · intro p hp hpB
+      have hB : 2 ≤ B :=
+        (by decide : 2 ≤ (2:ℕ)^2).trans (Nat.pow_le_pow_left (by omega : 2 ≤ a+z.natAbs+2) 2)
+      exact sparse_profile_avoids_large_primes R a ha z hp (hodd p hp (by omega)) hpB
+    · intro p hp
+      by_cases hp2 : p = 2
+      · subst p
+        let k := max a z.natAbs
+        have ha' : (1:ℤ) ≤ (a:ℤ) := by exact_mod_cast ha
+        have hl : k < A (k+1) := (hstep k).2.2.1
+        have hi : (k+1)*(A (k+1)+1) < (2:ℕ)^(E (k+1)) := (hstep k).2.2.2.1
+        have hk₁ : a ≤ k := le_max_left _ _
+        have hk₂ : z.natAbs ≤ k := le_max_right _ _
+        have hza : -(z.natAbs : ℤ) ≤ z ∧ z ≤ (z.natAbs : ℤ) := by
+          rw [Int.natCast_natAbs]
+          exact ⟨neg_abs_le z, le_abs_self z⟩
+        have hl' : (k:ℤ) < (A (k+1):ℤ) := by exact_mod_cast hl
+        have hi' : ((k:ℤ)+1)*((A (k+1):ℤ)+1) < ((2^(E (k+1)) : ℕ):ℤ) := by exact_mod_cast hi
+        have hk₁' : (a:ℤ) ≤ (k:ℤ) := by exact_mod_cast hk₁
+        have hk₂' : (z.natAbs:ℤ) ≤ (k:ℤ) := by exact_mod_cast hk₂
+        refine ⟨E (k+1), profile_agreesAt_false_of_lt_difference R a _ z ?_ ?_⟩
+        · rw [htwo (k+1)]
+          have hmul : (A (k+1):ℤ) ≤ (a:ℤ)*A (k+1) := by nlinarith
+          linarith [hza.2]
+        · rw [htwo (k+1)]
+          have hmul : (a:ℤ)*A (k+1) ≤ (k:ℤ)*A (k+1) := by nlinarith
+          nlinarith [hza.1]
+      · exact sparse_profile_avoids_a_power R a ha z hp (hodd p hp hp2)
+
+end VaryingDyadicTails
 
 section FixedAnchorObstruction
 
