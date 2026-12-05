@@ -13904,4 +13904,156 @@ theorem finite_interiors_of_bounded_covariance_shift (B : ℕ) :
 
 end CovarianceSize
 
+section ClippedExactRefinements
+
+private theorem prime_dvd_height_of_clipped_row_coefficients (w h p : ℕ) (hw : 0 < w) (hh : 0 < h)
+    (hu : p ∣ subdiagramCount (dropFirstRow (clippedRectangle w h)))
+    (hz : p ∣ subdiagramCount (dropFirstCol (dropFirstRow (clippedRectangle w h)))) : p ∣ h := by
+  obtain ⟨w,rfl⟩ := Nat.exists_eq_succ_of_ne_zero hw.ne'
+  obtain ⟨h,rfl⟩ := Nat.exists_eq_succ_of_ne_zero hh.ne'
+  rw [dropFirstRow_clippedRectangle] at hu
+  rw [dropFirstRow_clippedRectangle, dropFirstCol_clippedRectangle] at hz
+  have hU := clippedRectangle_count_add_one (w+1) h
+  have hZ := clippedRectangle_count_add_one w h
+  rw [rectangle_count] at hU hZ
+  have he := rectangle_count_choose_succ_width (w+1) (h+1)
+  rw [← hU, ← hZ] at he
+  have hlin : (w+1+1)*subdiagramCount (clippedRectangle (w+1) h) =
+      (w+1+(h+1)+1)*subdiagramCount (clippedRectangle w h) + (h+1) := by
+    nlinarith only [he]
+  have hd : p ∣ (w+1+(h+1)+1)*subdiagramCount (clippedRectangle w h) + (h+1) :=
+    hlin ▸ (dvd_mul_of_dvd_right hu _)
+  have hd' := Nat.dvd_sub hd (dvd_mul_of_dvd_right hz (w+1+(h+1)+1))
+  simpa only [Nat.add_sub_cancel_left] using hd'
+
+private theorem exists_coprime_affine_value (u z m : ℕ) (hm : 0 < m)
+    (hlocal : ∀ p : ℕ, p.Prime → p ∣ m → p ∣ u → ¬ p ∣ z) :
+    ∃ b : ℕ, (u+b*z).Coprime m := by
+  induction m using Nat.recOnPosPrimePosCoprime with
+  | zero => omega
+  | one => exact ⟨0, by simp⟩
+  | prime_pow p e hp he =>
+    by_cases hu : p ∣ u
+    · have hz := hlocal p hp (dvd_pow_self _ (by omega)) hu
+      have hsum : ¬ p ∣ u+z := fun h => hz (by simpa only [Nat.add_sub_cancel_left] using Nat.dvd_sub h hu)
+      exact ⟨1, by simpa only [one_mul] using (hp.coprime_iff_not_dvd.mpr hsum).symm.pow_right e⟩
+    · exact ⟨0, by simpa only [zero_mul,add_zero] using (hp.coprime_iff_not_dvd.mpr hu).symm.pow_right e⟩
+  | coprime s t hs ht hst ihs iht =>
+    obtain ⟨bₛ,hₛ⟩ := ihs (by omega) (fun p hp hps => hlocal p hp (hps.trans (dvd_mul_right s t)))
+    obtain ⟨bₜ,hₜ⟩ := iht (by omega) (fun p hp hpt => hlocal p hp (hpt.trans (dvd_mul_left t s)))
+    let b := Nat.chineseRemainder hst bₛ bₜ
+    refine ⟨b.val,Nat.coprime_mul_iff_right.mpr ⟨?_,?_⟩⟩
+    · have he := ((b.property.1.mul_right z).add_left u).gcd_eq
+      change Nat.gcd (u+b.val*z) s = 1
+      exact he.trans hₛ.gcd_eq_one
+    · have he := ((b.property.2.mul_right z).add_left u).gcd_eq
+      change Nat.gcd (u+b.val*z) t = 1
+      exact he.trans hₜ.gcd_eq_one
+
+private theorem exists_clipped_row_period_coprime (w h m : ℕ) (hw : 0 < w) (hh : 0 < h)
+    (hm : 0 < m) (hc : h.Coprime m) :
+    ∃ b : ℕ, (subdiagramCount (dropFirstRow (extendCol (clippedRectangle w h) b))).Coprime m := by
+  let μ := clippedRectangle w h
+  obtain ⟨b,hb⟩ := exists_coprime_affine_value (subdiagramCount (dropFirstRow μ))
+    (subdiagramCount (dropFirstCol (dropFirstRow μ))) m hm (by
+      intro p hp hm hu hz
+      have hh' := prime_dvd_height_of_clipped_row_coefficients w h p hw hh hu hz
+      exact hp.not_dvd_one (hc.gcd_eq_one ▸ Nat.dvd_gcd hh' hm))
+  refine ⟨b,?_⟩
+  rw [dropFirstRow_extendCol (clippedRectangle_pos w h hw), subdiagramCount_extendCol]
+  exact hb
+
+private theorem exists_clipped_refinement (w H m r k : ℕ) (hw : 2 ≤ w) (hm : 0 < m) :
+    ∃ M e N : ℕ, ∃ S : Finset ℕ, 0 < M ∧ m ∣ M ∧ e ≡ r [MOD m] ∧ S.card = k ∧
+      (∀ h ∈ S, 2 ≤ h ∧ H ≤ h) ∧ ∀ n : ℕ, N ≤ n → n ≡ e [MOD M] →
+        ∀ h ∈ S, ∃ a b : ℕ, subdiagramCount (extendRow (extendCol (clippedRectangle w h) b) a) = n := by
+  induction k with
+  | zero => exact ⟨m,r,0,∅,hm,dvd_rfl,Nat.ModEq.refl _,by simp,by simp,by simp⟩
+  | succ k ih =>
+    obtain ⟨M,e,N,S,hM,hmM,he,hS,hheight,hcount⟩ := ih
+    let B := max H (S.sup id)+2
+    let h := M*B+1
+    have hB : B ≤ h := (Nat.le_mul_of_pos_left B hM).trans (Nat.le_add_right _ _)
+    have h₂ : 2 ≤ h := by dsimp only [B] at hB; omega
+    have hH : H ≤ h := ((le_max_left _ _).trans (Nat.le_add_right _ _)).trans hB
+    have hSmax : S.sup id < h := by dsimp only [B] at hB; omega
+    have hnot : h ∉ S := fun hmem => (not_le_of_gt hSmax) (Finset.le_sup (f := id) hmem)
+    have hcop : h.Coprime M := by
+      dsimp only [h]
+      rw [add_comm, Nat.coprime_add_mul_left_left]
+      exact Nat.coprime_one_left M
+    obtain ⟨b,hb⟩ := exists_clipped_row_period_coprime w h M (by omega) (by omega) hM hcop
+    let μ := extendCol (clippedRectangle w h) b
+    let q := subdiagramCount (dropFirstRow μ)
+    let c := subdiagramCount μ
+    let C := Nat.chineseRemainder hb.symm e c
+    have hMq := dvd_mul_right M q
+    refine ⟨M*q,C.val,max N c,insert h S,Nat.mul_pos hM (count_pos _),hmM.trans hMq,
+      (C.property.1.of_dvd hmM).trans he,by rw [Finset.card_insert_of_notMem hnot,hS], ?_,?_⟩
+    · intro j hj
+      rcases Finset.mem_insert.mp hj with rfl | hj
+      · exact ⟨h₂,hH⟩
+      · exact hheight _ hj
+    · intro n hn hmod j hj
+      rcases Finset.mem_insert.mp hj with rfl | hj
+      · have hbase : c ≤ n := (le_max_right _ _).trans hn
+        have hres := (hmod.of_dvd (dvd_mul_left q M)).trans C.property.2
+        obtain ⟨a,ha⟩ := (Nat.modEq_iff_dvd' hbase).mp hres.symm
+        refine ⟨a,b,?_⟩
+        change subdiagramCount (extendRow μ a) = n
+        rw [subdiagramCount_extendRow]
+        change c+a*q = n
+        rw [mul_comm a q, ← ha, Nat.add_sub_of_le hbase]
+      · exact hcount n ((le_max_left _ _).trans hn) ((hmod.of_dvd hMq).trans C.property.1) j hj
+
+private theorem colLen_clippedRectangle (w h : ℕ) (hw : 0 < w) : (clippedRectangle w h).colLen 0 = h+1 := by
+  apply eq_of_lt_iff_lt
+  intro i
+  rw [← YoungDiagram.mem_iff_lt_colLen,mem_clippedRectangle]
+  refine ⟨fun h => h.2.1, fun hi => ⟨?_,hi,Nat.zero_lt_succ _⟩⟩
+  exact fun he => hw.ne' (congrArg Prod.snd he).symm
+
+private theorem clipped_arm_interior_eq (w h a b : ℕ) (hw : 2 ≤ w) (hh : 2 ≤ h) :
+    dropFirstCol (dropFirstRow (extendRow (extendCol (clippedRectangle w h) b) a)) =
+      clippedRectangle (w-1) (h-1) := by
+  rw [dropFirstCol_dropFirstRow_extend_arms _ (clippedRectangle_pos w h (by omega))]
+  obtain ⟨w,rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : w ≠ 0)
+  obtain ⟨h,rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : h ≠ 0)
+  rw [dropFirstRow_clippedRectangle,dropFirstCol_clippedRectangle, Nat.succ_sub_one, Nat.succ_sub_one]
+
+/-- Every congruence class contains a finer class on which arbitrarily many
+clipped interiors above a prescribed height contribute exact representations. -/
+theorem exists_class_with_many_clipped_interiors (w H m r k : ℕ) (hw : 2 ≤ w) (hm : 0 < m) :
+    ∃ M e N : ℕ, 0 < M ∧ m ∣ M ∧ e ≡ r [MOD m] ∧
+      ∀ n : ℕ, N ≤ n → n ≡ e [MOD M] →
+        k ≤ Set.ncard {ν : YoungDiagram | subdiagramCount ν = n ∧
+          ∃ h : ℕ, H ≤ h ∧ dropFirstCol (dropFirstRow ν) = clippedRectangle (w-1) (h-1)} := by
+  obtain ⟨M,e,N,S,hM,hmM,he,hS,hheight,hcount⟩ := exists_clipped_refinement w H m r k hw hm
+  refine ⟨M,e,N,hM,hmM,he,?_⟩
+  intro n hn hmod
+  have hcount' (h : ℕ) (hs : h ∈ S) := hcount n hn hmod h hs
+  choose a b hab using hcount'
+  let D : Set YoungDiagram := {ν | subdiagramCount ν = n ∧
+    ∃ h : ℕ, H ≤ h ∧ dropFirstCol (dropFirstRow ν) = clippedRectangle (w-1) (h-1)}
+  let : Finite D := ((subdiagramCount_fiber_finite n).subset fun _ h => h.1).to_subtype
+  let f (h : (S : Set ℕ)) : D := ⟨extendRow (extendCol (clippedRectangle w h.val) (b h.val h.property))
+    (a h.val h.property), hab h.val h.property, h.val, (hheight _ h.property).2,
+      clipped_arm_interior_eq _ _ _ _ hw (hheight _ h.property).1⟩
+  have hcol (h : (S : Set ℕ)) : (dropFirstCol (dropFirstRow (f h).val)).colLen 0 = h.val := by
+    change (dropFirstCol (dropFirstRow (extendRow (extendCol (clippedRectangle w h.val) _) _))).colLen 0 = _
+    rw [clipped_arm_interior_eq _ _ _ _ hw (hheight _ h.property).1, colLen_clippedRectangle _ _ (by omega)]
+    exact Nat.sub_add_cancel ((by decide : 1 ≤ 2).trans (hheight _ h.property).1)
+  have hinj : Function.Injective f := by
+    intro h j he
+    have hc := congrArg (fun ν : D => (dropFirstCol (dropFirstRow ν.val)).colLen 0) he
+    change (dropFirstCol (dropFirstRow (f h).val)).colLen 0 =
+      (dropFirstCol (dropFirstRow (f j).val)).colLen 0 at hc
+    rw [hcol h,hcol j] at hc
+    exact Subtype.ext hc
+  have hle := Nat.card_le_card_of_injective f hinj
+  rw [Nat.card_coe_set_eq, Set.ncard_coe_finset, hS, Nat.card_coe_set_eq] at hle
+  exact hle
+
+end ClippedExactRefinements
+
 end A116473FirstRow
