@@ -12395,9 +12395,28 @@ private theorem colLen_extendRow_zero_of_pos (μ : YoungDiagram) (a : ℕ) (hμ 
     · exact hμ
   · exact Or.inl
 
+private theorem extendCol_zero_eq (μ : YoungDiagram) : extendCol μ 0 = μ := by
+  apply SetLike.ext
+  rintro ⟨i,j⟩
+  rw [mem_extendCol]
+  exact ⟨fun h => h.elim id (fun ⟨he, hi⟩ => by
+    subst j
+    exact YoungDiagram.mem_iff_lt_colLen.mpr (by simpa using hi)), Or.inl⟩
+
+private theorem dropFirstCol_dropFirstRow_extend_arms (μ : YoungDiagram)
+    (hμ : 0 < μ.colLen 0) (a b : ℕ) :
+    dropFirstCol (dropFirstRow (extendRow (extendCol μ b) a)) =
+      dropFirstCol (dropFirstRow μ) := by
+  rw [show ∀ ν, dropFirstRow (extendRow ν a) = dropFirstRow ν from fun ν =>
+    dropFirstRow_prependRow _ _, dropFirstRow_extendCol hμ]
+  simp only [dropFirstCol, extendCol, YoungDiagram.transpose_transpose]
+  rw [show ∀ ν, dropFirstRow (extendRow ν b) = dropFirstRow ν from fun ν =>
+    dropFirstRow_prependRow _ _]
+
 /-- Transfer coprime factors between the two arms of a known diagram. Many prime
-factors in one arm value force many distinct diagrams with the same count. -/
-theorem arm_extension_fiber_ge_of_coprime_factors (μ : YoungDiagram) (hμ : 0 < μ.colLen 0)
+factors in one arm value force many distinct diagrams with the same count and
+the same interior after deleting the first row and column. -/
+theorem arm_extension_inner_fiber_ge_of_coprime_factors (μ : YoungDiagram) (hμ : 0 < μ.colLen 0)
     (a b k reserve : ℕ) :
     let v := subdiagramCount (dropFirstCol μ)
     let w := subdiagramCount (dropFirstCol (dropFirstRow μ))
@@ -12405,7 +12424,8 @@ theorem arm_extension_fiber_ge_of_coprime_factors (μ : YoungDiagram) (hμ : 0 <
     v ≤ 2^reserve →
     w.totient*k+reserve ≤ (y.primeFactorsList.filter (fun p => decide (p.Coprime w))).length →
     k+1 ≤ Set.ncard {ν : YoungDiagram |
-      subdiagramCount ν = subdiagramCount (extendRow (extendCol μ b) a)} := by
+      subdiagramCount ν = subdiagramCount (extendRow (extendCol μ b) a) ∧
+      dropFirstCol (dropFirstRow ν) = dropFirstCol (dropFirstRow μ)} := by
   classical
   dsimp only
   intro hreserve h
@@ -12458,10 +12478,11 @@ theorem arm_extension_fiber_ge_of_coprime_factors (μ : YoungDiagram) (hμ : 0 <
     rw [hbmap, hamap, mul_assoc, Nat.mul_div_cancel' hdvd] at hnew
     exact ⟨a', b', Nat.eq_of_mul_eq_mul_left hw (Nat.add_right_cancel (hnew.trans hold.symm)), hbmap⟩
   choose a' b' hn' hb' using hex
-  let T : Set YoungDiagram := {ν | subdiagramCount ν = n}
-  let : Finite T := (subdiagramCount_fiber_finite n).to_subtype
+  let T : Set YoungDiagram := {ν | subdiagramCount ν = n ∧
+    dropFirstCol (dropFirstRow ν) = dropFirstCol (dropFirstRow μ)}
+  let : Finite T := ((subdiagramCount_fiber_finite n).subset fun _ h => h.1).to_subtype
   let f (d : (D : Set ℕ)) : T := ⟨extendRow (extendCol μ (b' d.val d.property)) (a' d.val d.property),
-    hn' d.val d.property⟩
+    hn' d.val d.property, dropFirstCol_dropFirstRow_extend_arms μ hμ _ _⟩
   have hheight (d : (D : Set ℕ)) : (f d).val.colLen 0 = μ.colLen 0+b' d.val d.property := by
     change (extendRow (extendCol μ (b' d.val d.property)) (a' d.val d.property)).colLen 0 = _
     rw [colLen_extendRow_zero_of_pos, colLen_extendCol_zero]
@@ -12479,6 +12500,115 @@ theorem arm_extension_fiber_ge_of_coprime_factors (μ : YoungDiagram) (hμ : 0 <
   have hcard := Nat.card_le_card_of_injective f hinj
   simp only [Nat.card_coe_set_eq, Set.ncard_coe_finset] at hcard
   exact (Nat.succ_le_of_lt hD).trans hcard
+
+theorem arm_extension_fiber_ge_of_coprime_factors (μ : YoungDiagram) (hμ : 0 < μ.colLen 0)
+    (a b k reserve : ℕ) :
+    let v := subdiagramCount (dropFirstCol μ)
+    let w := subdiagramCount (dropFirstCol (dropFirstRow μ))
+    let y := v + w*a
+    v ≤ 2^reserve →
+    w.totient*k+reserve ≤ (y.primeFactorsList.filter (fun p => decide (p.Coprime w))).length →
+    k+1 ≤ Set.ncard {ν : YoungDiagram |
+      subdiagramCount ν = subdiagramCount (extendRow (extendCol μ b) a)} := by
+  intro v w y hreserve h
+  refine (arm_extension_inner_fiber_ge_of_coprime_factors μ hμ a b k reserve hreserve h).trans ?_
+  exact Set.ncard_le_ncard (fun _ hν => hν.1) (subdiagramCount_fiber_finite _)
+
+private theorem matched_tail_arm_extension (τ : YoungDiagram) (n : ℕ)
+    (hbase : tailBase τ ≤ n) (hmatch : tailMatches τ n) :
+    let μ := prependRow (tailWidth τ) τ (tailWidth_le τ)
+    let a := (n-tailBase τ)/subdiagramCount τ
+    0 < μ.colLen 0 ∧ dropFirstRow μ = τ ∧ subdiagramCount (extendRow (extendCol μ 0) a) = n := by
+  intro μ a
+  have hwidth : 0 < tailWidth τ := (Nat.zero_lt_succ (τ.colLen 0 + 1)).trans_le (le_max_right _ _)
+  have hμ : 0 < μ.colLen 0 :=
+    YoungDiagram.mem_iff_lt_colLen.mp (mem_prependRow_zero.mpr hwidth)
+  have hτ : dropFirstRow μ = τ := dropFirstRow_prependRow τ (tailWidth_le τ)
+  refine ⟨hμ, hτ, ?_⟩
+  rw [extendCol_zero_eq, subdiagramCount_extendRow, hτ]
+  change tailBase τ + a * subdiagramCount τ = n
+  have hd := (Nat.modEq_iff_dvd' hbase).mp hmatch
+  dsimp only [a]
+  rw [Nat.div_mul_cancel hd, Nat.add_sub_of_le hbase]
+
+/-- Every matching tail gives an arithmetic test for a small counting fiber.
+The factors in the test are counted with multiplicity. -/
+theorem coprime_arm_factors_lt_of_small_fiber (τ : YoungDiagram) (n k reserve : ℕ)
+    (hbase : tailBase τ ≤ n) (hmatch : tailMatches τ n)
+    (hsmall : Set.ncard {ν : YoungDiagram | subdiagramCount ν = n} ≤ k) :
+    let μ := prependRow (tailWidth τ) τ (tailWidth_le τ)
+    let v := subdiagramCount (dropFirstCol μ)
+    let w := subdiagramCount (dropFirstCol τ)
+    let y := v + w*((n-tailBase τ)/subdiagramCount τ)
+    v ≤ 2^reserve →
+    (y.primeFactorsList.filter (fun p => decide (p.Coprime w))).length < w.totient*k+reserve := by
+  intro μ v w y hreserve
+  let a := (n-tailBase τ)/subdiagramCount τ
+  have ⟨hμ, hτ, hcount⟩ : 0 < μ.colLen 0 ∧ dropFirstRow μ = τ ∧
+      subdiagramCount (extendRow (extendCol μ 0) a) = n :=
+    matched_tail_arm_extension τ n hbase hmatch
+  by_contra! hlarge
+  have hbound := arm_extension_fiber_ge_of_coprime_factors μ hμ a 0 k reserve hreserve (by
+    let P (m : ℕ) := m.totient*k+reserve ≤
+      ((v+m*a).primeFactorsList.filter (fun p => decide (p.Coprime m))).length
+    change P (subdiagramCount (dropFirstCol (dropFirstRow μ)))
+    rw [hτ]
+    exact hlarge)
+  rw [hcount] at hbound
+  exact (Nat.not_succ_le_self k) (hbound.trans hsmall)
+
+/-- Arm transfers from matched tails with distinct interiors add to the same
+counting fiber, since their output diagrams have distinct interiors. -/
+theorem sum_arm_factor_bounds_of_distinct_interiors (T : Finset YoungDiagram) (n : ℕ)
+    (gain reserve : YoungDiagram → ℕ)
+    (hinj : Set.InjOn dropFirstCol (T : Set YoungDiagram))
+    (hseed : ∀ τ ∈ T, tailBase τ ≤ n ∧ tailMatches τ n)
+    (hfactors : ∀ τ ∈ T,
+      let μ := prependRow (tailWidth τ) τ (tailWidth_le τ)
+      let v := subdiagramCount (dropFirstCol μ)
+      let w := subdiagramCount (dropFirstCol τ)
+      let y := v + w*((n-tailBase τ)/subdiagramCount τ)
+      v ≤ 2^(reserve τ) ∧ w.totient * gain τ + reserve τ ≤
+        (y.primeFactorsList.filter (fun p => decide (p.Coprime w))).length) :
+    ∑ τ ∈ T, (gain τ + 1) ≤ Set.ncard {ν : YoungDiagram | subdiagramCount ν = n} := by
+  classical
+  let S : Set YoungDiagram := {ν | subdiagramCount ν = n}
+  let F := (subdiagramCount_fiber_finite n).toFinset
+  let B (τ : YoungDiagram) := F.filter (fun ν => dropFirstCol (dropFirstRow ν) = dropFirstCol τ)
+  have hB (τ : YoungDiagram) : (B τ : Set YoungDiagram) =
+      {ν | subdiagramCount ν = n ∧ dropFirstCol (dropFirstRow ν) = dropFirstCol τ} := by
+    ext ν
+    simp [B, F]
+  have hcard (τ : YoungDiagram) (hτT : τ ∈ T) : gain τ + 1 ≤ (B τ).card := by
+    obtain ⟨hbase, hmatch⟩ := hseed τ hτT
+    let μ := prependRow (tailWidth τ) τ (tailWidth_le τ)
+    let a := (n-tailBase τ)/subdiagramCount τ
+    have ⟨hμ, hτ, hcount⟩ : 0 < μ.colLen 0 ∧ dropFirstRow μ = τ ∧
+        subdiagramCount (extendRow (extendCol μ 0) a) = n :=
+      matched_tail_arm_extension τ n hbase hmatch
+    have hf := hfactors τ hτT
+    have h := arm_extension_inner_fiber_ge_of_coprime_factors μ hμ a 0 (gain τ) (reserve τ)
+      hf.1 (by
+        let v := subdiagramCount (dropFirstCol μ)
+        let P (m : ℕ) := m.totient * gain τ + reserve τ ≤
+          ((v+m*a).primeFactorsList.filter (fun p => decide (p.Coprime m))).length
+        change P (subdiagramCount (dropFirstCol (dropFirstRow μ)))
+        rw [hτ]
+        exact hf.2)
+    rw [hcount, hτ, ← hB, Set.ncard_coe_finset] at h
+    exact h
+  have hdis : (T : Set YoungDiagram).PairwiseDisjoint B := by
+    intro τ hτ σ hσ hne
+    apply Finset.disjoint_left.mpr
+    intro ν hντ hνσ
+    exact hne (hinj hτ hσ ((Finset.mem_filter.mp hντ).2.symm.trans (Finset.mem_filter.mp hνσ).2))
+  calc
+    ∑ τ ∈ T, (gain τ + 1) ≤ ∑ τ ∈ T, (B τ).card := Finset.sum_le_sum hcard
+    _ = (T.biUnion B).card := (Finset.card_biUnion hdis).symm
+    _ ≤ F.card := Finset.card_le_card fun ν hν => by
+      obtain ⟨τ, _, hντ⟩ := Finset.mem_biUnion.mp hν
+      exact (Finset.mem_filter.mp hντ).1
+    _ = S.ncard := (Set.ncard_eq_toFinset_card S (subdiagramCount_fiber_finite n)).symm
 
 end ArmFactorTransfer
 
@@ -12560,13 +12690,6 @@ theorem tendsto_fiber_along_profile_of_unbounded_arm_agreement {ι : Type*} {l :
   have hu : 0 < u := count_pos _
   have hv : 0 < v := count_pos _
   have hreserve : v ≤ (2:ℕ)^v := (Nat.lt_pow_self (by decide)).le
-  have hCol0 : extendCol μ 0 = μ := by
-    apply SetLike.ext
-    rintro ⟨i,j⟩
-    rw [mem_extendCol]
-    exact ⟨fun h => h.elim id (fun ⟨he, hi⟩ => by
-      subst j
-      exact YoungDiagram.mem_iff_lt_colLen.mpr (by simpa using hi)), Or.inl⟩
   apply tendsto_atTop.mpr
   intro k
   obtain ⟨q, hq, hcop, hagr, hlen⟩ := exists_agreement_modulus_with_many_factors R w
@@ -12595,7 +12718,7 @@ theorem tendsto_fiber_along_profile_of_unbounded_arm_agreement {ι : Type*} {l :
   have hfactor := hlen.trans (factorList_length_le_filter_of_dvd_of_coprime hy hq hdy hcw)
   have hlarge := arm_extension_fiber_ge_of_coprime_factors μ hμ a 0 k v hreserve hfactor
   have heq : subdiagramCount (extendRow (extendCol μ 0) a) = f i := by
-    rw [hCol0, subdiagramCount_extendRow]
+    rw [extendCol_zero_eq, subdiagramCount_extendRow]
     exact hcount
   rw [heq] at hlarge
   exact (Nat.le_succ k).trans hlarge
