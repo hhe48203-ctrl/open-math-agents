@@ -14384,4 +14384,329 @@ theorem column_notch_common_row_offset (w h t b : ℕ) :
 
 end ColumnNotches
 
+section CompleteRowRefinement
+
+/-- A row-extension family of exact period `m` and residue `r`. -/
+def RowProgressionSeed (μ : YoungDiagram) (m r : ℕ) : Prop :=
+  subdiagramCount (dropFirstRow μ) = m ∧ subdiagramCount μ ≡ r [MOD m]
+
+theorem RowProgressionSeed.realizes {μ : YoungDiagram} {m r n : ℕ}
+    (h : RowProgressionSeed μ m r) (hbase : subdiagramCount μ ≤ n) (hn : n ≡ r [MOD m]) :
+    ∃ a : ℕ, subdiagramCount (extendRow μ a) = n := by
+  obtain ⟨a,ha⟩ := (Nat.modEq_iff_dvd' hbase).mp (h.2.trans hn.symm)
+  refine ⟨a,?_⟩
+  rw [subdiagramCount_extendRow,h.1,mul_comm a m,← ha,Nat.add_sub_of_le hbase]
+
+/-- Seeding all lifts modulo `m*p` covers the entire original residue class
+above a common starting bound. -/
+theorem all_lifts_cover_row_progression {m p r : ℕ} (hp : 0 < p) (μ : Fin p → YoungDiagram)
+    (h : ∀ i, RowProgressionSeed (μ i) (m*p) (r+m*i.val)) :
+    ∃ N : ℕ, ∀ n ≥ N, n ≡ r [MOD m] →
+      ∃ (i : Fin p) (a : ℕ), subdiagramCount (extendRow (μ i) a) = n := by
+  classical
+  let N := max r (Finset.univ.sup (fun i => subdiagramCount (μ i)))
+  refine ⟨N,?_⟩
+  intro n hn hmod
+  have hnr : r ≤ n := (le_max_left _ _).trans hn
+  obtain ⟨k,hk⟩ := (Nat.modEq_iff_dvd' hnr).mp hmod.symm
+  have he : n = r+m*k := by omega
+  let i : Fin p := ⟨k%p,Nat.mod_lt _ hp⟩
+  have hni : n ≡ r+m*i.val [MOD m*p] := by
+    rw [he]
+    exact (((Nat.mod_modEq k p).symm.mul_left' m).add_left r)
+  have hsize : subdiagramCount (μ i) ≤ n :=
+    (Finset.le_sup (f := fun i => subdiagramCount (μ i)) (Finset.mem_univ i)).trans
+      ((le_max_right _ _).trans hn)
+  obtain ⟨a,ha⟩ := (h i).realizes hsize hni
+  exact ⟨i,a,ha⟩
+
+private theorem rectangle_column_period (w h b : ℕ) :
+    subdiagramCount (dropFirstRow (extendCol (rectangle (w+1) (h+1)) b)) =
+      (w+1+h).choose h + b*(w+h).choose h := by
+  let μ := rectangle (w+1) (h+1)
+  have hp : 0 < μ.colLen 0 := YoungDiagram.mem_iff_lt_colLen.mp
+    (mem_replicated_rows.mpr ⟨Nat.zero_lt_succ _,Nat.zero_lt_succ _⟩)
+  have hr : dropFirstRow μ = rectangle (w+1) h := dropFirstRow_replicate _ _
+  have hc : dropFirstCol (rectangle (w+1) h) = rectangle w h := dropFirstCol_replicate _ _
+  change subdiagramCount (dropFirstRow (extendCol μ b)) = _
+  rw [dropFirstRow_extendCol hp, hr, subdiagramCount_extendCol, hc, rectangle_count, rectangle_count]
+
+private theorem rectangle_column_base (w h b : ℕ) :
+    subdiagramCount (extendCol (rectangle (w+1) (h+1)) b) =
+      (w+1+(h+1)).choose (h+1) + b*(w+(h+1)).choose (h+1) := by
+  have hc : dropFirstCol (rectangle (w+1) (h+1)) = rectangle w (h+1) := dropFirstCol_replicate _ _
+  rw [subdiagramCount_extendCol, hc, rectangle_count, rectangle_count]
+
+private theorem rectangle_column_base_scaled (w h b : ℕ) :
+    (h+1)*subdiagramCount (extendCol (rectangle (w+1) (h+1)) b) =
+      (w+h+1)*subdiagramCount (dropFirstRow (extendCol (rectangle (w+1) (h+1)) b)) +
+        (w+1+h).choose h := by
+  rw [rectangle_column_base, rectangle_column_period]
+  have hC := rectangle_count_choose_succ_height (w+1) h
+  have hV := rectangle_count_choose_succ_height w h
+  nlinarith only [hC, congrArg (b * ·) hV]
+
+private theorem modEq_add_mul_right (a b m : ℕ) : a + b*m ≡ a [MOD m] := by
+  exact ((Nat.modEq_iff_dvd' (Nat.le_add_right a (b*m))).mpr (by simp)).symm
+
+/-- Infinitely many genuine parent progressions admit a complete binary split.
+The parent uses interior `[3,3]`, and the two branches use `[8]` and `[2,2,2]`. -/
+theorem exact_binary_refinement_shift_five (k : ℕ) :
+    let m := 95 + 90*k
+    RowProgressionSeed (extendCol (rectangle 4 3) (8+9*k)) m 5 ∧
+    RowProgressionSeed (extendCol (rectangle 9 2) (20+20*k)) (2*m) 5 ∧
+    RowProgressionSeed (extendCol (rectangle 3 4) (17+18*k)) (2*m) (5+m) := by
+  intro m
+  have h₀ := rectangle_column_period 3 2 (8+9*k)
+  have h₁ := rectangle_column_period 8 1 (20+20*k)
+  have h₂ := rectangle_column_period 2 3 (17+18*k)
+  have c₀ := rectangle_column_base 3 2 (8+9*k)
+  have c₁ := rectangle_column_base 8 1 (20+20*k)
+  have c₂ := rectangle_column_base 2 3 (17+18*k)
+  norm_num [Nat.choose] at h₀ h₁ h₂ c₀ c₁ c₂
+  refine ⟨⟨by dsimp [m]; omega, ?_⟩, ⟨by dsimp [m]; omega, ?_⟩, ⟨by dsimp [m]; omega, ?_⟩⟩
+  · rw [show subdiagramCount (extendCol (rectangle 4 3) (8+9*k)) = 5+2*m by dsimp [m]; omega]
+    exact modEq_add_mul_right _ _ _
+  · rw [show subdiagramCount (extendCol (rectangle 9 2) (20+20*k)) = 5+5*(2*m) by dsimp [m]; omega]
+    exact modEq_add_mul_right _ _ _
+  · rw [show subdiagramCount (extendCol (rectangle 3 4) (17+18*k)) = (5+m)+1*(2*m) by dsimp [m]; omega]
+    exact modEq_add_mul_right _ _ _
+
+end CompleteRowRefinement
+
+section BinaryRectangleSplits
+
+private theorem six_mul_choose_three (w : ℕ) :
+    6*(w+3).choose 3 = (w+1)*(w+2)*(w+3) := by
+  have h₁ := Nat.choose_succ_right_eq (w+3) 1
+  have h₂ := Nat.choose_succ_right_eq (w+3) 2
+  rw [Nat.choose_one_right, show w+3-1=w+2 by omega] at h₁
+  rw [show w+3-2=w+1 by omega] at h₂
+  calc
+    _ = 2*((w+3).choose 3 * 3) := by ring
+    _ = ((w+3).choose 2 * 2)*(w+1) := by rw [h₂]; ring
+    _ = _ := by rw [h₁]; ring
+
+/-- Two rectangular interiors of unbounded sizes seed both lifts of a class.
+The three-row rectangle and the row have a common offset but their slopes
+for the first-column extension yield different lifts. -/
+theorem exists_rectangular_binary_split (j B : ℕ) :
+    let w := 24*j+10
+    let r := (2*j+1)*(12*j+7)*(24*j+13)
+    ∃ m > B, r < m ∧ ∃ b₀ b₁ : ℕ,
+      RowProgressionSeed (extendCol (rectangle (2*r-1) 2) b₀) (2*m) r ∧
+      RowProgressionSeed (extendCol (rectangle (w+1) 4) b₁) (2*m) (r+m) := by
+  intro w r
+  let D := (2*j+1)*(w+3)
+  let P := (w+1)*D
+  let s := 2*r-1
+  have hrpos : 0 < r := by dsimp [r]; positivity
+  have hs : s+1=2*r := by dsimp [s]; omega
+  have hspos : 0 < s := by omega
+  have hDpos : 0 < D := by dsimp [D]; positivity
+  have hPpos : 0 < P := Nat.mul_pos (Nat.zero_lt_succ _) hDpos
+  have hSix : 24*r = (w+2)*(w+3)*(w+4) := by dsimp [w,r]; ring
+  have hc₁ : (w+1).Coprime s := by
+    let g := (w+1).gcd s
+    let x := w+1
+    have hx : x*(x*x+6*x+11) = 12*s+6 := by
+      have he : (w+2)*(w+3)*(w+4) = x*(x*x+6*x+11)+6 := by dsimp [x]; ring
+      nlinarith only [hSix,he,hs]
+    have hgw : g ∣ w+1 := Nat.gcd_dvd_left _ _
+    have hgs : g ∣ s := Nat.gcd_dvd_right _ _
+    have he : g ∣ 12*s+6 := hx ▸ dvd_mul_of_dvd_left hgw _
+    have hg6 : g ∣ 6 := by
+      simpa only [Nat.add_sub_cancel_left] using Nat.dvd_sub he (dvd_mul_of_dvd_right hgs 12)
+    have hw6 : (w+1).Coprime 6 := by
+      rw [show w+1=11+(4*j)*6 by dsimp [w]; ring, Nat.coprime_add_mul_right_left]
+      decide
+    have hgd : g ∣ (w+1).gcd 6 := Nat.dvd_gcd hgw hg6
+    rw [hw6.gcd_eq_one] at hgd
+    exact Nat.dvd_one.mp hgd
+  have hc₂ : s.Coprime D := by
+    have he : D ∣ 2*r := by
+      refine ⟨2*(12*j+7),?_⟩
+      dsimp [D,r,w]
+      ring
+    have h : s.Coprime (2*r) := by rw [← hs,Nat.coprime_self_add_right]; simp
+    exact h.coprime_dvd_right he
+  have hcop : P.Coprime s := Nat.coprime_mul_iff_left.mpr ⟨hc₁,hc₂.symm⟩
+  let x := Nat.chineseRemainder hcop (2*r) r
+  let m := x.val+(max B (2*r)+1)*(P*s)
+  have hlarge : max B (2*r)+1 ≤ m := by
+    exact (Nat.le_mul_of_pos_right _ (Nat.mul_pos hPpos hspos)).trans (Nat.le_add_left _ _)
+  have hmB : B < m := ((le_max_left _ _).trans_lt (Nat.lt_succ_self _)).trans_le hlarge
+  have hm₂r : 2*r ≤ m := (le_max_right _ _).trans ((Nat.le_succ _).trans hlarge)
+  have hmR : r < m := by omega
+  have hmP : m ≡ 2*r [MOD P] := by
+    have he : m ≡ x.val [MOD P] := by
+      dsimp only [m]
+      rw [mul_left_comm (max B (2*r)+1) P s, mul_comm P]
+      exact modEq_add_mul_right _ _ _
+    exact he.trans x.property.1
+  have hmS : m ≡ r [MOD s] := by
+    have he : m ≡ x.val [MOD s] := by
+      apply Nat.ModEq.symm
+      refine (Nat.modEq_iff_dvd' (Nat.le_add_right x.val _)).mpr ?_
+      rw [Nat.add_sub_cancel_left]
+      exact dvd_mul_of_dvd_right (dvd_mul_left s P) _
+    exact he.trans x.property.2
+  obtain ⟨t₀,ht₀⟩ := (Nat.modEq_iff_dvd' hmR.le).mp hmS.symm
+  obtain ⟨b₁,hb₁⟩ := (Nat.modEq_iff_dvd' hm₂r).mp hmP.symm
+  have hq₀ : 2*r+s*(2*t₀) = 2*m := by
+    have hm' : m=r+s*t₀ := by omega
+    rw [hm']
+    ring
+  have hq₁ : 4*r+b₁*(2*P) = 2*m := by
+    have hm' : m=2*r+P*b₁ := by omega
+    rw [hm']
+    ring
+  have hU : (w+1+3).choose 3 = 4*r := by
+    apply Nat.eq_of_mul_eq_mul_left (by decide : 0 < 6)
+    rw [six_mul_choose_three (w+1), ← hSix]
+    ring
+  have hW : (w+3).choose 3 = 2*P := by
+    apply Nat.eq_of_mul_eq_mul_left (by decide : 0 < 6)
+    rw [six_mul_choose_three w]
+    dsimp [P,D,w]
+    ring
+  let e := s-1
+  have he : e+1=s := by omega
+  have hseed₀ : RowProgressionSeed (extendCol (rectangle s 2) (2*t₀)) (2*m) r := by
+    have hperiod := rectangle_column_period e 1 (2*t₀)
+    simp only [he,Nat.choose_one_right,hs] at hperiod
+    rw [mul_comm (2*t₀) s,hq₀] at hperiod
+    refine ⟨hperiod,?_⟩
+    have hbase := rectangle_column_base_scaled e 1 (2*t₀)
+    rw [he, hperiod] at hbase
+    simp only [Nat.choose_one_right,hs] at hbase
+    change subdiagramCount (extendCol (rectangle s 2) (2*t₀)) ≡ r [MOD 2*m]
+    rw [show subdiagramCount (extendCol (rectangle s 2) (2*t₀)) = r+r*(2*m) by nlinarith only [hbase]]
+    exact modEq_add_mul_right _ _ _
+  have hseed₁ : RowProgressionSeed (extendCol (rectangle (w+1) 4) b₁) (2*m) (r+m) := by
+    have hperiod := rectangle_column_period w 3 b₁
+    rw [hU,hW,hq₁] at hperiod
+    refine ⟨hperiod,?_⟩
+    have hbase := rectangle_column_base_scaled w 3 b₁
+    rw [hU,hperiod] at hbase
+    have he : w+3+1 = 2*(12*j+7) := by dsimp [w]; ring
+    rw [he] at hbase
+    change subdiagramCount (extendCol (rectangle (w+1) 4) b₁) ≡ r+m [MOD 2*m]
+    rw [show subdiagramCount (extendCol (rectangle (w+1) 4) b₁) = (r+m)+(6*j+3)*(2*m) by
+      nlinarith only [hbase]]
+    exact modEq_add_mul_right _ _ _
+  exact ⟨m,hmB,hmR,2*t₀,b₁,hseed₀,hseed₁⟩
+
+end BinaryRectangleSplits
+
+section TernaryExactSplit
+
+private theorem dropFirstCol_fromRows_map (rows : List ℕ) :
+    dropFirstCol (fromRows rows) = fromRows (rows.map (·-1)) := by
+  induction rows with
+  | nil =>
+    apply SetLike.ext
+    rintro ⟨i,j⟩
+    simp [fromRows, mem_dropFirstCol]
+  | cons w rows ih =>
+    apply SetLike.ext
+    rintro ⟨i,j⟩
+    cases i with
+    | zero =>
+      simp only [mem_dropFirstCol, List.map_cons, fromRows, mem_prependRow_zero]
+      omega
+    | succ i =>
+      simp only [mem_dropFirstCol, List.map_cons, fromRows, mem_prependRow_succ, mem_capWidth]
+      rw [← ih, mem_dropFirstCol]
+      exact and_congr_right (fun _ => by omega)
+
+private theorem fromRows_column_coefficients (w : ℕ) (rows : List ℕ)
+    (hw : 0 < w) (hf : rows.headD 0 ≤ w) (b : ℕ) :
+    let μ := fromRows (w::rows)
+    subdiagramCount (dropFirstRow (extendCol μ b)) =
+      fastCount (rows.headD 0) rows + b*fastCount ((rows.map (·-1)).headD 0) (rows.map (·-1)) ∧
+    subdiagramCount (extendCol μ b) =
+      fastCount w (w::rows) + b*fastCount (w-1) ((w-1)::rows.map (·-1)) := by
+  intro μ
+  have hμ : 0 < μ.colLen 0 := YoungDiagram.mem_iff_lt_colLen.mp
+    (YoungDiagram.mem_iff_lt_rowLen.mpr (by simpa only [μ,rowLen_fromRows_cons] using hw))
+  have hr : dropFirstRow μ = fromRows rows := dropFirstRow_fromRows_cons hf
+  constructor
+  · rw [dropFirstRow_extendCol hμ,hr,subdiagramCount_extendCol,dropFirstCol_fromRows_map]
+    simp only [subdiagramCount_fromRows, fastCount_eq]
+  · rw [subdiagramCount_extendCol]
+    change subdiagramCount (fromRows (w::rows)) + b*subdiagramCount (dropFirstCol (fromRows (w::rows))) = _
+    rw [dropFirstCol_fromRows_map,List.map_cons]
+    simp only [subdiagramCount_fromRows,List.headD_cons,fastCount_eq]
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 3000000 in
+/-- A full ternary refinement with witnesses for the parent and all three child
+residues. Its parent periods form an unbounded arithmetic progression. -/
+theorem exact_ternary_refinement_shift_286 (k : ℕ) :
+    let m := 134487676823 + 229679690940*k
+    RowProgressionSeed (extendCol (rectangle 571 2) (235530081+402241140*k)) m 286 ∧
+    RowProgressionSeed (extendCol (fromRows ([8,8,6,3,3,3]++List.replicate 20 2))
+      (224645328+383652045*k)) (3*m) 286 ∧
+    RowProgressionSeed (extendCol (fromRows [20,20,8,4,4,3])
+      (237191668+405078820*k)) (3*m) (286+m) ∧
+    RowProgressionSeed (extendCol (fromRows [23,23,12,10])
+      (340475130+581467572*k)) (3*m) (286+2*m) := by
+  intro m
+  let bP := 235530081+402241140*k
+  let b₀ := 224645328+383652045*k
+  let b₁ := 237191668+405078820*k
+  let b₂ := 340475130+581467572*k
+  let a₀ := [8,6,3,3,3] ++ List.replicate 20 2
+  let a₁ := [20,8,4,4,3]
+  let a₂ := [23,12,10]
+  have hP := rectangle_column_period 570 1 bP
+  have cP := rectangle_column_base 570 1 bP
+  norm_num [Nat.choose_one_right,Nat.choose_two_right] at hP cP
+  have eP : subdiagramCount (dropFirstRow (extendCol (rectangle 571 2) bP)) = 572+bP*571 ∧
+      subdiagramCount (extendCol (rectangle 571 2) bP) = 163878+bP*163306 := ⟨hP,cP⟩
+  have h₀ := fromRows_column_coefficients 8 a₀ (by decide) (by decide) b₀
+  have h₁ := fromRows_column_coefficients 20 a₁ (by decide) (by decide) b₁
+  have h₂ := fromRows_column_coefficients 23 a₂ (by decide) (by decide) b₂
+  have d₀ : fastCount (a₀.headD 0) a₀ = 21381 ∧
+      fastCount ((a₀.map (·-1)).headD 0) (a₀.map (·-1)) = 1796 ∧
+      fastCount 8 (8::a₀) = 64429 ∧ fastCount 7 (7::a₀.map (·-1)) = 5388 := by decide +kernel
+  have d₁ : fastCount (a₁.headD 0) a₁ = 3201 ∧
+      fastCount ((a₁.map (·-1)).headD 0) (a₁.map (·-1)) = 1701 ∧
+      fastCount 20 (20::a₁) = 26961 ∧ fastCount 19 (19::a₁.map (·-1)) = 14175 := by decide +kernel
+  have d₂ : fastCount (a₂.headD 0) a₂ = 1419 ∧
+      fastCount ((a₂.map (·-1)).headD 0) (a₂.map (·-1)) = 1185 ∧
+      fastCount 23 (23::a₂) = 12584 ∧ fastCount 22 (22::a₂.map (·-1)) = 10270 := by decide +kernel
+  have e₀ : subdiagramCount (dropFirstRow (extendCol (fromRows (8::a₀)) b₀)) = 21381+b₀*1796 ∧
+      subdiagramCount (extendCol (fromRows (8::a₀)) b₀) = 64429+b₀*5388 := by
+    rcases d₀ with ⟨hU,hW,hC,hV⟩
+    exact ⟨by simpa only [hU,hW] using h₀.1, by simpa only [hC,hV] using h₀.2⟩
+  have e₁ : subdiagramCount (dropFirstRow (extendCol (fromRows (20::a₁)) b₁)) = 3201+b₁*1701 ∧
+      subdiagramCount (extendCol (fromRows (20::a₁)) b₁) = 26961+b₁*14175 := by
+    rcases d₁ with ⟨hU,hW,hC,hV⟩
+    exact ⟨by simpa only [hU,hW] using h₁.1, by simpa only [hC,hV] using h₁.2⟩
+  have e₂ : subdiagramCount (dropFirstRow (extendCol (fromRows (23::a₂)) b₂)) = 1419+b₂*1185 ∧
+      subdiagramCount (extendCol (fromRows (23::a₂)) b₂) = 12584+b₂*10270 := by
+    rcases d₂ with ⟨hU,hW,hC,hV⟩
+    exact ⟨by simpa only [hU,hW] using h₂.1, by simpa only [hC,hV] using h₂.2⟩
+  refine ⟨⟨?_,?_⟩,⟨?_,?_⟩,⟨?_,?_⟩,⟨?_,?_⟩⟩
+  · exact eP.1.trans (by dsimp [bP,m]; omega)
+  · change subdiagramCount (extendCol (rectangle 571 2) bP) ≡ 286 [MOD m]
+    rw [eP.2, show 163878+bP*163306 = 286+286*m by dsimp [bP,m]; omega]
+    exact modEq_add_mul_right _ _ _
+  · exact e₀.1.trans (by dsimp [b₀,m]; omega)
+  · change subdiagramCount (extendCol (fromRows (8::a₀)) b₀) ≡ 286 [MOD 3*m]
+    rw [e₀.2, show 64429+b₀*5388 = 286+3*(3*m) by dsimp [b₀,m]; omega]
+    exact modEq_add_mul_right _ _ _
+  · exact e₁.1.trans (by dsimp [b₁,m]; omega)
+  · change subdiagramCount (extendCol (fromRows (20::a₁)) b₁) ≡ 286+m [MOD 3*m]
+    rw [e₁.2, show 26961+b₁*14175 = (286+m)+8*(3*m) by dsimp [b₁,m]; omega]
+    exact modEq_add_mul_right _ _ _
+  · exact e₂.1.trans (by dsimp [b₂,m]; omega)
+  · change subdiagramCount (extendCol (fromRows (23::a₂)) b₂) ≡ 286+2*m [MOD 3*m]
+    rw [e₂.2, show 12584+b₂*10270 = (286+2*m)+8*(3*m) by dsimp [b₂,m]; omega]
+    exact modEq_add_mul_right _ _ _
+
+end TernaryExactSplit
+
 end A116473FirstRow
