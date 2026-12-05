@@ -26,6 +26,7 @@ import Mathlib.Topology.Algebra.InfiniteSum.Real
 import Mathlib.Algebra.GCDMonoid.Finset
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.NumberTheory.SumPrimeReciprocals
+import Mathlib.NumberTheory.LSeries.PrimesInAP
 import Mathlib.Data.Nat.Squarefree
 import Mathlib.Data.Nat.Factorization.Induction
 import Mathlib.NumberTheory.Divisors
@@ -13649,5 +13650,258 @@ theorem clipped_rectangle_arms_hit_modEq (w h n m : ℕ) (hw : 0 < w) (hh : 0 < 
   exact hab
 
 end ClippedRectangles
+
+section PrimeShiftObstruction
+
+private theorem count_lt_dropFirstCol_parent {τ : YoungDiagram} (hτ : 0 < τ.rowLen 0) :
+    subdiagramCount (dropFirstCol τ) < subdiagramCount τ := by
+  apply subdiagramCount_strictMono
+  apply lt_of_le_of_ne
+  · rintro ⟨i,j⟩ h
+    exact τ.up_left_mem le_rfl (Nat.le_succ _) (mem_dropFirstCol.mp h)
+  · intro he
+    have h := congrArg (fun μ : YoungDiagram => μ.rowLen 0) he
+    rw [rowLen_dropFirstCol] at h
+    omega
+
+private theorem count_lt_dropFirstRow_parent {τ : YoungDiagram} (hτ : 0 < τ.colLen 0) :
+    subdiagramCount (dropFirstRow τ) < subdiagramCount τ := by
+  apply subdiagramCount_strictMono
+  apply lt_of_le_of_ne
+  · rintro ⟨i,j⟩ h
+    exact τ.up_left_mem (Nat.le_succ _) le_rfl (mem_dropFirstRow.mp h)
+  · intro he
+    have h := congrArg (fun μ : YoungDiagram => μ.colLen 0) he
+    rw [colLen_dropFirstRow] at h
+    omega
+
+/-- A prime value of the reduced affine shift rules out every nonempty interior
+sharing that shift, independently of the size and the residue classes of the interior. -/
+theorem no_interior_with_prime_scaled_shift {ν : YoungDiagram} {d z p : ℕ}
+    (hd : 0 < d) (hp : p.Prime) (hpd : d < p)
+    (hprime : (p : ℤ) = (d : ℤ) * subdiagramCount ν - z) :
+    let δ := dropFirstCol (dropFirstRow ν)
+    δ ≠ ⊥ →
+    (d : ℤ) * rowColumnCovarianceNumerator δ.transpose = (subdiagramCount δ : ℤ) * z → False := by
+  intro δ hδ hshift
+  let τ := dropFirstRow ν
+  let κ := dropFirstCol ν
+  let w := subdiagramCount δ
+  let u := subdiagramCount τ
+  let v := subdiagramCount κ
+  have hδpos : 0 < δ.rowLen 0 := Nat.pos_of_ne_zero fun h => hδ (mixedMoment_bot_of_rowLen_zero h)
+  have hδcell : (0,0) ∈ δ := YoungDiagram.mem_iff_lt_rowLen.mpr hδpos
+  have hcell : (1,1) ∈ ν := mem_arm_interior.mp hδcell
+  have hν : 0 < ν.colLen 0 := YoungDiagram.mem_iff_lt_colLen.mp
+    (ν.up_left_mem (by decide) (by decide) hcell)
+  have hτ : 0 < τ.rowLen 0 := YoungDiagram.mem_iff_lt_rowLen.mp
+    (τ.up_left_mem le_rfl (by decide) (mem_dropFirstRow.mpr hcell))
+  have hκ : 0 < κ.colLen 0 := YoungDiagram.mem_iff_lt_colLen.mp
+    (κ.up_left_mem (by decide) le_rfl (mem_dropFirstCol.mpr hcell))
+  have hwu : w < u := count_lt_dropFirstCol_parent hτ
+  have hwv : w < v := by
+    have h := count_lt_dropFirstRow_parent hκ
+    change subdiagramCount (dropFirstRow (dropFirstCol ν)) < v at h
+    rw [dropFirstRow_dropFirstCol] at h
+    exact h
+  have hav := arm_shift_eq_interior_covariance ν hν
+  change (w:ℤ) * subdiagramCount ν - (u:ℤ)*v = rowColumnCovarianceNumerator δ.transpose at hav
+  change (d:ℤ) * rowColumnCovarianceNumerator δ.transpose = (w:ℤ)*z at hshift
+  have hproduct : d*(u*v) = w*p := by
+    have hZ : (d:ℤ)*((u:ℤ)*v) = (w:ℤ)*p := by
+      linear_combination -(d:ℤ)*hav - hshift - (w:ℤ)*hprime
+    exact_mod_cast hZ
+  have hdiv : p ∣ u*v := (hp.dvd_mul.mp (hproduct ▸ dvd_mul_left p w)).resolve_left
+    (fun h => (not_le_of_gt hpd) (Nat.le_of_dvd hd h))
+  have hlarge : w*p < u*v := by
+    rcases hp.dvd_mul.mp hdiv with hu | hv
+    · calc
+        w*p = p*w := Nat.mul_comm _ _
+        _ < p*v := Nat.mul_lt_mul_of_pos_left hwv hp.pos
+        _ ≤ u*v := Nat.mul_le_mul_right _ (Nat.le_of_dvd (count_pos τ) hu)
+    · exact (Nat.mul_lt_mul_of_pos_right hwu hp.pos).trans_le
+        (Nat.mul_le_mul_left _ (Nat.le_of_dvd (count_pos κ) hv))
+  exact (not_le_of_gt hlarge) (hproduct ▸ Nat.le_mul_of_pos_left (u*v) hd)
+
+/-- For every reduced rational shift there are arbitrarily large targets that
+have no diagram from any nonempty interior with that shift. -/
+theorem arbitrarily_large_counts_avoiding_one_covariance_shift {d z : ℕ}
+    (hd : 0 < d) (hc : z.Coprime d) (B : ℕ) :
+    ∃ n > B, ∀ ν : YoungDiagram, subdiagramCount ν = n →
+      let δ := dropFirstCol (dropFirstRow ν)
+      δ ≠ ⊥ →
+      (d : ℤ) * rowColumnCovarianceNumerator δ.transpose ≠ (subdiagramCount δ : ℤ) * z := by
+  have hz : IsCoprime (z : ℤ) (d : ℤ) := by exact_mod_cast hc
+  have hz' : IsCoprime (-(z:ℤ)) (d:ℤ) := hz.neg_left
+  obtain ⟨p,hpbig,hp,hmod⟩ := Nat.forall_exists_prime_gt_and_zmodEq
+    (max d (d*B)) hd.ne' hz'
+  have hpd : d < p := (le_max_left _ _).trans_lt hpbig
+  have hpn : d*B < p := (le_max_right _ _).trans_lt hpbig
+  have hmod' : p+z ≡ 0 [MOD d] := by
+    apply Int.natCast_modEq_iff.mp
+    simpa only [Nat.cast_add, Nat.cast_zero, neg_add_cancel] using hmod.add_right (z:ℤ)
+  obtain ⟨n,hn⟩ := Nat.modEq_zero_iff_dvd.mp hmod'
+  have hBn : B < n := by
+    by_contra! h
+    have he := Nat.mul_le_mul_left d h
+    omega
+  have hprime : (p:ℤ) = (d:ℤ)*n-z := by
+    have hh : (p:ℤ)+(z:ℤ) = (d:ℤ)*(n:ℤ) := by exact_mod_cast hn
+    omega
+  refine ⟨n,hBn,?_⟩
+  intro ν hν δ hδ hscale
+  exact no_interior_with_prime_scaled_shift hd hp hpd (hν.symm ▸ hprime) hδ hscale
+
+end PrimeShiftObstruction
+
+section CovarianceSize
+
+open scoped FinsetFamily
+
+private theorem origin_mem_of_ne_bot {μ : YoungDiagram} (h : μ ≠ ⊥) : (0,0) ∈ μ :=
+  YoungDiagram.mem_iff_lt_rowLen.mpr (Nat.pos_of_ne_zero fun he => h (mixedMoment_bot_of_rowLen_zero he))
+
+/-- Association of the two arm lengths also holds after removing the empty
+subdiagram, which gives an extra mixed moment in the lower bound. -/
+theorem count_add_mixed_moment_le_covariance (δ : YoungDiagram) :
+    (subdiagramCount δ : ℤ) + rowColumnMoment δ ≤ rowColumnCovarianceNumerator δ := by
+  classical
+  let F := subdiagramFinset δ
+  let s := F.erase ⊥
+  have hsinf : s ⊼ s ⊆ s := by
+    intro a ha
+    obtain ⟨b,hb,c,hc,rfl⟩ := Finset.mem_infs.mp ha
+    obtain ⟨hbn,hbm⟩ := Finset.mem_erase.mp hb
+    obtain ⟨hcn,_⟩ := Finset.mem_erase.mp hc
+    refine Finset.mem_erase.mpr ⟨?_, mem_subdiagramFinset.mpr (inf_le_left.trans (mem_subdiagramFinset.mp hbm))⟩
+    intro he
+    have hor : (0,0) ∈ b ⊓ c := YoungDiagram.mem_inf.mpr
+      ⟨origin_mem_of_ne_bot hbn, origin_mem_of_ne_bot hcn⟩
+    exact YoungDiagram.notMem_bot _ (he ▸ hor)
+  have hssup : s ⊻ s ⊆ s := by
+    intro a ha
+    obtain ⟨b,hb,c,hc,rfl⟩ := Finset.mem_sups.mp ha
+    obtain ⟨hbn,hbm⟩ := Finset.mem_erase.mp hb
+    obtain ⟨_,hcm⟩ := Finset.mem_erase.mp hc
+    refine Finset.mem_erase.mpr ⟨?_, mem_subdiagramFinset.mpr
+      (sup_le (mem_subdiagramFinset.mp hbm) (mem_subdiagramFinset.mp hcm))⟩
+    intro he
+    have hor : (0,0) ∈ b ⊔ c := YoungDiagram.mem_sup.mpr (Or.inl (origin_mem_of_ne_bot hbn))
+    exact YoungDiagram.notMem_bot _ (he ▸ hor)
+  have hf (a b : YoungDiagram) : a.rowLen 0 * b.colLen 0 ≤ (1:ℕ) *
+      ((a ⊔ b).rowLen 0 * (a ⊔ b).colLen 0) := by
+    rw [one_mul]
+    apply Nat.mul_le_mul (rowLen_mono le_sup_left 0)
+    simp only [← YoungDiagram.rowLen_transpose]
+    exact rowLen_mono (YoungDiagram.transposeOrderIso.monotone le_sup_right) 0
+  have hh := four_functions_theorem (fun (a : YoungDiagram) => a.rowLen 0) (fun a => a.colLen 0)
+    (1 : YoungDiagram → ℕ) (fun a => a.rowLen 0 * a.colLen 0)
+    (fun _ => Nat.zero_le _) (fun _ => Nat.zero_le _) zero_le_one (fun _ => Nat.zero_le _)
+    (by simpa only [Pi.one_apply] using hf) s s
+  simp only [Pi.one_apply, Finset.sum_const, nsmul_eq_mul, mul_one] at hh
+  have hbot : ⊥ ∈ F := mem_subdiagramFinset.mpr bot_le
+  have hbotCol : (⊥ : YoungDiagram).colLen 0 = 0 := by
+    apply Nat.eq_zero_of_not_pos
+    intro h
+    exact YoungDiagram.notMem_bot (0,0) (YoungDiagram.mem_iff_lt_colLen.mpr h)
+  have hsum (f : YoungDiagram → ℕ) (h : f ⊥ = 0) : ∑ a ∈ s, f a = ∑ a ∈ F, f a := by
+    have he := Finset.sum_erase_add F f hbot
+    simpa only [h,add_zero] using he
+  have hR : ∑ a ∈ s, a.rowLen 0 = firstRowSum δ := hsum _ rowLen_bot
+  have hC : ∑ a ∈ s, a.colLen 0 = firstRowSum δ.transpose := by
+    rw [firstRowSum_transpose]
+    exact hsum _ hbotCol
+  have hM : ∑ a ∈ s, a.rowLen 0 * a.colLen 0 = rowColumnMoment δ := hsum _ (by simp)
+  have hK : firstRowSum δ * firstRowSum δ.transpose ≤ s.card * rowColumnMoment δ := by
+    rw [← hR, ← hC, ← hM]
+    exact hh.trans (Nat.mul_le_mul (Finset.card_le_card hsinf) (Finset.sum_le_sum_of_subset hssup))
+  have hcard : s.card+1 = subdiagramCount δ :=
+    (Finset.card_erase_add_one hbot).trans (card_subdiagramFinset δ)
+  have hKZ : (firstRowSum δ : ℤ) * firstRowSum δ.transpose ≤
+      (s.card : ℤ) * rowColumnMoment δ := by exact_mod_cast hK
+  have hcardZ : (s.card : ℤ)+1 = subdiagramCount δ := by exact_mod_cast hcard
+  unfold rowColumnCovarianceNumerator
+  nlinarith only [hKZ, congrArg (fun x : ℤ => x * rowColumnMoment δ) hcardZ]
+
+private theorem width_mul_count_le_twice_firstRowSum (δ : YoungDiagram) :
+    δ.rowLen 0 * subdiagramCount δ ≤ 2 * firstRowSum δ := by
+  let w := δ.rowLen 0
+  let σ := rectangle w 1
+  have hle : σ ≤ δ := by
+    rintro ⟨i,j⟩ h
+    obtain ⟨hi,hj⟩ := mem_replicated_rows.mp h
+    have hi' : i = 0 := by omega
+    exact hi' ▸ YoungDiagram.mem_iff_lt_rowLen.mpr (show j < δ.rowLen 0 from hj)
+  have hσ : 2 * firstRowSum σ = w * subdiagramCount σ := by
+    have hr := rectangle_row_moments 1 w
+    change subdiagramCount σ = (w+1).choose 1 ∧ firstRowSum σ = 1*(w+1).choose (1+1) at hr
+    rw [hr.1, hr.2, one_mul, mul_comm 2]
+    have he := Nat.choose_succ_right_eq (w+1) 1
+    simpa only [Nat.add_sub_cancel, mul_comm] using he
+  have h := firstRowSum_mul_count_le hle
+  apply Nat.le_of_mul_le_mul_left _ (count_pos σ)
+  calc
+    subdiagramCount σ * (w * subdiagramCount δ) = (2 * firstRowSum σ) * subdiagramCount δ := by
+      rw [hσ]
+      ring
+    _ ≤ subdiagramCount σ * (2 * firstRowSum δ) := by
+      rw [mul_assoc, mul_left_comm (subdiagramCount σ) 2]
+      exact Nat.mul_le_mul_left 2 h
+
+/-- The normalized covariance shift grows at least as one plus a quarter of the
+product of the interior width and height. -/
+theorem covariance_ge_dimensions (δ : YoungDiagram) :
+    (4 + (δ.rowLen 0 : ℤ) * δ.colLen 0) * subdiagramCount δ ≤
+      4 * rowColumnCovarianceNumerator δ := by
+  let w := subdiagramCount δ
+  let r := δ.rowLen 0
+  let c := δ.colLen 0
+  let S := firstRowSum δ
+  let T := firstRowSum δ.transpose
+  let M := rowColumnMoment δ
+  have hr : r*w ≤ 2*S := width_mul_count_le_twice_firstRowSum δ
+  have hc : c*w ≤ 2*T := by
+    simpa only [YoungDiagram.rowLen_transpose, subdiagramCount_transpose] using
+      width_mul_count_le_twice_firstRowSum δ.transpose
+  have hK := count_add_mixed_moment_le_covariance δ
+  have hF : (S:ℤ)*T ≤ (w:ℤ)*M := by
+    have h := count_le_rowColumnCovarianceNumerator δ
+    unfold rowColumnCovarianceNumerator at h
+    change (w:ℤ) ≤ (w:ℤ)*((M:ℤ)+1) - (S:ℤ)*T at h
+    nlinarith only [h]
+  have hbound : r*c*w ≤ 4*M := by
+    have hchain : w*(r*c*w) ≤ w*(4*M) := by
+      calc
+        w*(r*c*w) = (r*w)*(c*w) := by ring
+        _ ≤ (2*S)*(2*T) := Nat.mul_le_mul hr hc
+        _ = 4*(S*T) := by ring
+        _ ≤ 4*(w*M) := Nat.mul_le_mul_left 4 (by exact_mod_cast hF)
+        _ = w*(4*M) := by ring
+    exact Nat.le_of_mul_le_mul_left hchain (count_pos δ)
+  have hboundZ : (r:ℤ)*c*w ≤ 4*(M:ℤ) := by exact_mod_cast hbound
+  change (4+(r:ℤ)*c)*(w:ℤ) ≤ _
+  change (w:ℤ)+(M:ℤ) ≤ _ at hK
+  nlinarith only [hboundZ, hK]
+
+/-- Bounded normalized covariance shifts occur for only finitely many interiors. -/
+theorem finite_interiors_of_bounded_covariance_shift (B : ℕ) :
+    {δ : YoungDiagram | rowColumnCovarianceNumerator δ ≤ (B:ℤ)*subdiagramCount δ}.Finite := by
+  apply (subdiagrams_finite (rectangle (4*B) (4*B))).subset
+  intro δ hb
+  change rowColumnCovarianceNumerator δ ≤ (B:ℤ)*subdiagramCount δ at hb
+  have hprodZ : (δ.rowLen 0:ℤ)*δ.colLen 0 ≤ 4*(B:ℤ) := by
+    have hw : 0 < (subdiagramCount δ:ℤ) := by exact_mod_cast count_pos δ
+    apply (mul_le_mul_iff_left₀ hw).mp
+    have h := covariance_ge_dimensions δ
+    nlinarith only [h,hb,hw]
+  have hprod : δ.rowLen 0*δ.colLen 0 ≤ 4*B := by exact_mod_cast hprodZ
+  rintro ⟨i,j⟩ hj
+  have hi0 : i < δ.colLen 0 := YoungDiagram.mem_iff_lt_colLen.mp (δ.up_left_mem le_rfl (Nat.zero_le _) hj)
+  have hj0 : j < δ.rowLen 0 := YoungDiagram.mem_iff_lt_rowLen.mp (δ.up_left_mem (Nat.zero_le _) le_rfl hj)
+  exact mem_replicated_rows.mpr
+    ⟨hi0.trans_le ((Nat.le_mul_of_pos_left _ (Nat.zero_lt_of_lt hj0)).trans hprod),
+      hj0.trans_le ((Nat.le_mul_of_pos_right _ (Nat.zero_lt_of_lt hi0)).trans hprod)⟩
+
+end CovarianceSize
 
 end A116473FirstRow
