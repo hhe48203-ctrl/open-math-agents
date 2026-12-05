@@ -1,4 +1,5 @@
 import Mathlib.FieldTheory.Finite.Basic
+import Mathlib.Combinatorics.Pigeonhole
 import Mathlib.Combinatorics.Young.YoungDiagram
 import Mathlib.Data.Set.Card
 import Mathlib.Algebra.BigOperators.Fin
@@ -12270,5 +12271,380 @@ theorem exists_profile_finitely_many_smooth_matches_at_bounded_durfee_rank
   · exact Or.inr (eq_bot_of_durfeeRank_zero (by omega))
 
 end DurfeeSmoothObstruction
+
+section ArmFactorTransfer
+
+private theorem length_lt_prod_of_one_lt (l : List ℕ) (h : ∀ p ∈ l, 1 < p) :
+    l.length < l.prod := by
+  induction l with
+  | nil => simp
+  | cons p l ih =>
+    have hp := h p (List.mem_cons_self)
+    have hh := ih (fun q hq => h q (List.mem_cons_of_mem _ hq))
+    have hmul : 2*l.prod ≤ p*l.prod := Nat.mul_le_mul_right _ hp
+    simp only [List.length_cons, List.prod_cons]
+    omega
+
+private theorem two_pow_length_le_prod (l : List ℕ) (h : ∀ p ∈ l, 1 < p) :
+    2^l.length ≤ l.prod := by
+  induction l with
+  | nil => simp
+  | cons p l ih =>
+    simp only [List.length_cons, List.prod_cons, pow_succ']
+    exact Nat.mul_le_mul (h p List.mem_cons_self)
+      (ih (fun q hq => h q (List.mem_cons_of_mem _ hq)))
+
+private theorem coprime_prod_of_list (l : List ℕ) (w : ℕ) (h : ∀ p ∈ l, p.Coprime w) :
+    l.prod.Coprime w := by
+  induction l with
+  | nil => simp
+  | cons p l ih =>
+    rw [List.prod_cons, Nat.coprime_mul_iff_left]
+    exact ⟨h p List.mem_cons_self, ih (fun q hq => h q (List.mem_cons_of_mem _ hq))⟩
+
+private theorem exists_many_unit_divisors_with_large_quotient (Y w v k reserve : ℕ)
+    (hY : 0 < Y) (hw : 0 < w) (hv : v ≤ 2^reserve)
+    (h : w.totient*k + reserve ≤ (Y.primeFactorsList.filter (fun p => decide (p.Coprime w))).length) :
+    ∃ D : Finset ℕ, k < D.card ∧
+      ∀ d ∈ D, 0 < d ∧ d ∣ Y ∧ d ≡ 1 [MOD w] ∧ v ≤ Y/d := by
+  classical
+  let f := Y.primeFactorsList.filter (fun p => decide (p.Coprime w))
+  change w.totient*k + reserve ≤ f.length at h
+  let T := Finset.range (f.length-reserve+1)
+  let P (i : ℕ) := (f.take i).prod
+  have hf (p : ℕ) (hp : p ∈ f) : 1 < p ∧ p.Coprime w := by
+    have hp' := List.mem_filter.mp hp
+    exact ⟨(Nat.prime_of_mem_primeFactorsList hp'.1).one_lt, of_decide_eq_true hp'.2⟩
+  have hpos (i : ℕ) : 0 < P i :=
+    (Nat.zero_le _).trans_lt (length_lt_prod_of_one_lt _ (fun p hp => (hf p (List.mem_of_mem_take hp)).1))
+  have hcop (i : ℕ) : (P i).Coprime w :=
+    coprime_prod_of_list _ w (fun p hp => (hf p (List.mem_of_mem_take hp)).2)
+  have hdP {i j : ℕ} (hij : i ≤ j) : P i ∣ P j :=
+    (List.take_sublist_take_left hij).prod_dvd_prod
+  have hsdiv : f.prod ∣ Y := by
+    have hdiv := (List.filter_sublist (l := Y.primeFactorsList)
+      (p := fun p => decide (p.Coprime w))).prod_dvd_prod
+    simpa only [f, Nat.prod_primeFactorsList hY.ne'] using hdiv
+  have hdY (i : ℕ) : P i ∣ Y := by
+    apply Dvd.dvd.trans _ hsdiv
+    exact ⟨(f.drop i).prod, (List.prod_take_mul_prod_drop _ _).symm⟩
+  have hbound (i : ℕ) (hi : i ∈ T) : v ≤ Y / P i := by
+    have hi' : i < f.length - reserve + 1 := Finset.mem_range.mp hi
+    have hvlen : reserve ≤ (f.drop i).length := by rw [List.length_drop]; omega
+    have hdrop := two_pow_length_le_prod (f.drop i) (fun p hp => (hf p (List.mem_of_mem_drop hp)).1)
+    have hvprod := hv.trans ((Nat.pow_le_pow_right (by decide : 0 < (2:ℕ)) hvlen).trans hdrop)
+    have hmul : P i * (f.drop i).prod = f.prod := List.prod_take_mul_prod_drop _ _
+    have hle : P i * (f.drop i).prod ≤ Y := hmul.trans_le (Nat.le_of_dvd hY hsdiv)
+    exact hvprod.trans ((Nat.le_div_iff_mul_le (hpos i)).mpr (by simpa only [mul_comm] using hle))
+  have hstrict : StrictMonoOn P (T : Set ℕ) := by
+    intro i hi j hj hij
+    have hj' : j < f.length-reserve+1 := Finset.mem_range.mp hj
+    have hi' : i < f.length := by omega
+    have he : P (i+1) = P i * f[i] := List.prod_take_succ f i hi'
+    have hp := (hf f[i] (List.getElem_mem hi')).1
+    calc
+      P i < P (i+1) := by rw [he]; simpa only [mul_one] using (mul_lt_mul_of_pos_left hp (hpos i))
+      _ ≤ P j := Nat.le_of_dvd (hpos j) (hdP (Nat.succ_le_of_lt hij))
+  obtain ⟨r, _, hr⟩ := Finset.exists_lt_card_fiber_of_mul_lt_card_of_maps_to
+    (s := T) (t := (Finset.range w).filter (fun x => w.Coprime x))
+    (f := fun i => P i % w) (n := k)
+    (fun i _ => by
+      refine Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (Nat.mod_lt _ hw), ?_⟩
+      unfold Nat.Coprime
+      rw [Nat.gcd_comm w (P i % w), ← Nat.gcd_rec]
+      exact (hcop i).symm) (by
+      rw [← Nat.totient_eq_card_coprime, Finset.card_range]
+      omega)
+  let F := T.filter (fun i => P i % w = r)
+  have hF : k < F.card := hr
+  have hne : F.Nonempty := Finset.card_pos.mp ((Nat.zero_le _).trans_lt hF)
+  let b := F.min' hne
+  have hb : b ∈ F := F.min'_mem _
+  let d (i : ℕ) := P i / P b
+  have hmul (i : ℕ) (hi : i ∈ F) : P b * d i = P i := by
+    exact Nat.mul_div_cancel' (hdP (F.min'_le _ hi))
+  have hinj : Set.InjOn d (F : Set ℕ) := by
+    intro i hi j hj he
+    have hp : P i = P j := (hmul i hi).symm.trans ((congrArg (P b * ·) he).trans (hmul j hj))
+    exact hstrict.injOn (Finset.mem_filter.mp hi).1 (Finset.mem_filter.mp hj).1 hp
+  refine ⟨F.image d, ?_, ?_⟩
+  · rwa [Finset.card_image_of_injOn hinj]
+  · intro z hz
+    obtain ⟨i, hi, rfl⟩ := Finset.mem_image.mp hz
+    have hp : 0 < d i := Nat.pos_of_ne_zero (fun h0 => by
+      have he := hmul i hi
+      rw [h0, mul_zero] at he
+      exact (hpos i).ne' he.symm)
+    have hdz : d i ∣ Y := (show d i ∣ P i by rw [← hmul i hi]; exact dvd_mul_left _ _).trans (hdY i)
+    have hmod : d i ≡ 1 [MOD w] := by
+      apply Nat.ModEq.cancel_left_of_coprime (hcop b).symm
+      rw [hmul i hi, mul_one]
+      exact ((Finset.mem_filter.mp hi).2).trans ((Finset.mem_filter.mp hb).2).symm
+    refine ⟨hp, hdz, hmod, (hbound i (Finset.mem_filter.mp hi).1).trans ?_⟩
+    have hdle : d i ≤ P i := by rw [← hmul i hi]; exact Nat.le_mul_of_pos_left _ (hpos b)
+    exact Nat.div_le_div_left hdle hp
+
+private theorem colLen_extendRow_zero_of_pos (μ : YoungDiagram) (a : ℕ) (hμ : 0 < μ.colLen 0) :
+    (extendRow μ a).colLen 0 = μ.colLen 0 := by
+  apply eq_of_lt_iff_lt
+  intro i
+  rw [← YoungDiagram.mem_iff_lt_colLen, mem_extendRow, YoungDiagram.mem_iff_lt_colLen]
+  constructor
+  · rintro (h | ⟨rfl, _⟩)
+    · exact h
+    · exact hμ
+  · exact Or.inl
+
+/-- Transfer coprime factors between the two arms of a known diagram. Many prime
+factors in one arm value force many distinct diagrams with the same count. -/
+theorem arm_extension_fiber_ge_of_coprime_factors (μ : YoungDiagram) (hμ : 0 < μ.colLen 0)
+    (a b k reserve : ℕ) :
+    let v := subdiagramCount (dropFirstCol μ)
+    let w := subdiagramCount (dropFirstCol (dropFirstRow μ))
+    let y := v + w*a
+    v ≤ 2^reserve →
+    w.totient*k+reserve ≤ (y.primeFactorsList.filter (fun p => decide (p.Coprime w))).length →
+    k+1 ≤ Set.ncard {ν : YoungDiagram |
+      subdiagramCount ν = subdiagramCount (extendRow (extendCol μ b) a)} := by
+  classical
+  dsimp only
+  intro hreserve h
+  let u := subdiagramCount (dropFirstRow μ)
+  let v := subdiagramCount (dropFirstCol μ)
+  let w := subdiagramCount (dropFirstCol (dropFirstRow μ))
+  let x := u + w*b
+  let y := v + w*a
+  let n := subdiagramCount (extendRow (extendCol μ b) a)
+  have hu : 0 < u := count_pos _
+  have hw : 0 < w := count_pos _
+  have hx : 0 < x := by dsimp [x]; omega
+  have hy : 0 < y := (count_pos (dropFirstCol μ)).trans_le (Nat.le_add_right _ _)
+  obtain ⟨D, hD, hdiv⟩ := exists_many_unit_divisors_with_large_quotient y w v k reserve hy hw hreserve h
+  have hold : w*n + u*v = w*subdiagramCount μ + x*y := by
+    dsimp only [n]
+    rw [subdiagramCount_extend_arms μ hμ]
+    change w*(subdiagramCount μ + a*u + b*v + a*b*w) + u*v = _
+    dsimp only [x,y]
+    ring
+  have hex (d : ℕ) (hd : d ∈ D) : ∃ a' b', subdiagramCount (extendRow (extendCol μ b') a') = n ∧
+      u + w*b' = x*d := by
+    obtain ⟨hdpos, hdvd, hdmod, hdbound⟩ := hdiv d hd
+    have hxd : u ≤ x*d := by
+      exact (Nat.le_add_right u (w*b)).trans (Nat.le_mul_of_pos_right _ hdpos)
+    have hxmod : u ≡ x*d [MOD w] := by
+      have he : x ≡ u [MOD w] := by
+        change u + w*b ≡ u [MOD w]
+        rw [add_comm]
+        exact Nat.ModEq.modulus_mul_add
+      have hh : x*d ≡ x [MOD w] := by simpa only [mul_one] using hdmod.mul_left x
+      exact (hh.trans he).symm
+    have hymod : v ≡ y/d [MOD w] := by
+      have he : y ≡ v [MOD w] := by
+        change v + w*a ≡ v [MOD w]
+        rw [add_comm]
+        exact Nat.ModEq.modulus_mul_add
+      have hh := hdmod.mul_right (y/d)
+      rw [one_mul,Nat.mul_div_cancel' hdvd] at hh
+      exact he.symm.trans hh
+    obtain ⟨b', hb'⟩ := (Nat.modEq_iff_dvd' hxd).mp hxmod
+    obtain ⟨a', ha'⟩ := (Nat.modEq_iff_dvd' hdbound).mp hymod
+    have hbmap : u + w*b' = x*d := by omega
+    have hamap : v + w*a' = y/d := by omega
+    have hnew : w*subdiagramCount (extendRow (extendCol μ b') a') + u*v =
+        w*subdiagramCount μ + (u + w*b')*(v + w*a') := by
+      rw [subdiagramCount_extend_arms μ hμ]
+      change w*(subdiagramCount μ + a'*u + b'*v + a'*b'*w) + u*v = _
+      ring
+    rw [hbmap, hamap, mul_assoc, Nat.mul_div_cancel' hdvd] at hnew
+    exact ⟨a', b', Nat.eq_of_mul_eq_mul_left hw (Nat.add_right_cancel (hnew.trans hold.symm)), hbmap⟩
+  choose a' b' hn' hb' using hex
+  let T : Set YoungDiagram := {ν | subdiagramCount ν = n}
+  let : Finite T := (subdiagramCount_fiber_finite n).to_subtype
+  let f (d : (D : Set ℕ)) : T := ⟨extendRow (extendCol μ (b' d.val d.property)) (a' d.val d.property),
+    hn' d.val d.property⟩
+  have hheight (d : (D : Set ℕ)) : (f d).val.colLen 0 = μ.colLen 0+b' d.val d.property := by
+    change (extendRow (extendCol μ (b' d.val d.property)) (a' d.val d.property)).colLen 0 = _
+    rw [colLen_extendRow_zero_of_pos, colLen_extendCol_zero]
+    rw [colLen_extendCol_zero]
+    exact Nat.add_pos_left hμ _
+  have hinj : Function.Injective f := by
+    intro d e he
+    have hh := congrArg (fun m : T => m.val.colLen 0) he
+    rw [hheight d, hheight e] at hh
+    have hbb := Nat.add_left_cancel hh
+    have hd := hb' d.val d.property
+    have hed := hb' e.val e.property
+    rw [hbb, hed] at hd
+    exact Subtype.ext (Nat.eq_of_mul_eq_mul_left hx hd.symm)
+  have hcard := Nat.card_le_card_of_injective f hinj
+  simp only [Nat.card_coe_set_eq, Set.ncard_coe_finset] at hcard
+  exact (Nat.succ_le_of_lt hD).trans hcard
+
+end ArmFactorTransfer
+
+section ArmAgreementGrowth
+
+private theorem exists_agreement_modulus_with_many_factors (R : ResidueProfile) (d s K : ℕ) (z : ℤ)
+    (h : ∀ B : ℕ, ∃ q : ℕ, B < q ∧ q.Coprime s ∧ R.agreesAt d z q) :
+    ∃ m : ℕ, 0 < m ∧ m.Coprime s ∧ R.agreesAt d z m ∧ K ≤ m.primeFactorsList.length := by
+  choose next hnext using h
+  let M : ℕ → ℕ := Nat.rec 1 fun _ m => m.lcm (next m)
+  have hM (i : ℕ) : 0 < M i ∧ (M i).Coprime s ∧ R.agreesAt d z (M i) := by
+    induction i with
+    | zero => simp [M, ResidueProfile.agreesAt, Int.modEq_one]
+    | succ i ih =>
+      have hnextPos := Nat.zero_lt_of_lt (hnext (M i)).1
+      refine ⟨Nat.lcm_pos ih.1 hnextPos, ?_, profile_agreesAt_lcm R ih.1 hnextPos ih.2.2 (hnext _).2.2⟩
+      have hc := Nat.coprime_mul_iff_left.mpr ⟨ih.2.1, (hnext (M i)).2.1⟩
+      exact hc.coprime_dvd_left (Nat.lcm_dvd_mul _ _)
+  have hfactor (i : ℕ) : i ≤ (M i).primeFactorsList.length := by
+    induction i with
+    | zero => exact Nat.zero_le _
+    | succ i ih =>
+      have hstep : M i < M (i+1) :=
+        (hnext (M i)).1.trans_le (Nat.le_of_dvd (hM (i+1)).1 (Nat.dvd_lcm_right _ _))
+      obtain ⟨q, hq⟩ : M i ∣ M (i+1) := Nat.dvd_lcm_left _ _
+      have hqpos : 0 < q := by
+        have hh := (hM (i+1)).1
+        rw [hq] at hh
+        exact Nat.pos_of_mul_pos_left hh
+      have hqne : q ≠ 1 := by
+        intro he
+        rw [hq, he, mul_one] at hstep
+        exact (lt_irrefl _) hstep
+      have hlenQ : 0 < q.primeFactorsList.length := by
+        by_contra! hn
+        have hnil := List.length_eq_zero_iff.mp (Nat.eq_zero_of_le_zero hn)
+        apply hqne
+        have he := Nat.prod_primeFactorsList hqpos.ne'
+        simpa [hnil] using he.symm
+      rw [hq, (Nat.perm_primeFactorsList_mul (hM i).1.ne' hqpos.ne').length_eq, List.length_append]
+      omega
+  exact ⟨M K, (hM K).1, (hM K).2.1, (hM K).2.2, hfactor K⟩
+
+private theorem factorList_length_le_filter_of_dvd_of_coprime {q Y w : ℕ} (hY : 0 < Y)
+    (hq : 0 < q) (hd : q ∣ Y) (hc : q.Coprime w) :
+    q.primeFactorsList.length ≤ (Y.primeFactorsList.filter (fun p => decide (p.Coprime w))).length := by
+  obtain ⟨t, ht⟩ := hd
+  have htp : 0 < t := by rw [ht] at hY; exact Nat.pos_of_mul_pos_left hY
+  have hp := Nat.perm_primeFactorsList_mul hq.ne' htp.ne'
+  have hh := (hp.filter (fun p => decide (p.Coprime w))).length_eq
+  rw [← ht, List.filter_append, List.length_append] at hh
+  have he : (q.primeFactorsList.filter (fun p => decide (p.Coprime w))) = q.primeFactorsList := by
+    apply List.filter_eq_self.mpr
+    exact fun p hp => decide_eq_true (hc.coprime_dvd_left (Nat.dvd_of_mem_primeFactorsList hp))
+  rw [hh, he]
+  exact Nat.le_add_right _ _
+
+open Filter in
+/-- A compatible profile on the row-extension progression of a fixed diagram
+forces growth if it agrees with the arm factorization's rational value at
+unbounded moduli coprime to the two fixed scales. -/
+theorem tendsto_fiber_along_profile_of_unbounded_arm_agreement {ι : Type*} {l : Filter ι}
+    {f : ι → ℕ} (R : ResidueProfile) (μ : YoungDiagram) (hμ : 0 < μ.colLen 0)
+    (hg : Tendsto f l atTop)
+    (hprofile : ∀ m : ℕ, 0 < m → ∀ᶠ i in l, f i % m = R.value m) :
+    let u := subdiagramCount (dropFirstRow μ)
+    let v := subdiagramCount (dropFirstCol μ)
+    let w := subdiagramCount (dropFirstCol (dropFirstRow μ))
+    let z := (w:ℤ)*subdiagramCount μ - (u:ℤ)*v
+    subdiagramCount μ % u = R.value u →
+    (∀ B : ℕ, ∃ q : ℕ, B < q ∧ q.Coprime (u*w) ∧ R.agreesAt w z q) →
+    Tendsto (fun i => Set.ncard {ν : YoungDiagram | subdiagramCount ν = f i}) l atTop := by
+  dsimp only
+  intro hseed h
+  let u := subdiagramCount (dropFirstRow μ)
+  let v := subdiagramCount (dropFirstCol μ)
+  let w := subdiagramCount (dropFirstCol (dropFirstRow μ))
+  let z := (w:ℤ)*subdiagramCount μ - (u:ℤ)*v
+  have hu : 0 < u := count_pos _
+  have hv : 0 < v := count_pos _
+  have hreserve : v ≤ (2:ℕ)^v := (Nat.lt_pow_self (by decide)).le
+  have hCol0 : extendCol μ 0 = μ := by
+    apply SetLike.ext
+    rintro ⟨i,j⟩
+    rw [mem_extendCol]
+    exact ⟨fun h => h.elim id (fun ⟨he, hi⟩ => by
+      subst j
+      exact YoungDiagram.mem_iff_lt_colLen.mpr (by simpa using hi)), Or.inl⟩
+  apply tendsto_atTop.mpr
+  intro k
+  obtain ⟨q, hq, hcop, hagr, hlen⟩ := exists_agreement_modulus_with_many_factors R w
+    (u*w) (w.totient*k+v) z h
+  obtain ⟨hcu, hcw⟩ := Nat.coprime_mul_iff_right.mp hcop
+  have hsize : ∀ᶠ i in l, subdiagramCount μ ≤ f i := (tendsto_atTop.mp hg) _
+  filter_upwards [hsize, hprofile u hu, hprofile q hq] with i hbig hru hrq
+  have hmod : subdiagramCount μ ≡ f i [MOD u] := hseed.trans hru.symm
+  obtain ⟨a, ha⟩ := (Nat.modEq_iff_dvd' hbig).mp hmod
+  have hcount : subdiagramCount μ + a*u = f i := by
+    rw [mul_comm, ← ha]
+    exact Nat.add_sub_of_le hbig
+  let y := v+w*a
+  have hy : 0 < y := hv.trans_le (Nat.le_add_right _ _)
+  have hnr : f i ≡ R.value q [MOD q] := hrq.trans (Nat.mod_eq_of_lt (R.value_lt _ hq)).symm
+  have he := ((Int.natCast_modEq_iff.mpr hnr).mul_left (w:ℤ)).trans hagr
+  have hdiv := Int.modEq_iff_dvd.mp he.symm
+  have hclear : (w:ℤ)*(f i:ℤ)-z = (u:ℤ)*(y:ℤ) := by
+    have hc : (subdiagramCount μ:ℤ)+(a:ℤ)*(u:ℤ) = (f i:ℤ) := by exact_mod_cast hcount
+    dsimp only [z,y]
+    push_cast
+    linear_combination -(w:ℤ)*hc
+  rw [hclear] at hdiv
+  have hdivN : q ∣ u*y := by exact_mod_cast hdiv
+  have hdy := hcu.dvd_of_dvd_mul_left hdivN
+  have hfactor := hlen.trans (factorList_length_le_filter_of_dvd_of_coprime hy hq hdy hcw)
+  have hlarge := arm_extension_fiber_ge_of_coprime_factors μ hμ a 0 k v hreserve hfactor
+  have heq : subdiagramCount (extendRow (extendCol μ 0) a) = f i := by
+    rw [hCol0, subdiagramCount_extendRow]
+    exact hcount
+  rw [heq] at hlarge
+  exact (Nat.le_succ k).trans hlarge
+
+open Filter in
+/-- Any failure of uniform growth yields a compatible profile with finitely many
+matched tails and bounded rational agreement for every matching arm progression. -/
+theorem exists_profile_obstructing_tail_and_arm_growth
+    (hfail : ¬ Tendsto (fun n : ℕ => Set.ncard {μ : YoungDiagram | subdiagramCount μ = n}) atTop atTop) :
+    ∃ R : ResidueProfile, {μ : YoungDiagram | profileMatches R μ}.Finite ∧
+      ∀ μ : YoungDiagram, 0 < μ.colLen 0 →
+        let u := subdiagramCount (dropFirstRow μ)
+        let v := subdiagramCount (dropFirstCol μ)
+        let w := subdiagramCount (dropFirstCol (dropFirstRow μ))
+        let z := (w:ℤ)*subdiagramCount μ - (u:ℤ)*v
+        subdiagramCount μ % u = R.value u →
+        ∃ B : ℕ, ∀ q : ℕ, B < q → q.Coprime (u*w) → ¬ R.agreesAt w z q := by
+  classical
+  let A (n : ℕ) := Set.ncard {μ : YoungDiagram | subdiagramCount μ = n}
+  change ¬ Tendsto A atTop atTop at hfail
+  rw [tendsto_atTop_atTop] at hfail
+  push Not at hfail
+  obtain ⟨k, hk⟩ := hfail
+  choose f hf using hk
+  have ht : Tendsto f atTop atTop := tendsto_atTop_atTop.mpr fun B =>
+    ⟨B, fun j hj => hj.trans (hf j).1⟩
+  obtain ⟨U, hU⟩ := Filter.exists_ultrafilter_le (Filter.map f atTop)
+  obtain ⟨R, hR⟩ := exists_profile_eventually U
+  have hgo : Tendsto (fun n : ℕ => n) (U : Filter ℕ) atTop := by
+    change Filter.map id (U : Filter ℕ) ≤ atTop
+    rw [Filter.map_id]
+    exact hU.trans ht
+  have hlow : ∀ᶠ n in (U : Filter ℕ), A n < k := by
+    have hh : ∀ᶠ n in Filter.map f atTop, A n < k :=
+      Filter.eventually_map.mpr (Filter.Eventually.of_forall (fun n => (hf n).2))
+    exact hh.filter_mono hU
+  have hno : ¬ Tendsto A (U : Filter ℕ) atTop := by
+    intro ht'
+    obtain ⟨_, hlo, hhi⟩ := (hlow.and (tendsto_atTop.mp ht' k)).exists
+    exact (not_le_of_gt hlo) hhi
+  refine ⟨R, ?_, ?_⟩
+  · by_contra! hinf
+    exact hno (tendsto_fiber_along_profile R hinf hgo hR)
+  · intro μ hμ
+    dsimp only
+    intro hseed
+    by_contra! hagree
+    exact hno (tendsto_fiber_along_profile_of_unbounded_arm_agreement R μ hμ hgo hR hseed hagree)
+
+end ArmAgreementGrowth
 
 end A116473FirstRow
