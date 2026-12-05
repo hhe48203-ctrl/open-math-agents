@@ -12770,4 +12770,392 @@ theorem exists_profile_obstructing_tail_and_arm_growth
 
 end ArmAgreementGrowth
 
+section ExactArmFibers
+
+private theorem mem_arm_interior {μ : YoungDiagram} {i j : ℕ} :
+    (i, j) ∈ dropFirstCol (dropFirstRow μ) ↔ (i+1, j+1) ∈ μ := by
+  simp only [dropFirstCol, YoungDiagram.mem_transpose, Prod.swap_prod_mk, mem_dropFirstRow]
+
+private def prependTightCol (δ : YoungDiagram) : YoungDiagram :=
+  (prependRow (δ.colLen 0) δ.transpose (YoungDiagram.rowLen_transpose δ 0).le).transpose
+
+private theorem rowLen_prependTightCol_le (δ : YoungDiagram) :
+    (prependTightCol δ).rowLen 0 ≤ δ.rowLen 0+1 := by
+  apply Nat.le_of_not_gt
+  intro h
+  have hc := YoungDiagram.mem_iff_lt_rowLen.mpr h
+  have hd : (0, δ.rowLen 0) ∈ δ := by
+    simpa only [prependTightCol, YoungDiagram.mem_transpose, Prod.swap_prod_mk,
+      mem_prependRow_succ] using hc
+  exact (lt_irrefl _) (YoungDiagram.mem_iff_lt_rowLen.mp hd)
+
+/-- The smallest nonempty diagram with interior `δ` after removal of the first row and column. -/
+def armFrame (δ : YoungDiagram) : YoungDiagram :=
+  prependRow (δ.rowLen 0+1) (prependTightCol δ) (rowLen_prependTightCol_le δ)
+
+private theorem rowLen_armFrame (δ : YoungDiagram) : (armFrame δ).rowLen 0 = δ.rowLen 0+1 :=
+  rowLen_prependRow _ _
+
+private theorem colLen_armFrame (δ : YoungDiagram) : (armFrame δ).colLen 0 = δ.colLen 0+1 := by
+  rw [armFrame, mixedMoment_colLen_prependRow _ _ (Nat.zero_lt_succ _), prependTightCol,
+    YoungDiagram.colLen_transpose, rowLen_prependRow]
+
+private theorem armFrame_pos (δ : YoungDiagram) : 0 < (armFrame δ).colLen 0 := by
+  rw [colLen_armFrame]
+  exact Nat.zero_lt_succ _
+
+private theorem armFrame_interior (δ : YoungDiagram) :
+    dropFirstCol (dropFirstRow (armFrame δ)) = δ := by
+  apply SetLike.ext
+  rintro ⟨i,j⟩
+  simp only [mem_arm_interior, armFrame, mem_prependRow_succ, prependTightCol,
+    YoungDiagram.mem_transpose, Prod.swap_prod_mk]
+
+private theorem eq_of_interior_and_arm_lengths {μ ν : YoungDiagram}
+    (hr : μ.rowLen 0 = ν.rowLen 0) (hc : μ.colLen 0 = ν.colLen 0)
+    (hi : dropFirstCol (dropFirstRow μ) = dropFirstCol (dropFirstRow ν)) : μ = ν := by
+  apply SetLike.ext
+  rintro ⟨i,j⟩
+  cases i with
+  | zero => simp only [YoungDiagram.mem_iff_lt_rowLen, hr]
+  | succ i =>
+    cases j with
+    | zero => simp only [YoungDiagram.mem_iff_lt_colLen, hc]
+    | succ j => simpa only [← mem_arm_interior] using (show
+        (i,j) ∈ dropFirstCol (dropFirstRow μ) ↔ (i,j) ∈ dropFirstCol (dropFirstRow ν) by rw [hi])
+
+private theorem armFrame_width_le {ν δ : YoungDiagram} (hν : 0 < ν.colLen 0)
+    (hi : dropFirstCol (dropFirstRow ν) = δ) : (armFrame δ).rowLen 0 ≤ ν.rowLen 0 := by
+  rw [rowLen_armFrame]
+  apply Nat.le_of_not_gt
+  intro h
+  have hp : 0 < ν.rowLen 0 := YoungDiagram.mem_iff_lt_rowLen.mp (YoungDiagram.mem_iff_lt_colLen.mpr hν)
+  have hδ : (0, ν.rowLen 0-1) ∈ δ := YoungDiagram.mem_iff_lt_rowLen.mpr (by omega)
+  rw [← hi, mem_arm_interior, Nat.sub_add_cancel hp] at hδ
+  exact (lt_irrefl _) (YoungDiagram.mem_iff_lt_rowLen.mp (ν.up_left_mem (Nat.zero_le _) le_rfl hδ))
+
+private theorem armFrame_height_le {ν δ : YoungDiagram} (hν : 0 < ν.colLen 0)
+    (hi : dropFirstCol (dropFirstRow ν) = δ) : (armFrame δ).colLen 0 ≤ ν.colLen 0 := by
+  rw [colLen_armFrame]
+  apply Nat.le_of_not_gt
+  intro h
+  have hδ : (ν.colLen 0-1, 0) ∈ δ := YoungDiagram.mem_iff_lt_colLen.mpr (by omega)
+  rw [← hi, mem_arm_interior, Nat.sub_add_cancel hν] at hδ
+  exact (lt_irrefl _) (YoungDiagram.mem_iff_lt_colLen.mp (ν.up_left_mem le_rfl (Nat.zero_le _) hδ))
+
+private theorem rowLen_extend_arms (μ : YoungDiagram) (hμ : 0 < μ.colLen 0) (a b : ℕ) :
+    (extendRow (extendCol μ b) a).rowLen 0 = μ.rowLen 0+a := by
+  rw [extendRow, rowLen_prependRow, extendCol, YoungDiagram.rowLen_transpose,
+    colLen_extendRow_zero_of_pos, YoungDiagram.colLen_transpose]
+  rw [YoungDiagram.colLen_transpose]
+  exact YoungDiagram.mem_iff_lt_rowLen.mp (YoungDiagram.mem_iff_lt_colLen.mpr hμ)
+
+private theorem colLen_extend_arms (μ : YoungDiagram) (hμ : 0 < μ.colLen 0) (a b : ℕ) :
+    (extendRow (extendCol μ b) a).colLen 0 = μ.colLen 0+b := by
+  rw [colLen_extendRow_zero_of_pos, colLen_extendCol_zero]
+  rw [colLen_extendCol_zero]
+  exact Nat.add_pos_left hμ _
+
+private theorem armFrame_extend_eq {ν δ : YoungDiagram} (hν : 0 < ν.colLen 0)
+    (hi : dropFirstCol (dropFirstRow ν) = δ) :
+    extendRow (extendCol (armFrame δ) (ν.colLen 0-(armFrame δ).colLen 0))
+      (ν.rowLen 0-(armFrame δ).rowLen 0) = ν := by
+  apply eq_of_interior_and_arm_lengths
+  · rw [rowLen_extend_arms _ (armFrame_pos δ), Nat.add_sub_of_le (armFrame_width_le hν hi)]
+  · rw [colLen_extend_arms _ (armFrame_pos δ), Nat.add_sub_of_le (armFrame_height_le hν hi)]
+  · rw [dropFirstCol_dropFirstRow_extend_arms _ (armFrame_pos δ), armFrame_interior, hi]
+
+/-- Each nonempty diagram with a fixed interior is determined by its two arm increments. -/
+noncomputable def interiorArmEquiv (δ : YoungDiagram) :
+    (ℕ × ℕ) ≃ {ν : YoungDiagram // 0 < ν.colLen 0 ∧ dropFirstCol (dropFirstRow ν) = δ} where
+  toFun p := ⟨extendRow (extendCol (armFrame δ) p.2) p.1, by
+    rw [colLen_extend_arms _ (armFrame_pos δ),
+      dropFirstCol_dropFirstRow_extend_arms _ (armFrame_pos δ), armFrame_interior]
+    exact ⟨Nat.add_pos_left (armFrame_pos δ) _, rfl⟩⟩
+  invFun ν := (ν.val.rowLen 0-(armFrame δ).rowLen 0, ν.val.colLen 0-(armFrame δ).colLen 0)
+  left_inv p := by
+    apply Prod.ext
+    · change (extendRow (extendCol (armFrame δ) p.2) p.1).rowLen 0-(armFrame δ).rowLen 0 = p.1
+      rw [rowLen_extend_arms _ (armFrame_pos δ), Nat.add_sub_cancel_left]
+    · change (extendRow (extendCol (armFrame δ) p.2) p.1).colLen 0-(armFrame δ).colLen 0 = p.2
+      rw [colLen_extend_arms _ (armFrame_pos δ), Nat.add_sub_cancel_left]
+  right_inv ν := Subtype.ext (armFrame_extend_eq ν.property.1 ν.property.2)
+
+/-- The ordered factor pairs for a given count and interior. -/
+def InteriorArmFactorPairs (δ : YoungDiagram) (n : ℕ) : Set (ℕ × ℕ) :=
+  let μ := armFrame δ
+  let u := subdiagramCount (dropFirstRow μ)
+  let v := subdiagramCount (dropFirstCol μ)
+  let w := subdiagramCount δ
+  {p | u ≤ p.1 ∧ v ≤ p.2 ∧ u ≡ p.1 [MOD w] ∧ v ≡ p.2 [MOD w] ∧
+    w*n + u*v = w*subdiagramCount μ + p.1*p.2}
+
+/-- Counting diagrams with a prescribed interior is exactly counting ordered factor pairs. -/
+theorem ncard_interior_fiber_eq_arm_factor_pairs (δ : YoungDiagram) (n : ℕ) :
+    Set.ncard {ν : YoungDiagram | subdiagramCount ν = n ∧ 0 < ν.colLen 0 ∧
+      dropFirstCol (dropFirstRow ν) = δ} = (InteriorArmFactorPairs δ n).ncard := by
+  let μ := armFrame δ
+  let u := subdiagramCount (dropFirstRow μ)
+  let v := subdiagramCount (dropFirstCol μ)
+  let w := subdiagramCount δ
+  have hw : 0 < w := count_pos _
+  have hc (a b : ℕ) :
+      w*subdiagramCount (extendRow (extendCol μ b) a) + u*v =
+        w*subdiagramCount μ+(u+w*b)*(v+w*a) := by
+    rw [subdiagramCount_extend_arms μ (armFrame_pos δ)]
+    change w*(subdiagramCount μ + a*u + b*v + a*b*subdiagramCount (dropFirstCol (dropFirstRow μ))) + u*v = _
+    rw [show dropFirstCol (dropFirstRow μ) = δ from armFrame_interior δ]
+    change w*(subdiagramCount μ + a*u + b*v + a*b*w) + u*v = _
+    ring
+  let S : Set YoungDiagram := {ν | subdiagramCount ν = n ∧ 0 < ν.colLen 0 ∧
+    dropFirstCol (dropFirstRow ν) = δ}
+  let arm (ν : S) := (interiorArmEquiv δ).symm ⟨ν.val, ν.property.2⟩
+  have ha (ν : S) : extendRow (extendCol μ (arm ν).2) (arm ν).1 = ν.val :=
+    congrArg Subtype.val ((interiorArmEquiv δ).apply_symm_apply ⟨ν.val, ν.property.2⟩)
+  let f (ν : S) : InteriorArmFactorPairs δ n :=
+    ⟨(u + w*(arm ν).2, v + w*(arm ν).1), by
+      refine ⟨Nat.le_add_right _ _, Nat.le_add_right _ _, ?_, ?_, ?_⟩
+      · change u ≡ u+w*(arm ν).2 [MOD w]
+        exact (Nat.modEq_iff_dvd' (Nat.le_add_right _ _)).mpr (by simp)
+      · change v ≡ v+w*(arm ν).1 [MOD w]
+        exact (Nat.modEq_iff_dvd' (Nat.le_add_right _ _)).mpr (by simp)
+      · have h := hc (arm ν).1 (arm ν).2
+        rw [ha ν, ν.property.1] at h
+        exact h⟩
+  have hfinj : Function.Injective f := by
+    intro ν η he
+    have hx := congrArg (fun p : InteriorArmFactorPairs δ n => p.val.1) he
+    have hy := congrArg (fun p : InteriorArmFactorPairs δ n => p.val.2) he
+    change u+w*(arm ν).2 = u+w*(arm η).2 at hx
+    change v+w*(arm ν).1 = v+w*(arm η).1 at hy
+    have h := Prod.ext (Nat.eq_of_mul_eq_mul_left hw (Nat.add_left_cancel hy))
+      (Nat.eq_of_mul_eq_mul_left hw (Nat.add_left_cancel hx))
+    apply Subtype.ext
+    rw [← ha ν, ← ha η, h]
+  have hfsurj : Function.Surjective f := by
+    rintro ⟨⟨x,y⟩,hx,hy,hxm,hym,hxy⟩
+    obtain ⟨b,hb⟩ := (Nat.modEq_iff_dvd' hx).mp hxm
+    obtain ⟨a,ha'⟩ := (Nat.modEq_iff_dvd' hy).mp hym
+    change x-u = w*b at hb
+    change y-v = w*a at ha'
+    change u ≤ x at hx
+    change v ≤ y at hy
+    have hxu : x = u+w*b := by omega
+    have hyv : y = v+w*a := by omega
+    change w*n+u*v = w*subdiagramCount μ+x*y at hxy
+    rw [hxu, hyv] at hxy
+    have hν := Nat.eq_of_mul_eq_mul_left hw (Nat.add_right_cancel ((hc a b).trans hxy.symm))
+    let ν := interiorArmEquiv δ (a,b)
+    have hcount : subdiagramCount ν.val = n := hν
+    let i : S := ⟨ν.val, hcount, ν.property⟩
+    refine ⟨i, Subtype.ext ?_⟩
+    have h : arm i = (a,b) := (interiorArmEquiv δ).symm_apply_apply (a,b)
+    change (u+w*(arm i).2, v+w*(arm i).1) = (x,y)
+    rw [h, hxu, hyv]
+  simpa only [Nat.card_coe_set_eq] using Nat.card_congr (Equiv.ofBijective f ⟨hfinj, hfsurj⟩)
+
+end ExactArmFibers
+
+section ArmCovariance
+
+open scoped FinsetFamily
+
+private theorem dropFirstRow_dropFirstCol (ν : YoungDiagram) :
+    dropFirstRow (dropFirstCol ν) = dropFirstCol (dropFirstRow ν) := by
+  apply SetLike.ext
+  rintro ⟨i,j⟩
+  simp only [dropFirstCol, YoungDiagram.mem_transpose, Prod.swap_prod_mk, mem_dropFirstRow]
+
+private theorem rowLen_dropFirstCol (ν : YoungDiagram) :
+    (dropFirstCol ν).rowLen 0 = ν.rowLen 0-1 := by
+  rw [dropFirstCol, YoungDiagram.rowLen_transpose, colLen_dropFirstRow, YoungDiagram.colLen_transpose]
+
+/-- The shift in the arm factorization is the covariance numerator of the interior
+in the transposed orientation. In particular, it is independent of both arm lengths. -/
+theorem arm_shift_eq_interior_covariance (ν : YoungDiagram) (hν : 0 < ν.colLen 0) :
+    let τ := dropFirstRow ν
+    let κ := dropFirstCol ν
+    let δ := dropFirstCol τ
+    (subdiagramCount δ : ℤ) * subdiagramCount ν -
+      (subdiagramCount τ : ℤ) * subdiagramCount κ = rowColumnCovarianceNumerator δ.transpose := by
+  intro τ κ δ
+  let σ := δ.transpose
+  let H := τ.transpose.rowLen 0
+  let W := ν.rowLen 0
+  let w := subdiagramCount δ
+  let u := subdiagramCount τ
+  let v := subdiagramCount κ
+  let S := firstRowSum σ
+  let A := firstRowSum δ
+  let B := rowColumnMoment σ
+  have hσ : dropFirstRow τ.transpose = σ := by
+    simp only [σ, δ, dropFirstCol, YoungDiagram.transpose_transpose]
+  obtain ⟨hH, eH⟩ := exists_prepend_of_fixed_lower_diagram hσ
+  change σ.rowLen 0 ≤ H at hH
+  have eτ : (prependRow H σ hH).transpose = τ :=
+    (congrArg YoungDiagram.transpose eH).trans (YoungDiagram.transpose_transpose τ)
+  have hκ : dropFirstRow κ = δ := dropFirstRow_dropFirstCol ν
+  obtain ⟨hK, eK⟩ := exists_prepend_of_fixed_lower_diagram hκ
+  have hposW : 0 < W := YoungDiagram.mem_iff_lt_rowLen.mp (YoungDiagram.mem_iff_lt_colLen.mpr hν)
+  have hwidth : κ.rowLen 0 + 1 = W := by
+    change (dropFirstCol ν).rowLen 0 + 1 = ν.rowLen 0
+    rw [rowLen_dropFirstCol, Nat.sub_add_cancel hposW]
+  have hu : u + S = (H+1)*w := by
+    have h := subdiagramCount_prependRow_add_firstRowSum σ hH
+    rw [eH, subdiagramCount_transpose] at h
+    simpa only [u,S,w,σ,subdiagramCount_transpose] using h
+  have hv : v + A = W*w := by
+    have h := subdiagramCount_prependRow_add_firstRowSum δ hK
+    rw [eK, hwidth] at h
+    exact h
+  have hC : subdiagramCount ν + firstRowSum τ = (W+1)*u := by
+    have h := subdiagramCount_prependRow_add_firstRowSum τ (dropFirstRow_fits ν)
+    rw [prepend_dropFirstRow rfl (dropFirstRow_fits ν)] at h
+    exact h
+  have hM : firstRowSum τ + 1 + S + B = (H+1)*(w+A) := by
+    have h := firstRowSum_transpose_prependRow_mixed_moment σ hH
+    rw [eτ] at h
+    simpa only [S,B,w,A,σ,subdiagramCount_transpose, YoungDiagram.transpose_transpose] using h
+  have huZ : (u:ℤ) + S = ((H:ℤ)+1)*w := by exact_mod_cast hu
+  have hvZ : (v:ℤ) + A = (W:ℤ)*w := by exact_mod_cast hv
+  have hCZ : (subdiagramCount ν:ℤ) + (firstRowSum τ:ℤ) = ((W:ℤ)+1)*u := by exact_mod_cast hC
+  have hMZ : (firstRowSum τ:ℤ) + 1 + S + B = ((H:ℤ)+1)*((w:ℤ)+A) := by exact_mod_cast hM
+  have hz : rowColumnCovarianceNumerator δ.transpose = (w:ℤ)*((B:ℤ)+1)-(S:ℤ)*A := by
+    simp only [rowColumnCovarianceNumerator, B, w, σ, S, A, subdiagramCount_transpose,
+      YoungDiagram.transpose_transpose]
+  rw [hz]
+  change (w:ℤ)*subdiagramCount ν-(u:ℤ)*v = _
+  linear_combination (w:ℤ)*hCZ - (u:ℤ)*hvZ - (w:ℤ)*hMZ + ((w:ℤ)+A)*huZ
+
+/-- First-row and first-column lengths are positively associated under the uniform
+measure on subdiagrams. The affine shift is therefore at least one after scaling. -/
+theorem count_le_rowColumnCovarianceNumerator (δ : YoungDiagram) :
+    (subdiagramCount δ : ℤ) ≤ rowColumnCovarianceNumerator δ := by
+  classical
+  let s := subdiagramFinset δ
+  have hi : s ⊼ s ⊆ s := by
+    intro a ha
+    obtain ⟨b,hb,c,_,rfl⟩ := Finset.mem_infs.mp ha
+    exact mem_subdiagramFinset.mpr (inf_le_left.trans (mem_subdiagramFinset.mp hb))
+  have hs : s ⊻ s ⊆ s := by
+    intro a ha
+    obtain ⟨b,hb,c,hc,rfl⟩ := Finset.mem_sups.mp ha
+    exact mem_subdiagramFinset.mpr (sup_le (mem_subdiagramFinset.mp hb) (mem_subdiagramFinset.mp hc))
+  have hf (a b : YoungDiagram) : a.rowLen 0 * b.colLen 0 ≤ (1:ℕ) *
+      ((a ⊔ b).rowLen 0 * (a ⊔ b).colLen 0) := by
+    rw [one_mul]
+    apply Nat.mul_le_mul (rowLen_mono le_sup_left 0)
+    simp only [← YoungDiagram.rowLen_transpose]
+    exact rowLen_mono (YoungDiagram.transposeOrderIso.monotone le_sup_right) 0
+  have hh := four_functions_theorem (fun (a : YoungDiagram) => a.rowLen 0) (fun a => a.colLen 0)
+    (1 : YoungDiagram → ℕ) (fun a => a.rowLen 0 * a.colLen 0)
+    (fun _ => Nat.zero_le _) (fun _ => Nat.zero_le _) zero_le_one (fun _ => Nat.zero_le _)
+    (by simpa only [Pi.one_apply] using hf) s s
+  simp only [Pi.one_apply, Finset.sum_const, nsmul_eq_mul, mul_one] at hh
+  have h : firstRowSum δ * firstRowSum δ.transpose ≤ subdiagramCount δ * rowColumnMoment δ := by
+    rw [firstRowSum_transpose, firstRowSum]
+    apply hh.trans
+    rw [rowColumnMoment, ← card_subdiagramFinset]
+    exact Nat.mul_le_mul (Finset.card_le_card hi) (Finset.sum_le_sum_of_subset hs)
+  have hZ : (firstRowSum δ : ℤ) * firstRowSum δ.transpose ≤
+      (subdiagramCount δ : ℤ) * rowColumnMoment δ := by exact_mod_cast h
+  unfold rowColumnCovarianceNumerator
+  linarith [mul_add (subdiagramCount δ : ℤ) (rowColumnMoment δ : ℤ) 1]
+
+end ArmCovariance
+
+/-- The product condition on the pair depends on the count and the covariance of the interior. -/
+theorem interiorArmFactorPairs_iff_covariance (δ : YoungDiagram) (n : ℕ) (p : ℕ × ℕ) :
+    let μ := armFrame δ
+    let u := subdiagramCount (dropFirstRow μ)
+    let v := subdiagramCount (dropFirstCol μ)
+    let w := subdiagramCount δ
+    p ∈ InteriorArmFactorPairs δ n ↔
+      u ≤ p.1 ∧ v ≤ p.2 ∧ u ≡ p.1 [MOD w] ∧ v ≡ p.2 [MOD w] ∧
+        (p.1 : ℤ) * p.2 = (w : ℤ) * n - rowColumnCovarianceNumerator δ.transpose := by
+  intro μ u v w
+  have hz := arm_shift_eq_interior_covariance (armFrame δ) (armFrame_pos δ)
+  dsimp only at hz
+  rw [armFrame_interior] at hz
+  change (w:ℤ)*subdiagramCount μ-(u:ℤ)*v = _ at hz
+  change (u ≤ p.1 ∧ v ≤ p.2 ∧ u ≡ p.1 [MOD w] ∧ v ≡ p.2 [MOD w] ∧
+    w*n+u*v = w*subdiagramCount μ+p.1*p.2) ↔ _
+  constructor
+  · rintro ⟨hx,hy,hxm,hym,hp⟩
+    refine ⟨hx,hy,hxm,hym,?_⟩
+    have hpZ : (w:ℤ)*n+(u:ℤ)*v = (w:ℤ)*subdiagramCount μ+(p.1:ℤ)*p.2 := by exact_mod_cast hp
+    linear_combination -hz - hpZ
+  · rintro ⟨hx,hy,hxm,hym,hp⟩
+    refine ⟨hx,hy,hxm,hym,?_⟩
+    have hpZ : (w:ℤ)*n+(u:ℤ)*v = (w:ℤ)*subdiagramCount μ+(p.1:ℤ)*p.2 := by
+      linear_combination -hz - hp
+    exact_mod_cast hpZ
+
+/-- All interiors that can occur at a given subdiagram count, as bounded by the count
+of their smallest nonempty completion. -/
+noncomputable def candidateArmInteriors (n : ℕ) : Finset YoungDiagram := by
+  classical
+  exact ((Finset.range (n+1)).biUnion fun m => (subdiagramCount_fiber_finite m).toFinset).filter
+    fun δ => subdiagramCount (armFrame δ) ≤ n
+
+private theorem mem_candidateArmInteriors {δ : YoungDiagram} {n : ℕ}
+    (h : subdiagramCount (armFrame δ) ≤ n) : δ ∈ candidateArmInteriors n := by
+  classical
+  have hle : δ ≤ armFrame δ := by
+    rintro ⟨i,j⟩ hδ
+    have hδ' : (i,j) ∈ dropFirstCol (dropFirstRow (armFrame δ)) := by
+      rw [armFrame_interior]
+      exact hδ
+    have hcell : (i+1,j+1) ∈ armFrame δ := mem_arm_interior.mp hδ'
+    exact (armFrame δ).up_left_mem (Nat.le_succ i) (Nat.le_succ j) hcell
+  have hc : subdiagramCount δ ≤ subdiagramCount (armFrame δ) :=
+    Set.ncard_le_ncard (fun _ hν => hν.trans hle) (subdiagrams_finite _)
+  apply Finset.mem_filter.mpr
+  refine ⟨Finset.mem_biUnion.mpr ⟨subdiagramCount δ, Finset.mem_range.mpr ?_, ?_⟩, h⟩
+  · exact Nat.lt_succ_of_le (hc.trans h)
+  · simp
+
+/-- For `n > 1` the entire counting fiber splits into exact arithmetic counts of
+factor pairs over a finite set of candidate interiors. -/
+theorem subdiagramCount_fiber_eq_sum_interior_factors {n : ℕ} (hn : 1 < n) :
+    Set.ncard {ν : YoungDiagram | subdiagramCount ν = n} =
+      ∑ δ ∈ candidateArmInteriors n, (InteriorArmFactorPairs δ n).ncard := by
+  classical
+  let F := (subdiagramCount_fiber_finite n).toFinset
+  let interior (ν : YoungDiagram) := dropFirstCol (dropFirstRow ν)
+  have hνpos {ν : YoungDiagram} (hc : subdiagramCount ν = n) : 0 < ν.colLen 0 := by
+    by_contra! h
+    have hbot : ν.transpose = ⊥ := mixedMoment_bot_of_rowLen_zero (by
+      rw [YoungDiagram.rowLen_transpose]
+      exact Nat.eq_zero_of_le_zero h)
+    have he := subdiagramCount_transpose ν
+    rw [hbot, subdiagramCount_bot, hc] at he
+    omega
+  have hF (ν : YoungDiagram) : ν ∈ F ↔ subdiagramCount ν = n := by simp [F]
+  have hmaps (ν : YoungDiagram) (hν : ν ∈ F) : interior ν ∈ candidateArmInteriors n := by
+    have hc := (hF ν).mp hν
+    have hνp := hνpos hc
+    let δ := interior ν
+    let μ := armFrame δ
+    let a := ν.rowLen 0 - μ.rowLen 0
+    let b := ν.colLen 0 - μ.colLen 0
+    have he : extendRow (extendCol μ b) a = ν := armFrame_extend_eq hνp rfl
+    have hcount := subdiagramCount_extend_arms μ (armFrame_pos δ) a b
+    rw [he, hc] at hcount
+    change δ ∈ candidateArmInteriors n
+    apply mem_candidateArmInteriors
+    change subdiagramCount μ ≤ n
+    omega
+  rw [Set.ncard_eq_toFinset_card _ (subdiagramCount_fiber_finite n),
+    Finset.card_eq_sum_card_fiberwise (f := interior) hmaps]
+  apply Finset.sum_congr rfl
+  intro δ _
+  have he : (F.filter (fun ν => interior ν = δ) : Set YoungDiagram) =
+      {ν : YoungDiagram | subdiagramCount ν = n ∧ 0 < ν.colLen 0 ∧ interior ν = δ} := by
+    ext ν
+    simp only [Finset.mem_coe, Finset.mem_filter, Set.mem_ofPred_eq, hF]
+    exact ⟨fun h => ⟨h.1, hνpos h.1, h.2⟩, fun h => ⟨h.1, h.2.2⟩⟩
+  rw [← Set.ncard_coe_finset, he]
+  exact ncard_interior_fiber_eq_arm_factor_pairs δ n
+
 end A116473FirstRow
