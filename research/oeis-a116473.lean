@@ -14230,4 +14230,158 @@ theorem finite_clipped_tails_matching_negative (k : ℕ) :
 
 end ClippedNegativePeriods
 
+section ColumnNotches
+
+/-- A rectangle of width `w+1` and height `h+t+1` with the final column
+removed from its bottom `t+1` rows. -/
+def columnNotch (w h t : ℕ) : YoungDiagram where
+  cells := (rectangle (w+1) (h+t+1)).cells.filter fun p => p.1 < h ∨ p.2 < w
+  isLowerSet := by
+    intro y x hxy hy
+    simp only [Finset.mem_coe, Finset.mem_filter, YoungDiagram.mem_cells] at hy ⊢
+    exact ⟨(rectangle (w+1) (h+t+1)).isLowerSet hxy hy.1,
+      hy.2.imp (fun hi => hxy.1.trans_lt hi) (fun hj => hxy.2.trans_lt hj)⟩
+
+private theorem mem_notch_rectangle {w h i j : ℕ} :
+    (i,j) ∈ rectangle w h ↔ i < h ∧ j < w := mem_replicated_rows
+
+private theorem mem_columnNotch {w h t i j : ℕ} :
+    (i,j) ∈ columnNotch w h t ↔ i < h+t+1 ∧ j < w+1 ∧ (i < h ∨ j < w) := by
+  change (i,j) ∈ (rectangle (w+1) (h+t+1)).cells.filter _ ↔ _
+  simp only [Finset.mem_filter, YoungDiagram.mem_cells, mem_notch_rectangle, and_assoc]
+
+private theorem columnNotch_width_le (w h t : ℕ) : (columnNotch w h t).rowLen 0 ≤ w+1 := by
+  apply Nat.le_of_not_gt
+  intro he
+  have hm : (0,w+1) ∈ columnNotch w h t := YoungDiagram.mem_iff_lt_rowLen.mpr he
+  exact (lt_irrefl _) (mem_columnNotch.mp hm).2.1
+
+private theorem columnNotch_eq_prepend (w h t : ℕ) :
+    columnNotch w (h+1) t = prependRow (w+1) (columnNotch w h t) (columnNotch_width_le w h t) := by
+  apply SetLike.ext
+  rintro ⟨i,j⟩
+  cases i with
+  | zero => simp [mem_columnNotch]
+  | succ i =>
+    simp only [mem_prependRow_succ, mem_columnNotch, Nat.add_lt_add_iff_right]
+    rw [show h+1+t = h+t+1 by omega]
+
+private theorem capWidth_columnNotch_eq_rectangle {w h t j : ℕ} (hj : j ≤ w) :
+    capWidth j (columnNotch w h t) = capWidth j (rectangle (w+1) (h+t+1)) := by
+  apply SetLike.ext
+  rintro ⟨i,l⟩
+  rw [mem_capWidth, mem_capWidth, mem_columnNotch, mem_notch_rectangle]
+  constructor
+  · rintro ⟨⟨hi,hl,_⟩,hj'⟩
+    exact ⟨⟨hi,hl⟩,hj'⟩
+  · rintro ⟨⟨hi,hl⟩,hj'⟩
+    exact ⟨⟨hi,hl,Or.inr (hj'.trans_le hj)⟩,hj'⟩
+
+/-- Removing the strip loses exactly the subdiagram count of the rectangle
+below the first deleted cell. -/
+theorem columnNotch_count_add_rectangle (w h t : ℕ) :
+    subdiagramCount (columnNotch w h t) + subdiagramCount (rectangle (w+1) t) =
+      subdiagramCount (rectangle (w+1) (h+t+1)) := by
+  induction h with
+  | zero =>
+    have he : columnNotch w 0 t = rectangle w (t+1) := by
+      apply SetLike.ext
+      rintro ⟨i,j⟩
+      simp only [mem_columnNotch, mem_notch_rectangle, zero_add, Nat.not_lt_zero, false_or]
+      exact ⟨fun ⟨hi,_,hj⟩ => ⟨hi,hj⟩, fun ⟨hi,hj⟩ => ⟨hi,hj.trans (Nat.lt_succ_self _),hj⟩⟩
+    rw [he, zero_add, rectangle_count, rectangle_count, rectangle_count]
+    rw [show w+1+(t+1) = (w+t+1)+1 by omega, show w+1+t=w+t+1 by omega,
+      show w+(t+1)=w+t+1 by omega, Nat.choose_succ_succ']
+    exact Nat.add_comm _ _
+  | succ h ih =>
+    have hl : subdiagramCount (columnNotch w (h+1) t) =
+        (∑ j ∈ Finset.range (w+1), subdiagramCount (capWidth j (columnNotch w h t))) +
+          subdiagramCount (columnNotch w h t) := by
+      rw [columnNotch_eq_prepend, subdiagramCount_prependRow_sum, Finset.sum_range_succ,
+        capWidth_eq_self (columnNotch_width_le w h t)]
+    have hr : subdiagramCount (rectangle (w+1) ((h+t+1)+1)) =
+        (∑ j ∈ Finset.range (w+1), subdiagramCount (capWidth j (rectangle (w+1) (h+t+1)))) +
+          subdiagramCount (rectangle (w+1) (h+t+1)) := by
+      have hfit : (rectangle (w+1) (h+t+1)).rowLen 0 ≤ w+1 := rowLen_replicate_le _ _
+      have he : rectangle (w+1) ((h+t+1)+1) = prependRow (w+1) (rectangle (w+1) (h+t+1))
+          hfit := prependRow_replicate _ _
+      refine (congrArg subdiagramCount he).trans ((subdiagramCount_prependRow_sum _ hfit).trans ?_)
+      rw [Finset.sum_range_succ, capWidth_eq_self hfit]
+    have hs : ∑ j ∈ Finset.range (w+1), subdiagramCount (capWidth j (columnNotch w h t)) =
+        ∑ j ∈ Finset.range (w+1), subdiagramCount (capWidth j (rectangle (w+1) (h+t+1))) := by
+      apply Finset.sum_congr rfl
+      intro j hj
+      rw [capWidth_columnNotch_eq_rectangle (Nat.le_of_lt_succ (Finset.mem_range.mp hj))]
+    rw [hl, add_assoc, ih, hs, show h.succ+t+1=(h+t+1)+1 by omega, hr]
+
+private theorem dropFirstRow_columnNotch (w h t : ℕ) :
+    dropFirstRow (columnNotch w (h+1) t) = columnNotch w h t := by
+  rw [columnNotch_eq_prepend, dropFirstRow_prependRow]
+
+private theorem dropFirstCol_columnNotch (w h t : ℕ) :
+    dropFirstCol (columnNotch (w+1) h t) = columnNotch w h t := by
+  apply SetLike.ext
+  rintro ⟨i,j⟩
+  simp only [mem_dropFirstCol, mem_columnNotch, Nat.add_lt_add_iff_right]
+
+/-- The correction for a longer corner strip when both outer arms are free. -/
+theorem column_notch_arm_count (w h t a b : ℕ) :
+    subdiagramCount (extendRow (extendCol (columnNotch (w+1) (h+1) t) b) a) +
+      (a+1)*(subdiagramCount (rectangle (w+2) t) + b*subdiagramCount (rectangle (w+1) t)) =
+      subdiagramCount (extendRow (extendCol (rectangle (w+2) (h+t+2)) b) a) := by
+  let μ := columnNotch (w+1) (h+1) t
+  let R := rectangle (w+2) (h+t+2)
+  have hμ : 0 < μ.colLen 0 := YoungDiagram.mem_iff_lt_colLen.mp
+    (mem_columnNotch.mpr ⟨by omega,by omega,Or.inl (Nat.zero_lt_succ _)⟩)
+  have hR : 0 < R.colLen 0 := YoungDiagram.mem_iff_lt_colLen.mp
+    (mem_replicated_rows.mpr ⟨by omega,by omega⟩)
+  change subdiagramCount (extendRow (extendCol μ b) a) + _ = subdiagramCount (extendRow (extendCol R b) a)
+  rw [subdiagramCount_extend_arms μ hμ, subdiagramCount_extend_arms R hR]
+  have hμC : subdiagramCount μ + subdiagramCount (rectangle (w+2) t) = subdiagramCount R := by
+    dsimp only [μ,R]
+    rw [show h+t+2 = h+1+t+1 by omega]
+    exact columnNotch_count_add_rectangle _ _ _
+  have hμU : subdiagramCount (dropFirstRow μ) + subdiagramCount (rectangle (w+2) t) =
+      subdiagramCount (dropFirstRow R) := by
+    dsimp only [μ,R]
+    rw [dropFirstRow_columnNotch, show h+t+2=h+t+1+1 by omega]
+    change _ = subdiagramCount (dropFirstRow (fromRows (List.replicate (h+t+1+1) (w+2))))
+    rw [dropFirstRow_replicate]
+    exact columnNotch_count_add_rectangle _ _ _
+  have hμV : subdiagramCount (dropFirstCol μ) + subdiagramCount (rectangle (w+1) t) =
+      subdiagramCount (dropFirstCol R) := by
+    dsimp only [μ,R]
+    rw [dropFirstCol_columnNotch]
+    change _ = subdiagramCount (dropFirstCol (fromRows (List.replicate (h+t+2) (w+1+1))))
+    rw [dropFirstCol_replicate]
+    change _ = subdiagramCount (rectangle (w+1) (h+t+2))
+    rw [show h+t+2=h+1+t+1 by omega]
+    exact columnNotch_count_add_rectangle _ _ _
+  have hμW : subdiagramCount (dropFirstCol (dropFirstRow μ)) + subdiagramCount (rectangle (w+1) t) =
+      subdiagramCount (dropFirstCol (dropFirstRow R)) := by
+    dsimp only [μ,R]
+    rw [dropFirstRow_columnNotch, dropFirstCol_columnNotch, show h+t+2=h+t+1+1 by omega]
+    change _ = subdiagramCount (dropFirstCol (dropFirstRow (fromRows (List.replicate (h+t+1+1) (w+1+1)))))
+    rw [dropFirstRow_replicate, dropFirstCol_replicate]
+    exact columnNotch_count_add_rectangle _ _ _
+  rw [← hμC, ← hμU, ← hμV, ← hμW]
+  ring
+
+/-- Within a fixed full frame and first-column extension, each notch depth
+has the same offset from its first-row period. -/
+theorem column_notch_common_row_offset (w h t b : ℕ) :
+    let μ := extendCol (columnNotch (w+1) (h+1) t) b
+    let R := extendCol (rectangle (w+2) (h+t+2)) b
+    subdiagramCount μ + subdiagramCount (dropFirstRow R) =
+      subdiagramCount R + subdiagramCount (dropFirstRow μ) := by
+  intro μ R
+  have he := column_notch_arm_count w h t 0 b
+  have he' := column_notch_arm_count w h t 1 b
+  change subdiagramCount (extendRow μ 0) + (0+1)*_ = subdiagramCount (extendRow R 0) at he
+  change subdiagramCount (extendRow μ 1) + (1+1)*_ = subdiagramCount (extendRow R 1) at he'
+  simp only [subdiagramCount_extendRow, zero_mul, one_mul, add_zero, zero_add] at he he'
+  omega
+
+end ColumnNotches
+
 end A116473FirstRow
