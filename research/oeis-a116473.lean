@@ -13281,4 +13281,373 @@ theorem sum_shifted_row_interior_bounds (R : Finset ℕ) (n : ℕ) (gain reserve
 
 end ShiftedRowInteriors
 
+section RectangularInteriors
+
+/-- A rectangle of width `w` and height `h`. -/
+def rectangle (w h : ℕ) : YoungDiagram := fromRows (List.replicate h w)
+
+private theorem rectangle_frame_eq (w h : ℕ) (hw : 0 < w) (hh : 0 < h) :
+    armFrame (rectangle w h) = rectangle (w+1) (h+1) := by
+  apply eq_of_interior_and_arm_lengths
+  · rw [rowLen_armFrame]
+    obtain ⟨h, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hh.ne'
+    simp [rectangle, List.replicate_succ]
+  · rw [colLen_armFrame]
+    unfold rectangle
+    rw [colLen_replicated_rows w h hw,
+      colLen_replicated_rows (w+1) (h+1) (Nat.zero_lt_succ w)]
+  · rw [armFrame_interior]
+    exact (congrArg dropFirstCol (dropFirstRow_replicate (w+1) h) |>.trans
+      (dropFirstCol_replicate w h)).symm
+
+private theorem rectangle_count (w h : ℕ) : subdiagramCount (rectangle w h) = (w+h).choose h :=
+  (rectangle_row_moments h w).1
+
+private theorem rectangle_count_choose_succ_width (w h : ℕ) :
+    (w+1) * (w+1+h).choose h = (w+h+1) * (w+h).choose h := by
+  have he := Nat.choose_mul_succ_eq (w+h) h
+  rw [show w+h+1-h = w+1 by omega] at he
+  simpa only [mul_comm, add_right_comm w h 1] using he.symm
+
+private theorem rectangle_count_choose_succ_height (w h : ℕ) :
+    (h+1) * (w+(h+1)).choose (h+1) = (w+h+1) * (w+h).choose h := by
+  have he := Nat.choose_succ_right_eq (w+h+1) h
+  rw [show w+h+1-h = w+1 by omega] at he
+  rw [show w+(h+1) = w+h+1 by omega, ← mul_comm _ (h+1), he]
+  rw [show (w+h+1).choose h = (w+1+h).choose h by congr 1; omega,
+    mul_comm ((w+1+h).choose h) (w+1), rectangle_count_choose_succ_width]
+
+private theorem rectangle_count_choose_succ_both (w h : ℕ) :
+    (w+1)*(h+1)*(w+1+(h+1)).choose (h+1) = (w+h+1)*(w+h+2)*(w+h).choose h := by
+  rw [mul_assoc, rectangle_count_choose_succ_height (w+1) h,
+    show w+1+h+1 = w+h+2 by omega]
+  calc
+    _ = (w+h+2)*((w+1)*(w+1+h).choose h) := by ring
+    _ = _ := by rw [rectangle_count_choose_succ_width]; ring
+
+/-- Adding arbitrary outer arms to a rectangle preserves a scaled binomial divisor.
+The formula gives its exact quotient. -/
+theorem rectangular_arm_count (w h a b : ℕ) :
+    let s := w+h+1
+    (w+1)*(h+1)*subdiagramCount (extendRow (extendCol (rectangle (w+1) (h+1)) b) a) =
+      (w+h).choose h * ((s+(w+1)*b)*(s+(h+1)*a)+s) := by
+  intro s
+  let μ := rectangle (w+1) (h+1)
+  have hp : 0 < μ.colLen 0 := by
+    change 0 < (fromRows (List.replicate (h+1) (w+1))).colLen 0
+    rw [colLen_replicated_rows _ _ (Nat.zero_lt_succ _)]
+    exact Nat.zero_lt_succ _
+  have hr : dropFirstRow μ = rectangle (w+1) h := dropFirstRow_replicate _ _
+  have hc : dropFirstCol μ = rectangle w (h+1) := dropFirstCol_replicate _ _
+  have hi : dropFirstCol (dropFirstRow μ) = rectangle w h := hr.symm ▸ dropFirstCol_replicate _ _
+  rw [subdiagramCount_extend_arms μ hp, hi, hr, hc,
+    show μ = rectangle (w+1) (h+1) from rfl, rectangle_count, rectangle_count,
+    rectangle_count, rectangle_count]
+  have hC := rectangle_count_choose_succ_both w h
+  have hU := rectangle_count_choose_succ_width w h
+  have hV := rectangle_count_choose_succ_height w h
+  dsimp only [s]
+  calc
+    _ = (w+1)*(h+1)*(w+1+(h+1)).choose (h+1) +
+        a*(h+1)*((w+1)*(w+1+h).choose h) +
+        b*(w+1)*((h+1)*(w+(h+1)).choose (h+1)) +
+        (w+1)*(h+1)*a*b*(w+h).choose h := by ring
+    _ = _ := by rw [hC,hU,hV]; ring
+
+private theorem rectangle_strictly_lt_frame (w h : ℕ) :
+    rectangle w h < rectangle (w+1) (h+1) := by
+  apply lt_of_le_of_ne
+  · rintro ⟨i,j⟩ h₁
+    have hc := mem_replicated_rows.mp h₁
+    exact mem_replicated_rows.mpr ⟨hc.1.trans (Nat.lt_succ_self _), hc.2.trans (Nat.lt_succ_self _)⟩
+  · intro he
+    have hc : (h,w) ∈ rectangle (w+1) (h+1) :=
+      mem_replicated_rows.mpr ⟨Nat.lt_succ_self _, Nat.lt_succ_self _⟩
+    rw [← he] at hc
+    exact (Nat.lt_irrefl h) (mem_replicated_rows.mp hc).1
+
+/-- If the target count is prime, a positive rectangular interior must have its
+binomial count divide the product of its two augmented side lengths. -/
+theorem binomial_dvd_dimensions_of_prime_rectangular_interior {ν : YoungDiagram} {w h : ℕ}
+    (hw : 0 < w) (hh : 0 < h) (hp : (subdiagramCount ν).Prime)
+    (hi : dropFirstCol (dropFirstRow ν) = rectangle w h) :
+    (w+h).choose h ∣ (w+1)*(h+1) := by
+  have hpν : 0 < ν.colLen 0 := by
+    have hcell : (0,0) ∈ rectangle w h := mem_replicated_rows.mpr ⟨hh,hw⟩
+    rw [← hi, mem_arm_interior] at hcell
+    exact YoungDiagram.mem_iff_lt_colLen.mp (ν.up_left_mem (by decide) (by decide) hcell)
+  let μ := armFrame (rectangle w h)
+  let a := ν.rowLen 0-μ.rowLen 0
+  let b := ν.colLen 0-μ.colLen 0
+  have he : extendRow (extendCol μ b) a = ν := armFrame_extend_eq hpν hi
+  have hdvd : (w+h).choose h ∣ (w+1)*(h+1)*subdiagramCount ν := by
+    have hc := rectangular_arm_count w h a b
+    rw [← rectangle_frame_eq w h hw hh, he] at hc
+    exact ⟨_, hc⟩
+  have hlt : (w+h).choose h < subdiagramCount ν := by
+    rw [← rectangle_count, ← he]
+    have hframe := subdiagramCount_strictMono (rectangle_strictly_lt_frame w h)
+    rw [← rectangle_frame_eq w h hw hh] at hframe
+    apply hframe.trans_le
+    change subdiagramCount μ ≤ subdiagramCount (extendRow (extendCol μ b) a)
+    rw [subdiagramCount_extend_arms μ (armFrame_pos _) a b]
+    omega
+  have hc : (subdiagramCount ν).Coprime ((w+h).choose h) :=
+    hp.coprime_iff_not_dvd.mpr fun h =>
+      (not_le_of_gt hlt) (Nat.le_of_dvd (Nat.choose_pos (by omega)) h)
+  exact hc.symm.dvd_of_dvd_mul_right hdvd
+
+private theorem rectangle_count_ratio_lt_width {w h : ℕ} (hh : 0 < h)
+    (hgt : (w+1)*(h+1) < (w+h).choose h) : (w+2)*(h+1) < (w+1+h).choose h := by
+  have hh' : w+2 ≤ w+h+1 := by omega
+  apply Nat.lt_of_mul_lt_mul_left (a := w+1)
+  rw [rectangle_count_choose_succ_width]
+  calc
+    (w+1)*((w+2)*(h+1)) = (w+2)*((w+1)*(h+1)) := by ring
+    _ ≤ (w+h+1)*((w+1)*(h+1)) := Nat.mul_le_mul_right _ hh'
+    _ < (w+h+1)*(w+h).choose h := Nat.mul_lt_mul_of_pos_left hgt (Nat.zero_lt_succ _)
+
+private theorem rectangle_count_ratio_lt_height {w h : ℕ} (hw : 0 < w)
+    (hgt : (w+1)*(h+1) < (w+h).choose h) : (w+1)*(h+2) < (w+(h+1)).choose (h+1) := by
+  have hw' : h+2 ≤ w+h+1 := by omega
+  apply Nat.lt_of_mul_lt_mul_left (a := h+1)
+  rw [rectangle_count_choose_succ_height]
+  calc
+    (h+1)*((w+1)*(h+2)) = (h+2)*((w+1)*(h+1)) := by ring
+    _ ≤ (w+h+1)*((w+1)*(h+1)) := Nat.mul_le_mul_right _ hw'
+    _ < (w+h+1)*(w+h).choose h := Nat.mul_lt_mul_of_pos_left hgt (Nat.zero_lt_succ _)
+
+private theorem rectangle_count_ratio_lt_mono {w h w' h' : ℕ} (hw : 0 < w) (hh : 0 < h)
+    (hw' : w ≤ w') (hh' : h ≤ h') (hgt : (w+1)*(h+1) < (w+h).choose h) :
+    (w'+1)*(h'+1) < (w'+h').choose h' := by
+  have hwidth : (w'+1)*(h+1) < (w'+h).choose h := by
+    induction w', hw' using Nat.le_induction with
+    | base => exact hgt
+    | succ i hi ih => exact rectangle_count_ratio_lt_width hh ih
+  induction h', hh' using Nat.le_induction with
+  | base => exact hwidth
+  | succ i hi ih => exact rectangle_count_ratio_lt_height (hw.trans_le hw') ih
+
+/-- With both side lengths at least two, the only rectangular interiors that can
+occur at a prime target are the two orientations of the two-by-four rectangle. -/
+theorem prime_rectangular_interior_dimensions {ν : YoungDiagram} {w h : ℕ}
+    (hw : 2 ≤ w) (hh : 2 ≤ h) (hp : (subdiagramCount ν).Prime)
+    (hi : dropFirstCol (dropFirstRow ν) = rectangle w h) : (w,h) = (2,4) ∨ (w,h) = (4,2) := by
+  have hd := binomial_dvd_dimensions_of_prime_rectangular_interior (by omega : 0 < w)
+    (by omega : 0 < h) hp hi
+  have hle := Nat.le_of_dvd (Nat.mul_pos (Nat.zero_lt_succ w) (Nat.zero_lt_succ h)) hd
+  have hw4 : w ≤ 4 := by
+    by_contra! hn
+    exact (not_lt_of_ge hle) (rectangle_count_ratio_lt_mono (w := 5) (h := 2)
+      (by decide) (by decide) (by omega) hh (by decide))
+  have hh4 : h ≤ 4 := by
+    by_contra! hn
+    exact (not_lt_of_ge hle) (rectangle_count_ratio_lt_mono (w := 2) (h := 5)
+      (by decide) (by decide) hw (by omega) (by decide))
+  interval_cases w <;> interval_cases h <;>
+    first | exact False.elim ((of_decide_eq_false (by rfl)) hd) | decide
+
+end RectangularInteriors
+
+section ClippedRectangles
+
+/-- The rectangle of width `w+1` and height `h+1` with its southeast cell removed. -/
+def clippedRectangle (w h : ℕ) : YoungDiagram where
+  cells := (rectangle (w+1) (h+1)).cells.erase (h,w)
+  isLowerSet := by
+    intro y x hxy hy
+    change y ∈ (rectangle (w+1) (h+1)).cells.erase (h,w) at hy
+    change x ∈ (rectangle (w+1) (h+1)).cells.erase (h,w)
+    obtain ⟨hne, hmem⟩ := Finset.mem_erase.mp hy
+    have hx := (rectangle (w+1) (h+1)).isLowerSet hxy hmem
+    refine Finset.mem_erase.mpr ⟨?_, hx⟩
+    rintro rfl
+    obtain ⟨i,j⟩ := y
+    have hcap : i < h+1 ∧ j < w+1 := mem_replicated_rows.mp hmem
+    obtain ⟨hi,hj⟩ : h ≤ i ∧ w ≤ j := hxy
+    exact hne (Prod.ext (by omega) (by omega))
+
+private theorem mem_clippedRectangle {w h i j : ℕ} :
+    (i,j) ∈ clippedRectangle w h ↔ (i,j) ≠ (h,w) ∧ i < h+1 ∧ j < w+1 := by
+  change (i,j) ∈ (rectangle (w+1) (h+1)).cells.erase (h,w) ↔ _
+  rw [Finset.mem_erase]
+  exact and_congr_right fun _ => mem_replicated_rows
+
+private theorem dropFirstRow_clippedRectangle (w h : ℕ) :
+    dropFirstRow (clippedRectangle w (h+1)) = clippedRectangle w h := by
+  apply SetLike.ext
+  rintro ⟨i,j⟩
+  simp only [mem_dropFirstRow, mem_clippedRectangle, ne_eq, Prod.mk.injEq, Nat.add_right_cancel_iff,
+    Nat.add_lt_add_iff_right]
+
+private theorem dropFirstCol_clippedRectangle (w h : ℕ) :
+    dropFirstCol (clippedRectangle (w+1) h) = clippedRectangle w h := by
+  apply SetLike.ext
+  rintro ⟨i,j⟩
+  simp only [mem_dropFirstCol, mem_clippedRectangle, ne_eq, Prod.mk.injEq, Nat.add_right_cancel_iff,
+    Nat.add_lt_add_iff_right]
+
+private theorem clippedRectangle_count_add_one (w h : ℕ) :
+    subdiagramCount (clippedRectangle w h) + 1 = subdiagramCount (rectangle (w+1) (h+1)) := by
+  classical
+  let μ := rectangle (w+1) (h+1)
+  have hcorner : (h,w) ∈ μ := mem_replicated_rows.mpr ⟨Nat.lt_succ_self _, Nat.lt_succ_self _⟩
+  have he : subdiagramFinset (clippedRectangle w h) = (subdiagramFinset μ).erase μ := by
+    ext ν
+    simp only [mem_subdiagramFinset, Finset.mem_erase]
+    constructor
+    · intro hn
+      refine ⟨fun hν => ?_, ?_⟩
+      · have hd := hn (show (h,w) ∈ ν from hν.symm ▸ hcorner)
+        exact (mem_clippedRectangle.mp hd).1 rfl
+      · intro x hx
+        rcases x with ⟨i,j⟩
+        exact mem_replicated_rows.mpr (mem_clippedRectangle.mp (hn hx)).2
+    · rintro ⟨hne,hν⟩ ⟨i,j⟩ hx
+      refine mem_clippedRectangle.mpr ⟨?_, mem_replicated_rows.mp (hν hx)⟩
+      rintro he
+      have hc : (h,w) ∈ ν := he ▸ hx
+      apply hne (le_antisymm hν ?_)
+      rintro ⟨k,l⟩ hk
+      obtain ⟨hk',hl'⟩ := mem_replicated_rows.mp hk
+      exact ν.up_left_mem (by omega) (by omega) hc
+  rw [← card_subdiagramFinset, he, Finset.card_erase_add_one (mem_subdiagramFinset.mpr le_rfl),
+    card_subdiagramFinset]
+
+private theorem clippedRectangle_pos (w h : ℕ) (hw : 0 < w) :
+    0 < (clippedRectangle w h).colLen 0 := by
+  apply YoungDiagram.mem_iff_lt_colLen.mp
+  exact mem_clippedRectangle.mpr ⟨fun he => hw.ne' (congrArg Prod.snd he).symm,
+    Nat.zero_lt_succ _, Nat.zero_lt_succ _⟩
+
+/-- Cutting off the last cell of the core removes exactly one product of the two
+free arm lengths, including the two possible zero extensions. -/
+theorem clipped_rectangle_arm_count (w h a b : ℕ) (hw : 0 < w) (hh : 0 < h) :
+    subdiagramCount (extendRow (extendCol (clippedRectangle w h) b) a) + (a+1)*(b+1) =
+      subdiagramCount (extendRow (extendCol (rectangle (w+1) (h+1)) b) a) := by
+  obtain ⟨w, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hw.ne'
+  obtain ⟨h, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hh.ne'
+  let μ := rectangle (w+1+1) (h+1+1)
+  have hμ : 0 < μ.colLen 0 :=
+    YoungDiagram.mem_iff_lt_colLen.mp
+      (mem_replicated_rows.mpr ⟨Nat.zero_lt_succ _, Nat.zero_lt_succ _⟩)
+  change subdiagramCount (extendRow (extendCol (clippedRectangle (w+1) (h+1)) b) a) + _ =
+    subdiagramCount (extendRow (extendCol μ b) a)
+  rw [subdiagramCount_extend_arms _ (clippedRectangle_pos _ _ (Nat.zero_lt_succ _)),
+    subdiagramCount_extend_arms μ hμ]
+  dsimp only [μ,rectangle]
+  rw [dropFirstRow_clippedRectangle, dropFirstCol_clippedRectangle, dropFirstCol_clippedRectangle,
+    dropFirstRow_replicate, dropFirstCol_replicate, dropFirstCol_replicate]
+  change _ = subdiagramCount (rectangle (w+1+1) (h+1+1)) +
+    a*subdiagramCount (rectangle (w+1+1) (h+1)) +
+    b*subdiagramCount (rectangle (w+1) (h+1+1)) +
+    a*b*subdiagramCount (rectangle (w+1) (h+1))
+  rw [← clippedRectangle_count_add_one, ← clippedRectangle_count_add_one,
+    ← clippedRectangle_count_add_one, ← clippedRectangle_count_add_one]
+  ring
+
+private theorem exists_linear_modEq (c u n m : ℕ) (hm : 0 < m) (hu : u.Coprime m) :
+    ∃ a : ℕ, c + a*u ≡ n [MOD m] := by
+  let : NeZero m := ⟨hm.ne'⟩
+  let a : ZMod m := ((n : ZMod m)-c) * (u : ZMod m)⁻¹
+  refine ⟨a.val,(ZMod.natCast_eq_natCast_iff _ _ _).mp ?_⟩
+  push_cast
+  rw [ZMod.natCast_zmod_val]
+  have hu' := (ZMod.isUnit_iff_coprime u m).mpr hu
+  dsimp only [a]
+  rw [mul_assoc, ZMod.inv_mul_of_unit _ hu', mul_one]
+  ring
+
+private theorem exists_bilinear_modEq (c u v z n m : ℕ) (hm : 0 < m)
+    (hp : ∀ p : ℕ, p.Prime → p ∣ u → p ∣ v → ¬ p ∣ z) :
+    ∃ a b : ℕ, c+a*u+b*v+a*b*z ≡ n [MOD m] := by
+  induction m using Nat.recOnPosPrimePosCoprime with
+  | zero => omega
+  | one => exact ⟨0,0,by simp [Nat.ModEq, Nat.mod_one]⟩
+  | prime_pow p e hpp he =>
+    have hm' : 0 < p^e := pow_pos hpp.pos _
+    by_cases hu : p ∣ u
+    · by_cases hv : p ∣ v
+      · have hz := hp p hpp hu hv
+        have hs : ¬ p ∣ u+z := fun he => hz (by simpa only [Nat.add_sub_cancel_left] using Nat.dvd_sub he hu)
+        obtain ⟨a,ha⟩ := exists_linear_modEq (c+v) (u+z) n (p^e) hm'
+          ((hpp.coprime_iff_not_dvd.mpr hs).symm.pow_right _)
+        refine ⟨a,1,?_⟩
+        convert ha using 1
+        ring
+      · obtain ⟨b,hb⟩ := exists_linear_modEq c v n (p^e) hm'
+          ((hpp.coprime_iff_not_dvd.mpr hv).symm.pow_right _)
+        exact ⟨0,b,by simpa using hb⟩
+    · obtain ⟨a,ha⟩ := exists_linear_modEq c u n (p^e) hm'
+        ((hpp.coprime_iff_not_dvd.mpr hu).symm.pow_right _)
+      exact ⟨a,0,by simpa using ha⟩
+  | coprime s t hs ht hst ihs iht =>
+    obtain ⟨aₛ,bₛ,hₛ⟩ := ihs (by omega)
+    obtain ⟨aₜ,bₜ,hₜ⟩ := iht (by omega)
+    let A := Nat.chineseRemainder hst aₛ aₜ
+    let B := Nat.chineseRemainder hst bₛ bₜ
+    refine ⟨A.val,B.val,(Nat.modEq_and_modEq_iff_modEq_mul hst).mp ⟨?_,?_⟩⟩
+    · have h₁ := A.property.1
+      have h₂ := B.property.1
+      exact ((((h₁.mul_right u).add_left c).add (h₂.mul_right v)).add ((h₁.mul h₂).mul_right z)).trans hₛ
+    · have h₁ := A.property.2
+      have h₂ := B.property.2
+      exact ((((h₁.mul_right u).add_left c).add (h₂.mul_right v)).add ((h₁.mul h₂).mul_right z)).trans hₜ
+
+private theorem clipped_rectangle_no_common_prime (w h : ℕ) (hw : 0 < w) (hh : 0 < h)
+    (hcop : w.Coprime h) :
+    let μ := clippedRectangle w h
+    ∀ p : ℕ, p.Prime → p ∣ subdiagramCount (dropFirstRow μ) →
+      p ∣ subdiagramCount (dropFirstCol μ) → ¬ p ∣ subdiagramCount (dropFirstCol (dropFirstRow μ)) := by
+  intro μ p hP hU hV hW
+  have hmod (a b : ℕ) (hd : p ∣ subdiagramCount (clippedRectangle a b)) :
+      (a+1+(b+1)).choose (b+1) ≡ 1 [MOD p] := by
+    rw [← rectangle_count, ← clippedRectangle_count_add_one]
+    simpa only [zero_add] using (Nat.modEq_zero_iff_dvd.mpr hd).add_right 1
+  obtain ⟨w, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hw.ne'
+  obtain ⟨h, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hh.ne'
+  dsimp only [μ] at hU hV hW
+  rw [dropFirstRow_clippedRectangle] at hU
+  rw [dropFirstCol_clippedRectangle] at hV
+  rw [dropFirstRow_clippedRectangle,dropFirstCol_clippedRectangle] at hW
+  have h₁ := hmod (w+1) h hU
+  have h₂ := hmod w (h+1) hV
+  have hc := hmod w h hW
+  have hps : p ∣ h+1 := by
+    have hu := rectangle_count_choose_succ_width (w+1) (h+1)
+    have he₁ := h₁.mul_left (w+1+1)
+    have he₂ := hc.mul_left (w+1+(h+1)+1)
+    rw [hu, mul_one] at he₁
+    rw [mul_one] at he₂
+    have he := he₁.symm.trans he₂
+    have ht := (Nat.modEq_iff_dvd' (by omega)).mp he
+    rwa [show w+1+(h+1)+1-(w+1+1) = h+1 by omega] at ht
+  have hpt : p ∣ w+1 := by
+    have hv := rectangle_count_choose_succ_height (w+1) (h+1)
+    have he₁ := h₂.mul_left (h+1+1)
+    have he₂ := hc.mul_left (w+1+(h+1)+1)
+    rw [hv, mul_one] at he₁
+    rw [mul_one] at he₂
+    have he := he₁.symm.trans he₂
+    have ht := (Nat.modEq_iff_dvd' (by omega)).mp he
+    rwa [show w+1+(h+1)+1-(h+1+1) = w+1 by omega] at ht
+  exact hP.not_dvd_one (hcop.gcd_eq_one ▸ Nat.dvd_gcd hpt hps)
+
+/-- Deleting the southeast cell of a rectangular core of coprime interior side
+lengths makes its arm counts hit every residue modulo every positive modulus. -/
+theorem clipped_rectangle_arms_hit_modEq (w h n m : ℕ) (hw : 0 < w) (hh : 0 < h)
+    (hcop : w.Coprime h) (hm : 0 < m) :
+    ∃ a b : ℕ, subdiagramCount (extendRow (extendCol (clippedRectangle w h) b) a) ≡ n [MOD m] := by
+  let μ := clippedRectangle w h
+  obtain ⟨a,b,hab⟩ := exists_bilinear_modEq (subdiagramCount μ)
+    (subdiagramCount (dropFirstRow μ)) (subdiagramCount (dropFirstCol μ))
+    (subdiagramCount (dropFirstCol (dropFirstRow μ))) n m hm
+    (clipped_rectangle_no_common_prime w h hw hh hcop)
+  refine ⟨a,b,?_⟩
+  change subdiagramCount (extendRow (extendCol μ b) a) ≡ n [MOD m]
+  rw [subdiagramCount_extend_arms μ (clippedRectangle_pos w h hw)]
+  exact hab
+
+end ClippedRectangles
+
 end A116473FirstRow
