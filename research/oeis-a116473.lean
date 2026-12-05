@@ -13158,4 +13158,127 @@ theorem subdiagramCount_fiber_eq_sum_interior_factors {n : ℕ} (hn : 1 < n) :
   rw [← Set.ncard_coe_finset, he]
   exact ncard_interior_fiber_eq_arm_factor_pairs δ n
 
+section ShiftedRowInteriors
+
+/-- A fixed even-width row can occur as the interior without a pre-existing
+matching tail. The test uses prime factors of a shift of the target count. -/
+theorem row_interior_fiber_ge_of_shifted_factors (n r k reserve : ℕ)
+    (hn : r+1 < n) (hreserve : r+1 ≤ 2^reserve)
+    (hfactors : (2*r+1).totient*(k+1)+reserve ≤
+      ((n-(r+1)).primeFactorsList.filter (fun p => decide (p.Coprime (2*r+1)))).length) :
+    k+1 ≤ Set.ncard {ν : YoungDiagram | subdiagramCount ν = n ∧
+      dropFirstCol (dropFirstRow ν) = fromRows [2*r]} := by
+  classical
+  let w := 2*r+1
+  let M := n-(r+1)
+  let μ := fromRows [w,w]
+  have hw : 0 < w := Nat.zero_lt_succ _
+  have hμheight : μ.colLen 0 = 2 := colLen_replicated_rows w 2 hw
+  have hμ : 0 < μ.colLen 0 := hμheight.symm ▸ (by decide : 0 < 2)
+  have hint : dropFirstCol (dropFirstRow μ) = fromRows [2*r] := by
+    change dropFirstCol (dropFirstRow (fromRows (List.replicate 2 w))) = _
+    rw [show 2 = 1+1 by decide, dropFirstRow_replicate]
+    exact dropFirstCol_replicate (2*r) 1
+  obtain ⟨D, hD, hdiv⟩ := exists_many_unit_divisors_with_large_quotient M w (r+1) (k+1)
+    reserve (Nat.sub_pos_of_lt hn) hw hreserve hfactors
+  let G := D.erase 1
+  have hG : k+1 ≤ G.card := by
+    have h := Finset.pred_card_le_card_erase (a := 1) (s := D)
+    change D.card - 1 ≤ G.card at h
+    omega
+  have hex (d : ℕ) (hd : d ∈ G) : ∃ a b : ℕ,
+      subdiagramCount (extendRow (extendCol μ b) a) = n ∧ d = w+1+w*b := by
+    obtain ⟨hne, hmem⟩ := Finset.mem_erase.mp hd
+    obtain ⟨hdpos, hdvd, hmod, hquot⟩ := hdiv d hmem
+    obtain ⟨t, ht⟩ := (Nat.modEq_iff_dvd' hdpos).mp hmod.symm
+    have htpos : 0 < t := by
+      by_contra! h
+      rw [Nat.eq_zero_of_le_zero h, mul_zero] at ht
+      omega
+    let b := t-1
+    let a := M/d-(r+1)
+    have hdEq : d = w+1+w*b := by
+      have he : w*b+w = w*t := by
+        calc
+          w*b+w = w*(b+1) := by ring
+          _ = w*t := congrArg (w * ·) (Nat.sub_add_cancel htpos)
+      omega
+    have haEq : w+1+2*a = 2*(M/d) := by dsimp [w,a]; omega
+    refine ⟨a,b,?_ ,hdEq⟩
+    have hc := subdiagramCount_two_rows_extended_arms w hw a b
+    change 2 * subdiagramCount (extendRow (extendCol μ b) a) = _ at hc
+    rw [← hdEq, haEq, mul_assoc, Nat.div_mul_cancel hdvd] at hc
+    dsimp [w,M] at hc
+    omega
+  choose a b hc hb using hex
+  let S : Set YoungDiagram := {ν | subdiagramCount ν = n ∧
+    dropFirstCol (dropFirstRow ν) = fromRows [2*r]}
+  let : Finite S := ((subdiagramCount_fiber_finite n).subset fun _ h => h.1).to_subtype
+  let f (d : (G : Set ℕ)) : S :=
+    ⟨extendRow (extendCol μ (b d.val d.property)) (a d.val d.property), hc d.val d.property,
+      (dropFirstCol_dropFirstRow_extend_arms μ hμ _ _).trans hint⟩
+  have hfinj : Function.Injective f := by
+    intro d e he
+    have hh := congrArg (fun ν : S => ν.val.colLen 0) he
+    change (extendRow (extendCol μ (b d.val d.property)) (a d.val d.property)).colLen 0 =
+      (extendRow (extendCol μ (b e.val e.property)) (a e.val e.property)).colLen 0 at hh
+    rw [colLen_extend_arms μ hμ, colLen_extend_arms μ hμ] at hh
+    have hbeq := Nat.add_left_cancel hh
+    apply Subtype.ext
+    exact (hb d.val d.property).trans ((congrArg (fun b => w+1+w*b) hbeq).trans (hb e.val e.property).symm)
+  exact hG.trans (by
+    simpa only [Nat.card_coe_set_eq, Set.ncard_coe_finset] using Nat.card_le_card_of_injective f hfinj)
+
+/-- If a count has small multiplicity, every smaller fixed shift has a bounded
+number of prime factors coprime to the corresponding odd modulus. -/
+theorem shifted_factors_lt_of_small_fiber (n r k reserve : ℕ) (hn : r+1 < n)
+    (hreserve : r+1 ≤ 2^reserve)
+    (hsmall : Set.ncard {ν : YoungDiagram | subdiagramCount ν = n} ≤ k) :
+    ((n-(r+1)).primeFactorsList.filter (fun p => decide (p.Coprime (2*r+1)))).length <
+      (2*r+1).totient*(k+1)+reserve := by
+  by_contra! hlarge
+  have h := row_interior_fiber_ge_of_shifted_factors n r k reserve hn hreserve hlarge
+  have hsub : Set.ncard {ν : YoungDiagram | subdiagramCount ν = n ∧
+      dropFirstCol (dropFirstRow ν) = fromRows [2*r]} ≤
+      Set.ncard {ν : YoungDiagram | subdiagramCount ν = n} :=
+    Set.ncard_le_ncard (fun _ hν => hν.1) (subdiagramCount_fiber_finite n)
+  exact (Nat.not_succ_le_self k) (h.trans (hsub.trans hsmall))
+
+/-- The lower bounds from different shifts add, since they construct diagrams
+whose interiors have different first-row lengths. -/
+theorem sum_shifted_row_interior_bounds (R : Finset ℕ) (n : ℕ) (gain reserve : ℕ → ℕ)
+    (hlarge : ∀ r ∈ R, r+1 < n) (hreserve : ∀ r ∈ R, r+1 ≤ 2^(reserve r))
+    (hfactors : ∀ r ∈ R, (2*r+1).totient*(gain r+1)+reserve r ≤
+      ((n-(r+1)).primeFactorsList.filter (fun p => decide (p.Coprime (2*r+1)))).length) :
+    ∑ r ∈ R, (gain r+1) ≤ Set.ncard {ν : YoungDiagram | subdiagramCount ν = n} := by
+  classical
+  let F := (subdiagramCount_fiber_finite n).toFinset
+  let interior (ν : YoungDiagram) := dropFirstCol (dropFirstRow ν)
+  let w (r : ℕ) := fromRows [2*r]
+  let B (δ : YoungDiagram) := F.filter (fun ν => interior ν = δ)
+  have hw : Function.Injective w := by
+    intro r s h
+    have he := congrArg (fun δ : YoungDiagram => δ.rowLen 0) h
+    change (fromRows [2*r]).rowLen 0 = (fromRows [2*s]).rowLen 0 at he
+    simp only [rowLen_fromRows_cons] at he
+    omega
+  have hB (r : ℕ) (hr : r ∈ R) : gain r+1 ≤ (B (w r)).card := by
+    have he : (B (w r) : Set YoungDiagram) =
+        {ν : YoungDiagram | subdiagramCount ν = n ∧ interior ν = w r} := by
+      ext ν
+      simp [B, F]
+    rw [← Set.ncard_coe_finset, he]
+    exact row_interior_fiber_ge_of_shifted_factors n r (gain r) (reserve r)
+      (hlarge r hr) (hreserve r hr) (hfactors r hr)
+  calc
+    ∑ r ∈ R, (gain r+1) ≤ ∑ r ∈ R, (B (w r)).card := Finset.sum_le_sum hB
+    _ = ∑ δ ∈ R.image w, (B δ).card := (Finset.sum_image (f := fun δ => (B δ).card) (s := R) hw.injOn).symm
+    _ = (F.filter (fun ν => interior ν ∈ R.image w)).card :=
+      Finset.sum_card_fiberwise_eq_card_filter F (R.image w) interior
+    _ ≤ F.card := Finset.card_le_card (Finset.filter_subset _ _)
+    _ = Set.ncard {ν : YoungDiagram | subdiagramCount ν = n} :=
+      (Set.ncard_eq_toFinset_card _ (subdiagramCount_fiber_finite n)).symm
+
+end ShiftedRowInteriors
+
 end A116473FirstRow
