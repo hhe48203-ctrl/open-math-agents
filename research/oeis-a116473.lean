@@ -14056,4 +14056,178 @@ theorem exists_class_with_many_clipped_interiors (w H m r k : ℕ) (hw : 2 ≤ w
 
 end ClippedExactRefinements
 
+section ClippedNegativePeriods
+
+private theorem rectangular_binomial_ge_quadratic (w h : ℕ) (hh : 2 ≤ h) :
+    (w+2)*(w+1) ≤ 2*(w+h).choose h := by
+  have hchoose : (w+2).choose 2 ≤ (w+h).choose h := by
+    rw [← Nat.choose_symm_add (a := w) (b := 2), ← Nat.choose_symm_add (a := w) (b := h)]
+    exact Nat.choose_le_choose w (Nat.add_le_add_left hh w)
+  have he := Nat.choose_succ_right_eq (w+2) 1
+  rw [Nat.choose_one_right, show w+2-1=w+1 by omega, mul_comm _ 2] at he
+  rw [← he]
+  exact Nat.mul_le_mul_left 2 hchoose
+
+/-- A clipped core with both interior dimensions at least two can extend along a
+row progression matching a fixed negative integer only at bounded dimensions
+and bounded first-column extension. -/
+theorem clipped_negative_period_bounds {w h b k : ℕ} (hw : 2 ≤ w) (hh : 2 ≤ h) :
+    let μ := extendCol (clippedRectangle w h) b
+    subdiagramCount (dropFirstRow μ) ∣ subdiagramCount μ + k →
+    w ≤ 2*(k+2) ∧ h ≤ 2*(k+2) ∧ b ≤ w+1+(h+1)*k := by
+  intro μ hdiv
+  let q := subdiagramCount (dropFirstRow μ)
+  let c := subdiagramCount μ
+  let s := w+h+1
+  let W := (w+h).choose h
+  let U := (w+1+h).choose h
+  let V := (w+(h+1)).choose (h+1)
+  let C := (w+1+(h+1)).choose (h+1)
+  let D := w+1+(h+1)*k
+  let E := U+w*(b+1)+(h+1)*k
+  have hqpos : 0 < q := count_pos _
+  have hq : q+(b+1)=U+b*W := by
+    have he (x y : ℕ) := clippedRectangle_count_add_one x y
+    obtain ⟨h,rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : h ≠ 0)
+    obtain ⟨w,rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : w ≠ 0)
+    change subdiagramCount (dropFirstRow (extendCol (clippedRectangle (w+1) (h+1)) b))+(b+1) = _
+    rw [dropFirstRow_extendCol (clippedRectangle_pos _ _ (Nat.zero_lt_succ _)),
+      dropFirstRow_clippedRectangle, subdiagramCount_extendCol, dropFirstCol_clippedRectangle]
+    have hU := he (w+1) h
+    have hW := he w h
+    rw [rectangle_count] at hU hW
+    change _ = (w+1+1+(h+1)).choose (h+1)+b*(w+1+(h+1)).choose (h+1)
+    rw [← hU, ← hW]
+    ring
+  have hc : c+(b+1)=C+b*V := by
+    obtain ⟨w,rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : w ≠ 0)
+    change subdiagramCount (extendCol (clippedRectangle (w+1) h) b)+(b+1) = _
+    rw [subdiagramCount_extendCol,dropFirstCol_clippedRectangle]
+    have hC := clippedRectangle_count_add_one (w+1) h
+    have hV := clippedRectangle_count_add_one w h
+    rw [rectangle_count] at hC hV
+    change _ = (w+1+1+(h+1)).choose (h+1)+b*(w+1+(h+1)).choose (h+1)
+    rw [← hC, ← hV]
+    ring
+  have hLC : (h+1)*C = (s+1)*U := by
+    dsimp only [C,s,U]
+    rw [rectangle_count_choose_succ_height (w+1) h]
+    rw [show w+1+h+1 = w+h+1+1 by omega]
+  have hLV : (h+1)*V = s*W := rectangle_count_choose_succ_height w h
+  have hlin : (h+1)*(c+k)=s*q+E := by
+    change (h+1)*(c+k) = s*q+(U+w*(b+1)+(h+1)*k)
+    have h := congrArg ((h+1)*·) hc
+    have h' := congrArg (s*·) hq
+    have hv := congrArg (b*·) hLV
+    dsimp only [s] at hLC h' hv ⊢
+    nlinarith only [h,h',hv,hLC]
+  have hdE : q ∣ E := by
+    have h : q ∣ (h+1)*(c+k) := dvd_mul_of_dvd_right hdiv _
+    rw [hlin] at h
+    simpa only [Nat.add_sub_cancel_left] using Nat.dvd_sub h (dvd_mul_left q s)
+  have hquadw : (w+2)*(w+1) ≤ 2*W := rectangular_binomial_ge_quadratic w h hh
+  have hquadh : (h+2)*(h+1) ≤ 2*W := by
+    change (h+2)*(h+1) ≤ 2*(w+h).choose h
+    rw [← Nat.choose_symm_add (a := w) (b := h)]
+    simpa only [add_comm h w] using rectangular_binomial_ge_quadratic h w hw
+  have hW : w+1 < W := by
+    have he : 0 < w*(w+1) := Nat.mul_pos (by omega) (Nat.zero_lt_succ _)
+    nlinarith only [hquadw,he]
+  have hWU : W ≤ U := Nat.choose_le_choose h (by omega)
+  have hUE : U ≤ E := by dsimp only [E]; omega
+  have hEpos : 0 < E := (Nat.zero_lt_succ w).trans (hW.trans_le (hWU.trans hUE))
+  have hqE : q+(w+1)*b+D=E+W*b := by
+    dsimp only [D,E]
+    nlinarith only [hq]
+  have hbBound : b ≤ D := by
+    by_contra! hb
+    have ht := Nat.mul_le_mul_right b (Nat.succ_le_of_lt hW)
+    have hlt : E < q := by nlinarith only [hqE, ht, hb]
+    exact (not_le_of_gt hlt) (Nat.le_of_dvd hEpos hdE)
+  have hsmall : W ≤ 2*(w+1)+(h+1)*k := by
+    by_contra! hlarge
+    by_cases hb : b=0
+    · have hgt : q < E := by dsimp only [E]; rw [hb] at hq ⊢; omega
+      have hlo : E < q+q := by dsimp only [E]; rw [hb] at hq ⊢; omega
+      have hrem : q ∣ E-q := Nat.dvd_sub hdE dvd_rfl
+      have hbnd := Nat.le_of_dvd (Nat.sub_pos_of_lt hgt) hrem
+      omega
+    · have hbp : 0 < b := Nat.pos_of_ne_zero hb
+      have hDb : D ≤ D*b := Nat.le_mul_of_pos_right _ hbp
+      have ht : ((w+1)+D)*b < W*b := Nat.mul_lt_mul_of_pos_right (by dsimp [D]; omega) hbp
+      have hlt : E < q := by nlinarith only [hqE,hDb,ht]
+      exact (not_le_of_gt hlt) (Nat.le_of_dvd hEpos hdE)
+  have hmax : max w h ≤ 2*(k+2) := by
+    let j := max w h
+    have hquad : (j+2)*(j+1) ≤ 2*W := by
+      rcases le_total w h with hle | hle
+      · simpa only [j,max_eq_right hle] using hquadh
+      · simpa only [j,max_eq_left hle] using hquadw
+    have hlinear : W ≤ (k+2)*(j+1) := hsmall.trans (by
+      calc
+        2*(w+1)+(h+1)*k ≤ 2*(j+1)+(j+1)*k := Nat.add_le_add
+          (Nat.mul_le_mul_left _ (Nat.add_le_add_right (le_max_left w h) _))
+          (Nat.mul_le_mul_right _ (Nat.add_le_add_right (le_max_right w h) _))
+        _ = (k+2)*(j+1) := by ring)
+    have hcmp : (j+2)*(j+1) ≤ (2*(k+2))*(j+1) := hquad.trans (by
+      rw [mul_assoc]
+      exact Nat.mul_le_mul_left 2 hlinear)
+    exact (Nat.le_of_mul_le_mul_right hcmp (Nat.zero_lt_succ _)).trans' (by omega)
+  exact ⟨(le_max_left w h).trans hmax,(le_max_right w h).trans hmax,hbBound⟩
+
+/-- Only finitely many clipped interiors of both dimensions at least two give
+full-period row matches to a fixed negative integer. -/
+theorem finite_clipped_negative_period_parameters (k : ℕ) :
+    {p : (ℕ × ℕ) × ℕ | 2 ≤ p.1.1 ∧ 2 ≤ p.1.2 ∧
+      let μ := extendCol (clippedRectangle p.1.1 p.1.2) p.2
+      subdiagramCount (dropFirstRow μ) ∣ subdiagramCount μ + k}.Finite := by
+  let B := 2*(k+2)
+  let F := ((Finset.range (B+1)) ×ˢ (Finset.range (B+1))) ×ˢ
+    (Finset.range ((B+1)*(k+1)+1))
+  apply F.finite_toSet.subset
+  rintro ⟨⟨w,h⟩,b⟩ ⟨hw,hh,hd⟩
+  obtain ⟨hwB,hhB,hb⟩ := clipped_negative_period_bounds hw hh hd
+  have hbB : b ≤ (B+1)*(k+1) := by
+    calc
+      b ≤ w+1+(h+1)*k := hb
+      _ ≤ B+1+(B+1)*k := Nat.add_le_add (Nat.add_le_add_right hwB _)
+        (Nat.mul_le_mul_right _ (Nat.add_le_add_right hhB _))
+      _ = (B+1)*(k+1) := by ring
+  exact Finset.mem_product.mpr ⟨Finset.mem_product.mpr
+    ⟨Finset.mem_range.mpr (Nat.lt_succ_of_le hwB), Finset.mem_range.mpr (Nat.lt_succ_of_le hhB)⟩,
+    Finset.mem_range.mpr (Nat.lt_succ_of_le hbB)⟩
+
+/-- The clipped family supplies only finitely many distinct complete tail
+matches to a negative integer profile, even with unbounded dimensions. -/
+theorem finite_clipped_tails_matching_negative (k : ℕ) :
+    {τ : YoungDiagram | (∃ w h b : ℕ, 2 ≤ w ∧ 2 ≤ h ∧
+      τ = dropFirstRow (extendCol (clippedRectangle w h) b)) ∧
+      profileMatches (integerResidueProfile (-(k:ℤ))) τ}.Finite := by
+  let f (p : (ℕ × ℕ) × ℕ) := dropFirstRow (extendCol (clippedRectangle p.1.1 p.1.2) p.2)
+  apply ((finite_clipped_negative_period_parameters k).image f).subset
+  rintro τ ⟨⟨w,h,b,hw,hh,rfl⟩,hm⟩
+  let μ := extendCol (clippedRectangle w h) b
+  let τ := dropFirstRow μ
+  let q := subdiagramCount τ
+  change profileMatches (integerResidueProfile (-(k:ℤ))) τ at hm
+  have hbase : tailBase τ + firstRowSum τ = (tailWidth τ+1)*q :=
+    subdiagramCount_prependRow_add_firstRowSum τ (tailWidth_le τ)
+  have hcount : subdiagramCount μ+firstRowSum τ = (μ.rowLen 0+1)*q := by
+    have h := subdiagramCount_prependRow_add_firstRowSum (dropFirstRow μ) (dropFirstRow_fits μ)
+    rw [prepend_dropFirstRow rfl (dropFirstRow_fits μ)] at h
+    exact h
+  have hmod : subdiagramCount μ ≡ tailBase τ [MOD q] := by
+    apply Nat.ModEq.add_right_cancel' (firstRowSum τ)
+    rw [hcount,hbase]
+    exact (Nat.modEq_zero_iff_dvd.mpr (dvd_mul_left _ _)).trans
+      (Nat.modEq_zero_iff_dvd.mpr (dvd_mul_left _ _)).symm
+  have hmodZ := (Int.natCast_modEq_iff.mpr hmod).trans ((profileMatches_integer_iff _ _).mp hm)
+  have hd : q ∣ subdiagramCount μ+k := by
+    apply Nat.modEq_zero_iff_dvd.mp
+    apply Int.natCast_modEq_iff.mp
+    simpa only [Nat.cast_add,Nat.cast_zero,neg_add_cancel] using hmodZ.add_right (k:ℤ)
+  exact ⟨((w,h),b),⟨hw,hh,hd⟩,rfl⟩
+
+end ClippedNegativePeriods
+
 end A116473FirstRow
