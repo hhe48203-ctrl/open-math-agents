@@ -14822,4 +14822,170 @@ theorem all_tail_covers_iff_complete_local_refinements :
 
 end IterableRefinements
 
+section FiveLevelCover
+
+private def fiveLevelFamilies : List Family := [
+  ⟨[2, 2, 2, 2, 2], 7, 133, 21⟩,
+  ⟨[1], 3, 7, 2⟩,
+  ⟨[4, 2], 4, 31, 12⟩,
+  ⟨[4, 1], 4, 25, 9⟩,
+  ⟨[2, 2, 1, 1, 1], 7, 97, 15⟩,
+  ⟨[7, 5, 5], 7, 301, 98⟩,
+  ⟨[6, 6, 1], 6, 140, 49⟩,
+  ⟨([6] ++ List.replicate 7 1), 10, 371, 49⟩,
+  ⟨[9, 6], 9, 210, 49⟩,
+  ⟨[48], 48, 1225, 49⟩,
+  ⟨[13, 13, 1], 13, 1015, 196⟩,
+  ⟨[10, 2, 1], 10, 266, 49⟩,
+  ⟨[2, 1], 4, 19, 5⟩,
+  ⟨[1, 1, 1, 1], 6, 31, 5⟩,
+  ⟨[10, 3, 3, 3], 10, 861, 175⟩,
+  ⟨[3, 2, 2, 2], 6, 121, 25⟩,
+  ⟨[6, 6, 6, 2], 6, 406, 175⟩,
+  ⟨[6, 1, 1, 1], 6, 91, 25⟩,
+  ⟨List.replicate 24 1, 26, 651, 25⟩,
+  ⟨([3, 3, 3, 3] ++ List.replicate 7 1), 13, 1603, 140⟩,
+  ⟨[4], 4, 15, 5⟩,
+  ⟨[4, 2, 1, 1, 1, 1], 8, 255, 40⟩,
+  ⟨[7, 2, 2], 7, 155, 40⟩,
+  ⟨[3, 2], 4, 28, 9⟩,
+  ⟨[4, 2, 2, 1, 1, 1, 1, 1], 10, 595, 72⟩,
+  ⟨([3] ++ List.replicate 10 2), 13, 1675, 144⟩,
+  ⟨[5, 1, 1], 5, 51, 16⟩,
+  ⟨([3, 2, 2] ++ List.replicate 8 1), 13, 847, 72⟩,
+  ⟨([4, 2] ++ List.replicate 6 1), 10, 451, 54⟩,
+  ⟨[5, 3, 1, 1, 1], 7, 253, 54⟩,
+  ⟨[9, 2], 9, 136, 27⟩,
+  ⟨[5, 3, 3, 3, 3], 7, 553, 126⟩,
+  ⟨[2, 2, 2, 2, 1, 1, 1, 1, 1], 11, 411, 40⟩,
+  ⟨([2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2] ++ List.replicate 14 1), 31, 10831, 360⟩,
+  ⟨[1, 1, 1], 5, 21, 4⟩,
+  ⟨List.replicate 7 1, 9, 73, 8⟩,
+  ⟨List.replicate 15 1, 17, 273, 16⟩,
+  ⟨[5, 3, 2, 2, 2], 7, 433, 96⟩,
+  ⟨List.replicate 31 1, 33, 1057, 32⟩,
+  ⟨[16, 2], 16, 409, 48⟩,
+  ⟨[8, 2], 8, 109, 24⟩,
+  ⟨[41, 14, 1], 41, 18277, 1008⟩,
+  ⟨[4, 2, 2, 2, 1], 7, 253, 48⟩,
+  ⟨[2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1], 13, 877, 72⟩,
+  ⟨([7] ++ List.replicate 13 1), 16, 1291, 99⟩,
+  ⟨[4, 2, 1, 1, 1], 7, 178, 33⟩,
+  ⟨[10], 10, 66, 11⟩,
+  ⟨[4, 2, 2], 5, 75, 22⟩,
+  ⟨[2, 1, 1, 1, 1], 7, 73, 11⟩,
+  ⟨[5, 2, 2, 2, 2], 7, 313, 66⟩,
+  ⟨[5, 1], 5, 36, 11⟩,
+  ⟨List.replicate 10 1, 12, 133, 11⟩,
+  ⟨[8, 7, 6], 8, 483, 154⟩,
+  ⟨([4] ++ List.replicate 7 1), 10, 283, 33⟩,
+  ⟨[10, 9, 3], 10, 787, 198⟩,
+  ⟨[2, 2], 4, 22, 6⟩,
+  ⟨[6, 6], 6, 84, 28⟩,
+  ⟨[7], 7, 36, 8⟩,
+  ⟨([3, 2] ++ List.replicate 9 1), 13, 640, 54⟩,
+  ⟨([7, 2] ++ List.replicate 15 1), 19, 3412, 216⟩,
+  ⟨([20, 3] ++ List.replicate 6 1), 20, 4228, 420⟩,
+  ⟨[3, 1, 1], 5, 42, 10⟩,
+  ⟨[7, 1, 1, 1, 1], 7, 148, 36⟩,
+  ⟨([5, 3] ++ List.replicate 6 1), 10, 688, 90⟩,
+  ⟨([3, 2, 2, 2, 2] ++ List.replicate 12 1), 19, 2968, 168⟩,
+  ⟨[11, 3, 3, 3, 3], 11, 1792, 336⟩,
+  ⟨[31], 31, 528, 32⟩,
+  ⟨[10, 7, 6], 10, 896, 224⟩,
+  ⟨[15], 15, 136, 16⟩,
+  ⟨[3], 3, 10, 4⟩,
+  ⟨[3, 2, 1, 1, 1], 7, 142, 24⟩,
+  ⟨[18, 6], 18, 966, 112⟩,
+  ⟨[7, 2, 2, 2, 2], 7, 358, 96⟩,
+  ⟨[13, 7, 1, 1], 13, 1302, 224⟩,
+  ⟨[3, 3, 1], 5, 62, 16⟩,
+  ⟨[23, 3, 3, 2, 2], 23, 7630, 672⟩,
+  ⟨[34, 6], 34, 3710, 224⟩,
+  ⟨([2, 2] ++ List.replicate 6 1), 10, 226, 24⟩,
+  ⟨([3, 3, 3, 3, 3, 2, 2, 2, 2] ++ List.replicate 8 1), 19, 9674, 560⟩,
+  ⟨[3, 1, 1, 1, 1], 7, 98, 16⟩,
+  ⟨[27, 2, 1, 1, 1], 27, 3322, 240⟩,
+  ⟨[14, 14, 6], 14, 2730, 560⟩,
+  ⟨[4, 4, 4, 4, 1, 1], 8, 798, 140⟩,
+  ⟨[4, 4, 4, 4, 4, 2, 2, 2, 2], 11, 4746, 560⟩]
+
+private def fiveLevelFactor : ℕ → ℕ → ℕ
+  | 21, 7 => 2
+  | 42, 7 => 2
+  | 84, 7 => 3
+  | 252, 7 => 5
+  | 1260, 7 => 7
+  | 1260, 259 => 7
+  | 1260, 511 => 5
+  | 1260, 763 => 7
+  | 1260, 1015 => 2
+  | 252, 91 => 2
+  | 504, 91 => 2
+  | 504, 343 => 3
+  | 252, 175 => 5
+  | 1260, 175 => 2
+  | 1260, 427 => 7
+  | 1260, 679 => 7
+  | 1260, 931 => 2
+  | 1260, 1183 => 7
+  | 84, 49 => 2
+  | 168, 49 => 2
+  | 336, 49 => 2
+  | 336, 217 => 3
+  | 168, 133 => 3
+  | 504, 133 => 2
+  | 504, 301 => 11
+  | 504, 469 => 3
+  | 42, 28 => 2
+  | 84, 28 => 2
+  | 168, 28 => 3
+  | 504, 28 => 3
+  | 504, 196 => 5
+  | 504, 364 => 5
+  | 168, 112 => 2
+  | 336, 112 => 2
+  | 336, 280 => 3
+  | 84, 70 => 2
+  | 168, 70 => 2
+  | 336, 70 => 2
+  | 336, 238 => 2
+  | 168, 154 => 5
+  | 840, 154 => 2
+  | 840, 322 => 2
+  | 840, 490 => 2
+  | 840, 658 => 3
+  | 840, 826 => 2
+  | _, _ => 0
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 4000000 in
+private theorem fiveLevelCover_check :
+    checkCover fiveLevelFamilies 6 fiveLevelFactor 5 21 7 = true := by decide +kernel
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 4000000 in
+private theorem fiveLevelCover_valid :
+    (seed :: fiveLevelFamilies).all (fun f => decide (f.Valid 18277)) = true := by decide +kernel
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 4000000 in
+private theorem fiveLevelCover_distinct :
+    ((seed :: fiveLevelFamilies).map (fun f => (fromRows f.rows).cells)).Nodup := by decide +kernel
+
+/-- A five-level exact refinement gives fourteen witnesses on the class seven modulo twenty-one. -/
+theorem fourteen_le_subdiagramCount_fiber_seven_mod_twentyone {n : ℕ}
+    (hn : 18277 ≤ n) (hmod : n % 21 = 7) :
+    14 ≤ Set.ncard {ν : YoungDiagram | subdiagramCount ν = n} := by
+  have hc : checkCover fiveLevelFamilies 6 fiveLevelFactor 5 21 (n%21) = true := by
+    rw [hmod]
+    exact fiveLevelCover_check
+  have hcoverage := checkCover_sound fiveLevelFamilies 6 fiveLevelFactor n 5 21 (by decide) hc
+  have hvalid (f : Family) (hf : f ∈ seed :: fiveLevelFamilies) : Family.Valid 18277 f :=
+    of_decide_eq_true (List.all_eq_true.mp fiveLevelCover_valid f hf)
+  have hl := count_le_subdiagramCount_fiber hn hvalid fiveLevelCover_distinct
+  omega
+
+end FiveLevelCover
+
 end A116473FirstRow
