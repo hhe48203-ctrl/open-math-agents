@@ -19271,25 +19271,59 @@ theorem tendsto_high_rank_fiber_along_positive_integer {ι : Type*} {l : Filter 
   simpa only [one_mul] using hmod q hq
 
 
+/-- Every reduced congruence class contains arbitrarily large primes with
+arbitrarily many exact diagrams above any prescribed Durfee rank. -/
+theorem exists_prime_in_class_with_many_high_rank_diagrams {M a : ℕ} (hM : 0 < M)
+    (ha : a.Coprime M) (r K B : ℕ) :
+    ∃ n > B, n.Prime ∧ n ≡ a [MOD M] ∧
+      K ≤ Set.ncard {μ : YoungDiagram | r ≤ durfeeRank μ ∧ subdiagramCount μ = n} := by
+  classical
+  obtain ⟨c,hc⟩ := exists_linear_modEq 0 a 1 M hM ha
+  let d := c+M
+  have hd : 0 < d := by dsimp only [d]; omega
+  have hda : d*a ≡ 1 [MOD M] := by
+    have he : d ≡ c [MOD M] := by simpa only [one_mul,d] using modEq_add_mul_right c 1 M
+    exact (he.mul_right a).trans (by simpa only [zero_add] using hc)
+  have hdM : d.Coprime M := Nat.coprime_of_mul_modEq_one a hda
+  let S (i : ℕ) := (Finset.Icc 1 i).filter fun q => q.Coprime d
+  let Q (i : ℕ) := M * ∏ q ∈ S i, q
+  have hQ (i : ℕ) : 0 < Q i :=
+    Nat.mul_pos hM (Finset.prod_pos fun q hq => (Finset.mem_Icc.mp (Finset.mem_filter.mp hq).1).1)
+  have hdQ (i : ℕ) : d.Coprime (Q i) := Nat.coprime_mul_iff_right.mpr
+    ⟨hdM,Nat.coprime_prod_right_iff.mpr fun q hq => (Finset.mem_filter.mp hq).2.symm⟩
+  have hx (i : ℕ) : ∃ n > i, n.Prime ∧ n ≡ a [MOD M] ∧ d*n ≡ 1 [MOD Q i] := by
+    obtain ⟨v,hv⟩ := exists_linear_modEq 0 d 1 (Q i) (hQ i) (hdQ i)
+    have hv' : v*d ≡ 1 [MOD Q i] := by simpa only [zero_add] using hv
+    have hvcop : v.Coprime (Q i) := Nat.coprime_of_mul_modEq_one d hv'
+    obtain ⟨n,hn,hprime,hq⟩ := Nat.forall_exists_prime_gt_and_modEq i (hQ i).ne' hvcop
+    have hn' : d*n ≡ 1 [MOD Q i] := by
+      rw [mul_comm d n]
+      exact (hq.mul_right d).trans hv'
+    have ha' := Nat.ModEq.cancel_left_of_coprime hdM.symm
+      ((hn'.of_dvd (dvd_mul_right M _)).trans hda.symm)
+    exact ⟨n,hn,hprime,ha',hn'⟩
+  choose f hf hprime hclass hmod using hx
+  have hgo : Filter.Tendsto f Filter.atTop Filter.atTop :=
+    Filter.tendsto_atTop_atTop.mpr (fun i => ⟨i,fun j hj => hj.trans (hf j).le⟩)
+  have hR (q : ℕ) (hq : 0 < q) (hcop : q.Coprime d) :
+      ∀ᶠ i in Filter.atTop, d*f i ≡ 1 [MOD q] := by
+    filter_upwards [Filter.eventually_ge_atTop q] with i hi
+    exact (hmod i).of_dvd (dvd_mul_of_dvd_right
+      (Finset.dvd_prod_of_mem _ (Finset.mem_filter.mpr ⟨Finset.mem_Icc.mpr ⟨hq,hi⟩,hcop⟩)) M)
+  have hT := tendsto_high_rank_fiber_along_positive_rational hd Nat.one_pos
+    (Nat.coprime_one_right d) r hgo hR
+  obtain ⟨i,hi⟩ := Filter.eventually_atTop.mp (Filter.tendsto_atTop.mp hT K)
+  let j := max i B
+  exact ⟨f j,(le_max_right _ _).trans_lt (hf j),hprime j,hclass j,hi j (le_max_left _ _)⟩
+
 /-- Arbitrarily large primes can have arbitrarily many witnesses above any
 fixed Durfee-rank threshold. -/
 theorem exists_prime_with_many_high_rank_diagrams (r K B : ℕ) :
     ∃ n > B, n.Prime ∧ K ≤ Set.ncard {μ : YoungDiagram | r ≤ durfeeRank μ ∧
       subdiagramCount μ = n} := by
-  classical
-  have hx (i : ℕ) : ∃ n > i, n.Prime ∧ n ≡ 1 [MOD i.factorial] :=
-    Nat.forall_exists_prime_gt_and_modEq i (Nat.factorial_ne_zero i) (Nat.coprime_one_left _)
-  choose f hf hprime hmod using hx
-  have hgo : Filter.Tendsto f Filter.atTop Filter.atTop :=
-    Filter.tendsto_atTop_atTop.mpr (fun i => ⟨i,fun j hj => hj.trans (hf j).le⟩)
-  have hR (d : ℕ) (hd : 0 < d) : ∀ᶠ i in Filter.atTop, f i ≡ 1 [MOD d] := by
-    filter_upwards [Filter.eventually_ge_atTop d] with i hi
-    exact (hmod i).of_dvd (Nat.dvd_factorial hd hi)
-  have hT := tendsto_high_rank_fiber_along_positive_integer Nat.one_pos r hgo hR
-  obtain ⟨i,hi⟩ := Filter.eventually_atTop.mp (Filter.tendsto_atTop.mp hT K)
-  let j := max i B
-  refine ⟨f j,(le_max_right _ _).trans_lt (hf j),hprime j,?_⟩
-  exact hi j (le_max_left _ _)
+  obtain ⟨n,hn,hprime,_,hF⟩ := exists_prime_in_class_with_many_high_rank_diagrams
+    (M := 1) (a := 0) Nat.one_pos (Nat.coprime_one_right _) r K B
+  exact ⟨n,hn,hprime,hF⟩
 
 end UnboundedRankPrimePowerPeriods
 
