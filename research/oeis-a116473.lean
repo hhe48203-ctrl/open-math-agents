@@ -12414,22 +12414,19 @@ private theorem dropFirstCol_dropFirstRow_extend_arms (μ : YoungDiagram)
   rw [show ∀ ν, dropFirstRow (extendRow ν b) = dropFirstRow ν from fun ν =>
     dropFirstRow_prependRow _ _]
 
-/-- Transfer coprime factors between the two arms of a known diagram. Many prime
-factors in one arm value force many distinct diagrams with the same count and
-the same interior after deleting the first row and column. -/
-theorem arm_extension_inner_fiber_ge_of_coprime_factors (μ : YoungDiagram) (hμ : 0 < μ.colLen 0)
-    (a b k reserve : ℕ) :
-    let v := subdiagramCount (dropFirstCol μ)
-    let w := subdiagramCount (dropFirstCol (dropFirstRow μ))
-    let y := v + w*a
-    v ≤ 2^reserve →
-    w.totient*k+reserve ≤ (y.primeFactorsList.filter (fun p => decide (p.Coprime w))).length →
-    k+1 ≤ Set.ncard {ν : YoungDiagram |
+private theorem arm_extension_inner_fiber_ge_of_transfer_divisors (μ : YoungDiagram)
+    (hμ : 0 < μ.colLen 0) (a b : ℕ) (D : Finset ℕ)
+    (hdiv :
+      let u := subdiagramCount (dropFirstRow μ)
+      let v := subdiagramCount (dropFirstCol μ)
+      let w := subdiagramCount (dropFirstCol (dropFirstRow μ))
+      let x := u + w*b
+      let y := v + w*a
+      ∀ d ∈ D, 0 < d ∧ d ∣ y ∧ x*d ≡ x [MOD w] ∧ y ≡ y/d [MOD w] ∧ v ≤ y/d) :
+    D.card ≤ Set.ncard {ν : YoungDiagram |
       subdiagramCount ν = subdiagramCount (extendRow (extendCol μ b) a) ∧
       dropFirstCol (dropFirstRow ν) = dropFirstCol (dropFirstRow μ)} := by
   classical
-  dsimp only
-  intro hreserve h
   let u := subdiagramCount (dropFirstRow μ)
   let v := subdiagramCount (dropFirstCol μ)
   let w := subdiagramCount (dropFirstCol (dropFirstRow μ))
@@ -12439,8 +12436,6 @@ theorem arm_extension_inner_fiber_ge_of_coprime_factors (μ : YoungDiagram) (hμ
   have hu : 0 < u := count_pos _
   have hw : 0 < w := count_pos _
   have hx : 0 < x := by dsimp [x]; omega
-  have hy : 0 < y := (count_pos (dropFirstCol μ)).trans_le (Nat.le_add_right _ _)
-  obtain ⟨D, hD, hdiv⟩ := exists_many_unit_divisors_with_large_quotient y w v k reserve hy hw hreserve h
   have hold : w*n + u*v = w*subdiagramCount μ + x*y := by
     dsimp only [n]
     rw [subdiagramCount_extend_arms μ hμ]
@@ -12449,7 +12444,8 @@ theorem arm_extension_inner_fiber_ge_of_coprime_factors (μ : YoungDiagram) (hμ
     ring
   have hex (d : ℕ) (hd : d ∈ D) : ∃ a' b', subdiagramCount (extendRow (extendCol μ b') a') = n ∧
       u + w*b' = x*d := by
-    obtain ⟨hdpos, hdvd, hdmod, hdbound⟩ := hdiv d hd
+    obtain ⟨hdpos, hdvd, hxm, hym, hdbound⟩ := hdiv d hd
+    change v ≤ y/d at hdbound
     have hxd : u ≤ x*d := by
       exact (Nat.le_add_right u (w*b)).trans (Nat.le_mul_of_pos_right _ hdpos)
     have hxmod : u ≡ x*d [MOD w] := by
@@ -12457,16 +12453,13 @@ theorem arm_extension_inner_fiber_ge_of_coprime_factors (μ : YoungDiagram) (hμ
         change u + w*b ≡ u [MOD w]
         rw [add_comm]
         exact Nat.ModEq.modulus_mul_add
-      have hh : x*d ≡ x [MOD w] := by simpa only [mul_one] using hdmod.mul_left x
-      exact (hh.trans he).symm
+      exact (hxm.trans he).symm
     have hymod : v ≡ y/d [MOD w] := by
       have he : y ≡ v [MOD w] := by
         change v + w*a ≡ v [MOD w]
         rw [add_comm]
         exact Nat.ModEq.modulus_mul_add
-      have hh := hdmod.mul_right (y/d)
-      rw [one_mul,Nat.mul_div_cancel' hdvd] at hh
-      exact he.symm.trans hh
+      exact he.symm.trans hym
     obtain ⟨b', hb'⟩ := (Nat.modEq_iff_dvd' hxd).mp hxmod
     obtain ⟨a', ha'⟩ := (Nat.modEq_iff_dvd' hdbound).mp hymod
     have hbmap : u + w*b' = x*d := by omega
@@ -12500,7 +12493,77 @@ theorem arm_extension_inner_fiber_ge_of_coprime_factors (μ : YoungDiagram) (hμ
     exact Subtype.ext (Nat.eq_of_mul_eq_mul_left hx hd.symm)
   have hcard := Nat.card_le_card_of_injective f hinj
   simp only [Nat.card_coe_set_eq, Set.ncard_coe_finset] at hcard
-  exact (Nat.succ_le_of_lt hD).trans hcard
+  exact hcard
+
+/-- A common divisor of the two initial arm values and the interior count can be
+removed before counting prime factors coprime to the remaining modulus. -/
+theorem arm_extension_inner_fiber_ge_of_normalized_factors (μ : YoungDiagram)
+    (hμ : 0 < μ.colLen 0) (a b k reserve g : ℕ) :
+    let u := subdiagramCount (dropFirstRow μ)
+    let v := subdiagramCount (dropFirstCol μ)
+    let w := subdiagramCount (dropFirstCol (dropFirstRow μ))
+    let y := v + w*a
+    g ∣ u → g ∣ v → g ∣ w → v/g ≤ 2^reserve →
+    (w/g).totient*k+reserve ≤
+      ((y/g).primeFactorsList.filter (fun p => decide (p.Coprime (w/g)))).length →
+    k+1 ≤ Set.ncard {ν : YoungDiagram |
+      subdiagramCount ν = subdiagramCount (extendRow (extendCol μ b) a) ∧
+      dropFirstCol (dropFirstRow ν) = dropFirstCol (dropFirstRow μ)} := by
+  intro u v w y hgu hgv hgw hreserve h
+  let x := u + w*b
+  have hx : g ∣ x := Nat.dvd_add hgu (hgw.trans (dvd_mul_right w b))
+  have hy : g ∣ y := Nat.dvd_add hgv (hgw.trans (dvd_mul_right w a))
+  have hmul_x : g*(x/g) = x := Nat.mul_div_cancel' hx
+  have hmul_y : g*(y/g) = y := Nat.mul_div_cancel' hy
+  have hmul_w : g*(w/g) = w := Nat.mul_div_cancel' hgw
+  have hmul_v : g*(v/g) = v := Nat.mul_div_cancel' hgv
+  have hw : 0 < w/g := Nat.pos_of_ne_zero (fun hz => by
+    rw [hz, mul_zero] at hmul_w
+    exact (count_pos (dropFirstCol (dropFirstRow μ))).ne' hmul_w.symm)
+  have hypos : 0 < y := (count_pos (dropFirstCol μ)).trans_le (Nat.le_add_right _ _)
+  have hY : 0 < y/g := Nat.pos_of_ne_zero (fun hz => by
+    rw [hz, mul_zero] at hmul_y
+    exact hypos.ne' hmul_y.symm)
+  obtain ⟨D, hD, hdiv⟩ := exists_many_unit_divisors_with_large_quotient
+    (y/g) (w/g) (v/g) k reserve hY hw hreserve h
+  refine (Nat.succ_le_of_lt hD).trans
+    (arm_extension_inner_fiber_ge_of_transfer_divisors μ hμ a b D ?_)
+  change ∀ d ∈ D, 0 < d ∧ d ∣ y ∧ x*d ≡ x [MOD w] ∧ y ≡ y/d [MOD w] ∧ v ≤ y/d
+  intro d hd
+  obtain ⟨hdpos, hdy, hdm, hdge⟩ := hdiv d hd
+  have hdy' : d ∣ y := by
+    calc
+      d ∣ y/g := hdy
+      _ ∣ g*(y/g) := dvd_mul_left _ _
+      _ = y := hmul_y
+  have hxmod := ((hdm.mul_left (x/g)).mul_left' g)
+  rw [mul_one, ← mul_assoc, hmul_x, hmul_w] at hxmod
+  have hdiv_eq : y/d = g*(y/g/d) := by
+    calc
+      y/d = (g*(y/g))/d := congrArg (· / d) hmul_y.symm
+      _ = _ := Nat.mul_div_assoc g hdy
+  have hymod := ((hdm.mul_right (y/g/d)).mul_left' g)
+  rw [one_mul, Nat.mul_div_cancel' hdy, hmul_y, hmul_w, ← hdiv_eq] at hymod
+  exact ⟨hdpos, hdy', hxmod, hymod,
+    hmul_v.symm.trans_le ((Nat.mul_le_mul_left g hdge).trans_eq hdiv_eq.symm)⟩
+
+/-- Transfer coprime factors between the two arms of a known diagram. Many prime
+factors in one arm value force many distinct diagrams with the same count and
+the same interior after deleting the first row and column. -/
+theorem arm_extension_inner_fiber_ge_of_coprime_factors (μ : YoungDiagram) (hμ : 0 < μ.colLen 0)
+    (a b k reserve : ℕ) :
+    let v := subdiagramCount (dropFirstCol μ)
+    let w := subdiagramCount (dropFirstCol (dropFirstRow μ))
+    let y := v + w*a
+    v ≤ 2^reserve →
+    w.totient*k+reserve ≤ (y.primeFactorsList.filter (fun p => decide (p.Coprime w))).length →
+    k+1 ≤ Set.ncard {ν : YoungDiagram |
+      subdiagramCount ν = subdiagramCount (extendRow (extendCol μ b) a) ∧
+      dropFirstCol (dropFirstRow ν) = dropFirstCol (dropFirstRow μ)} := by
+  simpa only [Nat.div_one] using
+    (show _ → _ → _ from
+      arm_extension_inner_fiber_ge_of_normalized_factors μ hμ a b k reserve 1
+        (one_dvd _) (one_dvd _) (one_dvd _))
 
 theorem arm_extension_fiber_ge_of_coprime_factors (μ : YoungDiagram) (hμ : 0 < μ.colLen 0)
     (a b k reserve : ℕ) :
@@ -12670,32 +12733,36 @@ private theorem factorList_length_le_filter_of_dvd_of_coprime {q Y w : ℕ} (hY 
 open Filter in
 /-- A compatible profile on the row-extension progression of a fixed diagram
 forces growth if it agrees with the arm factorization's rational value at
-unbounded moduli coprime to the two fixed scales. -/
-theorem tendsto_fiber_along_profile_of_unbounded_arm_agreement {ι : Type*} {l : Filter ι}
+unbounded moduli coprime to the interior count after common factors are removed. -/
+theorem tendsto_fiber_along_profile_of_normalized_arm_agreement {ι : Type*} {l : Filter ι}
     {f : ι → ℕ} (R : ResidueProfile) (μ : YoungDiagram) (hμ : 0 < μ.colLen 0)
+    (g : ℕ)
     (hg : Tendsto f l atTop)
     (hprofile : ∀ m : ℕ, 0 < m → ∀ᶠ i in l, f i % m = R.value m) :
     let u := subdiagramCount (dropFirstRow μ)
     let v := subdiagramCount (dropFirstCol μ)
     let w := subdiagramCount (dropFirstCol (dropFirstRow μ))
     let z := (w:ℤ)*subdiagramCount μ - (u:ℤ)*v
-    subdiagramCount μ % u = R.value u →
-    (∀ B : ℕ, ∃ q : ℕ, B < q ∧ q.Coprime (u*w) ∧ R.agreesAt w z q) →
+    g ∣ u → g ∣ v → g ∣ w → subdiagramCount μ % u = R.value u →
+    (∀ B : ℕ, ∃ q : ℕ, B < q ∧ q.Coprime (w/g) ∧ R.agreesAt w z q) →
     Tendsto (fun i => Set.ncard {ν : YoungDiagram | subdiagramCount ν = f i}) l atTop := by
   dsimp only
-  intro hseed h
+  intro hgu hgv hgw hseed h
   let u := subdiagramCount (dropFirstRow μ)
   let v := subdiagramCount (dropFirstCol μ)
   let w := subdiagramCount (dropFirstCol (dropFirstRow μ))
   let z := (w:ℤ)*subdiagramCount μ - (u:ℤ)*v
   have hu : 0 < u := count_pos _
   have hv : 0 < v := count_pos _
-  have hreserve : v ≤ (2:ℕ)^v := (Nat.lt_pow_self (by decide)).le
+  have hgpos : 0 < g := Nat.pos_of_dvd_of_pos hgu hu
+  let reserve := v/g
+  have hreserve : v/g ≤ (2:ℕ)^reserve := (Nat.lt_pow_self (by decide)).le
+  -- The fixed factor u*g can absorb at most this many prime factors of q.
+  let extra := (u*g).primeFactorsList.length
   apply tendsto_atTop.mpr
   intro k
   obtain ⟨q, hq, hcop, hagr, hlen⟩ := exists_agreement_modulus_with_many_factors R w
-    (u*w) (w.totient*k+v) z h
-  obtain ⟨hcu, hcw⟩ := Nat.coprime_mul_iff_right.mp hcop
+    (w/g) ((w/g).totient*k+reserve+extra) z h
   have hsize : ∀ᶠ i in l, subdiagramCount μ ≤ f i := (tendsto_atTop.mp hg) _
   filter_upwards [hsize, hprofile u hu, hprofile q hq] with i hbig hru hrq
   have hmod : subdiagramCount μ ≡ f i [MOD u] := hseed.trans hru.symm
@@ -12714,20 +12781,58 @@ theorem tendsto_fiber_along_profile_of_unbounded_arm_agreement {ι : Type*} {l :
     push_cast
     linear_combination -(w:ℤ)*hc
   rw [hclear] at hdiv
-  have hdivN : q ∣ u*y := by exact_mod_cast hdiv
-  have hdy := hcu.dvd_of_dvd_mul_left hdivN
-  have hfactor := hlen.trans (factorList_length_le_filter_of_dvd_of_coprime hy hq hdy hcw)
-  have hlarge := arm_extension_fiber_ge_of_coprime_factors μ hμ a 0 k v hreserve hfactor
+  have hgy : g ∣ y := Nat.dvd_add hgv (hgw.trans (dvd_mul_right w a))
+  have hmul : g*(y/g) = y := Nat.mul_div_cancel' hgy
+  have hdivN : q ∣ (u*g)*(y/g) := by
+    rw [mul_assoc, hmul]
+    exact_mod_cast hdiv
+  have hY : 0 < y/g := Nat.div_pos (Nat.le_of_dvd hy hgy) hgpos
+  have hU : 0 < u*g := Nat.mul_pos hu hgpos
+  have hlen' := hlen.trans
+    (factorList_length_le_filter_of_dvd_of_coprime (Nat.mul_pos hU hY) hq hdivN hcop)
+  have hadd := ((Nat.perm_primeFactorsList_mul hU.ne' hY.ne').filter
+    (fun p => decide (p.Coprime (w/g)))).length_eq
+  rw [List.filter_append, List.length_append] at hadd
+  rw [hadd] at hlen'
+  have hfixed := List.length_filter_le (fun p => decide (p.Coprime (w/g))) (u*g).primeFactorsList
+  change ((u*g).primeFactorsList.filter _).length ≤ extra at hfixed
+  have hfactor : (w/g).totient*k+reserve ≤
+      ((y/g).primeFactorsList.filter (fun p => decide (p.Coprime (w/g)))).length := by omega
+  have hlarge := arm_extension_inner_fiber_ge_of_normalized_factors μ hμ a 0 k reserve g
+    hgu hgv hgw hreserve hfactor
   have heq : subdiagramCount (extendRow (extendCol μ 0) a) = f i := by
     rw [extendCol_zero_eq, subdiagramCount_extendRow]
     exact hcount
   rw [heq] at hlarge
-  exact (Nat.le_succ k).trans hlarge
+  exact (Nat.le_succ k).trans
+    (hlarge.trans (Set.ncard_le_ncard (fun _ hν => hν.1) (subdiagramCount_fiber_finite _)))
+
+open Filter in
+/-- A compatible profile on the row-extension progression of a fixed diagram
+forces growth if it agrees with the arm factorization's rational value at
+unbounded moduli coprime to the two fixed scales. -/
+theorem tendsto_fiber_along_profile_of_unbounded_arm_agreement {ι : Type*} {l : Filter ι}
+    {f : ι → ℕ} (R : ResidueProfile) (μ : YoungDiagram) (hμ : 0 < μ.colLen 0)
+    (hg : Tendsto f l atTop)
+    (hprofile : ∀ m : ℕ, 0 < m → ∀ᶠ i in l, f i % m = R.value m) :
+    let u := subdiagramCount (dropFirstRow μ)
+    let v := subdiagramCount (dropFirstCol μ)
+    let w := subdiagramCount (dropFirstCol (dropFirstRow μ))
+    let z := (w:ℤ)*subdiagramCount μ - (u:ℤ)*v
+    subdiagramCount μ % u = R.value u →
+    (∀ B : ℕ, ∃ q : ℕ, B < q ∧ q.Coprime (u*w) ∧ R.agreesAt w z q) →
+    Tendsto (fun i => Set.ncard {ν : YoungDiagram | subdiagramCount ν = f i}) l atTop := by
+  intro u v w z hseed h
+  apply tendsto_fiber_along_profile_of_normalized_arm_agreement R μ hμ 1 hg hprofile
+    (one_dvd _) (one_dvd _) (one_dvd _) hseed
+  intro B
+  obtain ⟨q, hq, hcop, hagr⟩ := h B
+  exact ⟨q, hq, by simpa only [Nat.div_one] using (Nat.coprime_mul_iff_right.mp hcop).2, hagr⟩
 
 open Filter in
 /-- Any failure of uniform growth yields a compatible profile with finitely many
 matched tails and bounded rational agreement for every matching arm progression. -/
-theorem exists_profile_obstructing_tail_and_arm_growth
+theorem exists_profile_obstructing_tail_and_normalized_arm_growth
     (hfail : ¬ Tendsto (fun n : ℕ => Set.ncard {μ : YoungDiagram | subdiagramCount μ = n}) atTop atTop) :
     ∃ R : ResidueProfile, {μ : YoungDiagram | profileMatches R μ}.Finite ∧
       ∀ μ : YoungDiagram, 0 < μ.colLen 0 →
@@ -12736,7 +12841,8 @@ theorem exists_profile_obstructing_tail_and_arm_growth
         let w := subdiagramCount (dropFirstCol (dropFirstRow μ))
         let z := (w:ℤ)*subdiagramCount μ - (u:ℤ)*v
         subdiagramCount μ % u = R.value u →
-        ∃ B : ℕ, ∀ q : ℕ, B < q → q.Coprime (u*w) → ¬ R.agreesAt w z q := by
+        ∀ g : ℕ, g ∣ u → g ∣ v → g ∣ w →
+          ∃ B : ℕ, ∀ q : ℕ, B < q → q.Coprime (w/g) → ¬ R.agreesAt w z q := by
   classical
   let A (n : ℕ) := Set.ncard {μ : YoungDiagram | subdiagramCount μ = n}
   change ¬ Tendsto A atTop atTop at hfail
@@ -12765,9 +12871,31 @@ theorem exists_profile_obstructing_tail_and_arm_growth
     exact hno (tendsto_fiber_along_profile R hinf hgo hR)
   · intro μ hμ
     dsimp only
-    intro hseed
+    intro hseed g hgu hgv hgw
     by_contra! hagree
-    exact hno (tendsto_fiber_along_profile_of_unbounded_arm_agreement R μ hμ hgo hR hseed hagree)
+    exact hno (tendsto_fiber_along_profile_of_normalized_arm_agreement R μ hμ g hgo hR
+      hgu hgv hgw hseed hagree)
+
+open Filter in
+/-- Any failure of uniform growth yields a compatible profile with finitely many
+matched tails and bounded rational agreement for every matching arm progression. -/
+theorem exists_profile_obstructing_tail_and_arm_growth
+    (hfail : ¬ Tendsto (fun n : ℕ => Set.ncard {μ : YoungDiagram | subdiagramCount μ = n}) atTop atTop) :
+    ∃ R : ResidueProfile, {μ : YoungDiagram | profileMatches R μ}.Finite ∧
+      ∀ μ : YoungDiagram, 0 < μ.colLen 0 →
+        let u := subdiagramCount (dropFirstRow μ)
+        let v := subdiagramCount (dropFirstCol μ)
+        let w := subdiagramCount (dropFirstCol (dropFirstRow μ))
+        let z := (w:ℤ)*subdiagramCount μ - (u:ℤ)*v
+        subdiagramCount μ % u = R.value u →
+        ∃ B : ℕ, ∀ q : ℕ, B < q → q.Coprime (u*w) → ¬ R.agreesAt w z q := by
+  obtain ⟨R, hR, h⟩ := exists_profile_obstructing_tail_and_normalized_arm_growth hfail
+  refine ⟨R, hR, ?_⟩
+  intro μ hμ u v w z hseed
+  obtain ⟨B, hB⟩ := h μ hμ hseed 1 (one_dvd _) (one_dvd _) (one_dvd _)
+  refine ⟨B, fun q hq hcop => hB q hq ?_⟩
+  rw [Nat.div_one]
+  exact (Nat.coprime_mul_iff_right.mp hcop).2
 
 end ArmAgreementGrowth
 
