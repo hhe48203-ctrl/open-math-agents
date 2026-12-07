@@ -19017,28 +19017,49 @@ private theorem exists_large_square_width_with_prime_dvd_binomial {p : ℕ}
     rw [ha,hb,Nat.choose_eq_zero_of_lt (by omega : p-3 < p-1),zero_mul] at h
     exact ⟨N,hN,Nat.modEq_zero_iff_dvd.mp h⟩
 
-private theorem clippedRectangle_count_of_height_mul_width {w h m : ℕ} (hw : 0 < w)
-    (hm : h+1 = m*(w+1)) :
-    subdiagramCount (clippedRectangle w h) =
-      (m+1)*subdiagramCount (dropFirstCol (clippedRectangle w h))+m := by
+private theorem clippedRectangle_count_of_scaled_dimensions {w h d z k : ℕ}
+    (hw : 0 < w) (hk : 0 < k) (hW : w+1 = d*k) (hH : h+1 = z*k) :
+    d*subdiagramCount (clippedRectangle w h) =
+      (d+z)*subdiagramCount (dropFirstCol (clippedRectangle w h))+z := by
   have hcol : dropFirstCol (clippedRectangle w h) = clippedRectangle (w-1) h := by
     conv_lhs => arg 1; arg 1; rw [← Nat.sub_add_cancel hw]
     exact dropFirstCol_clippedRectangle _ _
+  let L := subdiagramCount (clippedRectangle w h)
+  let U := subdiagramCount (clippedRectangle (w-1) h)
   have hL := clippedRectangle_count_add_one w h
   have hU := clippedRectangle_count_add_one (w-1) h
   rw [rectangle_count] at hL hU
   rw [Nat.sub_add_cancel hw] at hU
   have hbin := rectangle_count_choose_succ_width w (h+1)
-  rw [← hL,← hU,show w+(h+1)+1 = (m+1)*(w+1) by rw [hm]; ring,mul_comm (m+1),mul_assoc] at hbin
-  have he := Nat.eq_of_mul_eq_mul_left (Nat.succ_pos w) hbin
+  rw [← hL,← hU,show w+(h+1)+1 = (d+z)*k by rw [add_comm w,add_assoc, hW,hH]; ring,hW] at hbin
+  change (d*k)*(L+1) = ((d+z)*k)*(U+1) at hbin
+  have he : (d*(L+1))*k = ((d+z)*(U+1))*k := by
+    calc
+      _ = (d*k)*(L+1) := by ring
+      _ = ((d+z)*k)*(U+1) := hbin
+      _ = _ := by ring
+  have hf := Nat.eq_of_mul_eq_mul_right hk he
   rw [hcol]
-  rw [Nat.mul_add, mul_one] at he
+  change d*L = (d+z)*U+z
+  rw [Nat.mul_add,Nat.mul_add,mul_one,mul_one] at hf
   omega
+
+private theorem coprime_col_of_scaled_count {d z L U : ℕ} (hcop : d.Coprime z)
+    (he : d*L = (d+z)*U+z) : d.Coprime U := by
+  let g := d.gcd U
+  have hgD : g ∣ d := Nat.gcd_dvd_left _ _
+  have hgU : g ∣ U := Nat.gcd_dvd_right _ _
+  have hgZ : g ∣ z := by
+    have hg := Nat.dvd_sub (dvd_mul_of_dvd_left hgD L) (dvd_mul_of_dvd_right hgU (d+z))
+    rwa [he,Nat.add_sub_cancel_left] at hg
+  have h1 : g ∣ 1 := hcop.gcd_eq_one ▸ Nat.dvd_gcd hgD hgZ
+  exact (Nat.dvd_one.mp h1 : g = 1)
 
 private theorem clippedSquare_count_eq_twice_col_count_add_one {w : ℕ} (hw : 0 < w) :
     subdiagramCount (clippedRectangle w w) =
       2*subdiagramCount (dropFirstCol (clippedRectangle w w))+1 := by
-  simpa using clippedRectangle_count_of_height_mul_width (m := 1) hw (by simp)
+  simpa using clippedRectangle_count_of_scaled_dimensions (d := 1) (z := 1) (k := w+1)
+    hw (Nat.succ_pos w) (by simp) (by simp)
 
 private theorem durfeeRank_extendCol_clippedSquare {w b : ℕ} (hw : 0 < w) :
     durfeeRank (extendCol (clippedRectangle w w) b) = w := by
@@ -19157,34 +19178,42 @@ theorem tendsto_high_rank_fiber_at_factorial_prime_powers {p : ℕ}
   simpa only [Nat.card_coe_set_eq,Set.ncard_coe_finset,hcard] using Nat.card_le_card_of_injective f hf
 
 open Filter in
-/-- Inputs approaching a positive integer modulo every fixed modulus have
-arbitrarily many witnesses of arbitrarily large Durfee rank. -/
-theorem tendsto_high_rank_fiber_along_positive_integer {ι : Type*} {l : Filter ι}
-    {f : ι → ℕ} {m : ℕ} (hm : 0 < m) (r : ℕ) (hf : Tendsto f l atTop)
-    (hmod : ∀ d : ℕ, 0 < d → ∀ᶠ i in l, f i ≡ m [MOD d]) :
+/-- Agreement with a reduced positive rational modulo every modulus coprime
+to its denominator forces divergence of the fiber above any fixed Durfee rank. -/
+theorem tendsto_high_rank_fiber_along_positive_rational {ι : Type*} {l : Filter ι}
+    {f : ι → ℕ} {d z : ℕ} (hd : 0 < d) (hz : 0 < z) (hcop : d.Coprime z) (r : ℕ)
+    (hf : Tendsto f l atTop)
+    (hmod : ∀ q : ℕ, 0 < q → q.Coprime d → ∀ᶠ i in l, d*f i ≡ z [MOD q]) :
     Tendsto (fun i => Set.ncard {μ : YoungDiagram | r ≤ durfeeRank μ ∧
       subdiagramCount μ = f i}) l atTop := by
   classical
   apply tendsto_atTop.mpr
   intro K
-  let w (j : Fin K) := r+j.val+1
-  let h (j : Fin K) := m*(w j+1)-1
+  let c (j : Fin K) := r+j.val+2
+  let w (j : Fin K) := d*c j-1
+  let h (j : Fin K) := z*c j-1
   let σ (j : Fin K) := clippedRectangle (w j) (h j)
-  have hw (j : Fin K) : 0 < w j := by dsimp only [w]; omega
-  have hh (j : Fin K) : w j ≤ h j := by
-    have he := Nat.le_mul_of_pos_left (w j+1) hm
-    dsimp only [h]
-    omega
   let U (j : Fin K) := subdiagramCount (dropFirstCol (σ j))
-  have hσ (j : Fin K) : subdiagramCount (σ j) = (m+1)*U j+m := by
-    apply clippedRectangle_count_of_height_mul_width (hw j)
-    exact Nat.sub_add_cancel (Nat.mul_pos hm (Nat.succ_pos _))
-  have hbase (j : Fin K) : subdiagramCount (σ j) ≡ m [MOD U j] := by
+  have hc (j : Fin K) : 0 < c j := by dsimp only [c]; omega
+  have hwC (j : Fin K) : c j-1 ≤ w j := by
+    exact Nat.sub_le_sub_right (Nat.le_mul_of_pos_left _ hd) _
+  have hhC (j : Fin K) : c j-1 ≤ h j := by
+    exact Nat.sub_le_sub_right (Nat.le_mul_of_pos_left _ hz) _
+  have hw (j : Fin K) : 0 < w j := by have := hwC j; dsimp only [c] at this; omega
+  have hh (j : Fin K) : 0 < h j := by have := hhC j; dsimp only [c] at this; omega
+  have hW (j : Fin K) : w j+1 = d*c j := Nat.sub_add_cancel (Nat.mul_pos hd (hc j))
+  have hH (j : Fin K) : h j+1 = z*c j := Nat.sub_add_cancel (Nat.mul_pos hz (hc j))
+  have hσ (j : Fin K) : d*subdiagramCount (σ j) = (d+z)*U j+z :=
+    clippedRectangle_count_of_scaled_dimensions (hw j) (hc j) (hW j) (hH j)
+  have hbase (j : Fin K) : d*subdiagramCount (σ j) ≡ z [MOD U j] := by
     rw [hσ,add_comm]
-    exact modEq_add_mul_right m (m+1) (U j)
+    exact modEq_add_mul_right z (d+z) (U j)
   have hbuild (j : Fin K) : ∀ᶠ i in l, ∃ b : ℕ, subdiagramCount (extendCol (σ j) b) = f i := by
-    filter_upwards [(tendsto_atTop.mp hf (subdiagramCount (σ j))),hmod (U j) (count_pos _)] with i hi hr
-    obtain ⟨b,hb⟩ := (Nat.modEq_iff_dvd' hi).mp ((hbase j).trans hr.symm)
+    have hUcop : (U j).Coprime d := (coprime_col_of_scaled_count hcop (hσ j)).symm
+    filter_upwards [(tendsto_atTop.mp hf (subdiagramCount (σ j))),hmod (U j) (count_pos _) hUcop]
+      with i hi hr
+    have hres := Nat.ModEq.cancel_left_of_coprime hUcop ((hbase j).trans hr.symm)
+    obtain ⟨b,hb⟩ := (Nat.modEq_iff_dvd' hi).mp hres
     refine ⟨b,?_⟩
     rw [subdiagramCount_extendCol]
     change subdiagramCount (σ j)+b*U j = f i
@@ -19194,17 +19223,15 @@ theorem tendsto_high_rank_fiber_along_positive_integer {ι : Type*} {l : Filter 
     (fun j _ => hbuild j)] with i hi
   obtain ⟨b,hb⟩ := Classical.skolem.mp (fun j => hi j (Finset.mem_univ j))
   have hrank (j : Fin K) : r ≤ durfeeRank (extendCol (σ j) (b j)) := by
-    have he : (w j-1,w j-1) ∈ extendCol (σ j) (b j) := by
+    have hrow : r+j.val < h j := by have := hhC j; dsimp only [c] at this; omega
+    have hcol : r+j.val < w j := by have := hwC j; dsimp only [c] at this; omega
+    have he : (r+j.val,r+j.val) ∈ extendCol (σ j) (b j) := by
       apply mem_extendCol.mpr
       apply Or.inl
       apply mem_clippedRectangle.mpr
-      refine ⟨?_,by have := hh j; omega,by omega⟩
-      intro he
-      have he' : w j-1 = w j := congrArg Prod.snd he
-      have hpos := hw j
-      omega
-    have hj := (mem_diag_iff_lt_durfeeRank _ (w j-1)).mp he
-    dsimp only [w] at hj
+      exact ⟨fun e => (ne_of_lt hcol) (congrArg Prod.snd e),hrow.trans (Nat.lt_succ_self _),
+        hcol.trans (Nat.lt_succ_self _)⟩
+    have hj := (mem_diag_iff_lt_durfeeRank _ (r+j.val)).mp he
     omega
   let F : Set YoungDiagram := {μ | r ≤ durfeeRank μ ∧ subdiagramCount μ = f i}
   let : Finite F := ((subdiagramCount_fiber_finite _).subset fun _ hμ => hμ.2).to_subtype
@@ -19218,22 +19245,51 @@ theorem tendsto_high_rank_fiber_along_positive_integer {ι : Type*} {l : Filter 
     constructor
     · rintro (hmem | ⟨rfl,_⟩)
       · exact (mem_clippedRectangle.mp hmem).2.2
-      · omega
+      · exact Nat.succ_pos _
     · intro hs
-      have hne : (0,s) ≠ (h j,w j) := by
-        intro he
-        have hzero : 0 = h j := congrArg Prod.fst he
-        have hle := hh j
-        have hpos := hw j
-        omega
+      have hne : (0,s) ≠ (h j,w j) := fun he => (hh j).ne (congrArg Prod.fst he)
       exact Or.inl (mem_clippedRectangle.mpr ⟨hne,Nat.zero_lt_succ _,hs⟩)
   have hg : Function.Injective g := by
     intro a b hab
     have hh := congrArg (fun μ : F => μ.val.rowLen 0) hab
-    rw [hwidth a,hwidth b] at hh
-    exact Fin.ext (by dsimp only [w] at hh; omega)
+    rw [hwidth a,hwidth b,hW,hW] at hh
+    have he := Nat.eq_of_mul_eq_mul_left hd hh
+    exact Fin.ext (by dsimp only [c] at he; omega)
   change K ≤ F.ncard
   simpa only [Nat.card_fin,Nat.card_coe_set_eq] using Nat.card_le_card_of_injective g hg
+
+open Filter in
+/-- Inputs approaching a positive integer modulo every fixed modulus have
+arbitrarily many witnesses of arbitrarily large Durfee rank. -/
+theorem tendsto_high_rank_fiber_along_positive_integer {ι : Type*} {l : Filter ι}
+    {f : ι → ℕ} {m : ℕ} (hm : 0 < m) (r : ℕ) (hf : Tendsto f l atTop)
+    (hmod : ∀ d : ℕ, 0 < d → ∀ᶠ i in l, f i ≡ m [MOD d]) :
+    Tendsto (fun i => Set.ncard {μ : YoungDiagram | r ≤ durfeeRank μ ∧
+      subdiagramCount μ = f i}) l atTop := by
+  apply tendsto_high_rank_fiber_along_positive_rational Nat.one_pos hm (Nat.coprime_one_left _) r hf
+  intro q hq _
+  simpa only [one_mul] using hmod q hq
+
+
+/-- Arbitrarily large primes can have arbitrarily many witnesses above any
+fixed Durfee-rank threshold. -/
+theorem exists_prime_with_many_high_rank_diagrams (r K B : ℕ) :
+    ∃ n > B, n.Prime ∧ K ≤ Set.ncard {μ : YoungDiagram | r ≤ durfeeRank μ ∧
+      subdiagramCount μ = n} := by
+  classical
+  have hx (i : ℕ) : ∃ n > i, n.Prime ∧ n ≡ 1 [MOD i.factorial] :=
+    Nat.forall_exists_prime_gt_and_modEq i (Nat.factorial_ne_zero i) (Nat.coprime_one_left _)
+  choose f hf hprime hmod using hx
+  have hgo : Filter.Tendsto f Filter.atTop Filter.atTop :=
+    Filter.tendsto_atTop_atTop.mpr (fun i => ⟨i,fun j hj => hj.trans (hf j).le⟩)
+  have hR (d : ℕ) (hd : 0 < d) : ∀ᶠ i in Filter.atTop, f i ≡ 1 [MOD d] := by
+    filter_upwards [Filter.eventually_ge_atTop d] with i hi
+    exact (hmod i).of_dvd (Nat.dvd_factorial hd hi)
+  have hT := tendsto_high_rank_fiber_along_positive_integer Nat.one_pos r hgo hR
+  obtain ⟨i,hi⟩ := Filter.eventually_atTop.mp (Filter.tendsto_atTop.mp hT K)
+  let j := max i B
+  refine ⟨f j,(le_max_right _ _).trans_lt (hf j),hprime j,?_⟩
+  exact hi j (le_max_left _ _)
 
 end UnboundedRankPrimePowerPeriods
 
