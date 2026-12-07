@@ -2942,7 +2942,8 @@ private theorem cap_oneColumn_at_zero (h : ℕ) : capWidth 0 (oneColumn h) = ⊥
   rintro ⟨i, j⟩
   simp
 
-private def hookDiagram (w h : ℕ) (hw : 1 ≤ w) : YoungDiagram :=
+/-- A hook with first row of length `w` and `h` additional rows of length one. -/
+def hookDiagram (w h : ℕ) (hw : 1 ≤ w) : YoungDiagram :=
   prependRow w (oneColumn h) ((oneColumn_width_le h).trans hw)
 
 private theorem hookDiagram_moments (w h : ℕ) (hw : 1 ≤ w) :
@@ -18557,7 +18558,8 @@ private theorem rowColumnMoment_hook (w h : ℕ) (hw : 1 ≤ w) :
             ← Finset.mul_sum]
           dsimp only [A]
           rw [firstRowSum_transpose, Finset.sum_add_distrib, Finset.sum_const,
-            nsmul_eq_mul, mul_one, card_subdiagramFinset] <;> rfl
+            nsmul_eq_mul, mul_one, card_subdiagramFinset]
+          rfl
       _ = _ := by rw [Finset.sum_mul]
   have ht : 2 * firstRowSum σ.transpose = h * (h + 1) := by
     rw [show σ.transpose = fromRows [h] by simp [σ, oneColumn], fromRows, firstRowSum_prependRow]
@@ -18639,7 +18641,7 @@ private theorem exists_dyadic_hook_parameter (e r : ℕ) (hr : Odd r) :
   exact ⟨t,ht,(Nat.ModEq.add_right_cancel' r he).of_dvd (Nat.pow_dvd_pow 2 (Nat.le_succ e))⟩
 
 /-- The hook with first row of length three and `4*t-2` rows below it. -/
-noncomputable def dyadicHook (t : ℕ) : YoungDiagram := hookDiagram 3 (4*t-2) (by decide)
+def dyadicHook (t : ℕ) : YoungDiagram := hookDiagram 3 (4*t-2) (by decide)
 
 private theorem dyadicHook_primary_data {t : ℕ} (ht : 0 < t) :
     let σ := dyadicHook t
@@ -18757,49 +18759,225 @@ theorem exists_dyadic_hook_subclass_with_many_exact_counts (e r K : ℕ) (hr : O
     exact ⟨And.left, fun hm => ⟨hm,hmatch μ hm⟩⟩
   rwa [heq,Set.ncard_coe_finset,hcard] at hbound
 
-/-- The width-three hook construction cannot match the residue of one at any
-of its full periods, despite providing arbitrarily deep matches near one. -/
-theorem not_tailMatches_one_of_dyadic_hook {t : ℕ} (ht : 0 < t) {μ : YoungDiagram}
+end DyadicHookPeriods
+
+section HookPrimePowerObstruction
+
+private theorem prime_pow_le_of_dvd_consecutive_mul {p j x : ℕ}
+    (hp : p.Prime) (hx : 0 < x) (hd : p^j ∣ x*(x+1)) : p^j ≤ x+1 := by
+  by_cases hpx : p ∣ x
+  · have hp1 : ¬ p ∣ x+1 := by
+      intro h
+      exact hp.not_dvd_one (by simpa only [Nat.add_sub_cancel_left] using Nat.dvd_sub h hpx)
+    have hm := (hp.coprime_iff_not_dvd.mpr hp1).pow_left j
+    exact (Nat.le_of_dvd hx (hm.dvd_of_dvd_mul_right hd)).trans (Nat.le_succ _)
+  · exact Nat.le_of_dvd (Nat.succ_pos _) (((hp.coprime_iff_not_dvd.mpr hpx).pow_left j).dvd_of_dvd_mul_left hd)
+
+private theorem prime_pow_le_of_dvd_two_consecutive_products {p j x y : ℕ}
+    (hp : p.Prime) (hx : 0 < x) (hy : 0 < y) (hd : p^j ∣ (x*(x+1))*(y*(y+1))) :
+    p^j ≤ (x+1)*(y+1) := by
+  obtain ⟨a,b,ha,hb,hab⟩ := dvd_mul.mp hd
+  obtain ⟨i,_,hi⟩ := (Nat.dvd_prime_pow hp).mp (hab.symm ▸ dvd_mul_right a b)
+  obtain ⟨k,_,hk⟩ := (Nat.dvd_prime_pow hp).mp (hab.symm ▸ dvd_mul_left b a)
+  rw [hab]
+  exact Nat.mul_le_mul (hi ▸ prime_pow_le_of_dvd_consecutive_mul hp hx (hi ▸ ha))
+    (hk ▸ prime_pow_le_of_dvd_consecutive_mul hp hy (hk ▸ hb))
+
+private theorem rowColumnCovarianceNumerator_hook (w h : ℕ) (hw : 1 ≤ w) :
+    rowColumnCovarianceNumerator (hookDiagram w h hw) =
+      (subdiagramCount (hookDiagram w h hw):ℤ) + rowColumnMoment (hookDiagram w h hw) := by
+  let σ := hookDiagram w h hw
+  let L := subdiagramCount σ
+  let S := firstRowSum σ
+  let A := firstRowSum σ.transpose
+  let B := rowColumnMoment σ
+  let y := h+1
+  obtain ⟨hL,hS⟩ := hookDiagram_moments w h hw
+  change L = 1+w*y at hL
+  change 2*S = y*w*(w+1) at hS
+  have hA : 2*A = w*y*(y+1) := by
+    dsimp only [A, σ]
+    rw [hookDiagram_transpose]
+    have ha := (hookDiagram_moments (h+1) (w-1) (by omega)).2
+    rw [Nat.sub_add_cancel hw] at ha
+    exact ha
+  have hB : 4*B = w*(w+1)*y*(y+1) := rowColumnMoment_hook w h hw
+  have hprod : S*A = w*y*B := by
+    apply Nat.eq_of_mul_eq_mul_left (by decide : 0 < 4)
+    calc
+      4*(S*A) = (2*S)*(2*A) := by ring
+      _ = (w*y)*(4*B) := by rw [hS,hA,hB]; ring
+      _ = _ := by ring
+  have hprod' : (S:ℤ)*A = (w:ℤ)*y*B := by exact_mod_cast hprod
+  have hL' : (L:ℤ) = 1+(w:ℤ)*y := by exact_mod_cast hL
+  change (L:ℤ)*((B:ℤ)+1)-(S:ℤ)*A = _
+  rw [hL',hprod']
+  ring
+
+/-- If a transposed first-row extension of a hook has a prime-power period and
+matches one, its first two untransposed rows have width two and the prime is three. -/
+private theorem width_eq_two_and_prime_eq_three_of_hook_extension_matches_one
+    {w h W p j : ℕ} (hw : 1 ≤ w) (hW : (hookDiagram w h hw).rowLen 0 ≤ W)
+    (hp : p.Prime)
+    (hq : subdiagramCount (prependRow W (hookDiagram w h hw) hW).transpose = p^j)
+    (hm : tailMatches (prependRow W (hookDiagram w h hw) hW).transpose 1) :
+    w = 2 ∧ W = 2 ∧ p = 3 := by
+  let σ := hookDiagram w h hw
+  let μ := (prependRow W σ hW).transpose
+  let q := subdiagramCount μ
+  have hqpow : q = p^j := hq
+  let L := subdiagramCount σ
+  let S := firstRowSum σ
+  let B := rowColumnMoment σ
+  let y := h+1
+  have hy : 0 < y := Nat.succ_pos h
+  have hww : w ≤ W := by simpa only [hookDiagram,rowLen_prependRow] using hW
+  obtain ⟨hL,hS⟩ := hookDiagram_moments w h hw
+  change L = 1+w*y at hL
+  change 2*S = y*w*(w+1) at hS
+  have hB : 4*B = w*(w+1)*y*(y+1) := rowColumnMoment_hook w h hw
+  have hcov : rowColumnCovarianceNumerator σ = (L:ℤ)+(B:ℤ) :=
+    rowColumnCovarianceNumerator_hook w h hw
+  have hdelta := tailBase_transpose_prependRow_scaled_modEq σ hW
+  change (L:ℤ)*tailBase μ ≡ rowColumnCovarianceNumerator σ [ZMOD (q:ℤ)] at hdelta
+  rw [hcov] at hdelta
+  have hone : (L:ℤ)*(tailBase μ:ℤ) ≡ (L:ℤ) [ZMOD (q:ℤ)] := by
+    simpa only [Int.natCast_one,mul_one] using
+      (Int.natCast_modEq_iff.mpr (show tailBase μ ≡ 1 [MOD q] from hm)).mul_left (L:ℤ)
+  have hmod : (L:ℤ) ≡ (L:ℤ)+(B:ℤ) [ZMOD (q:ℤ)] := hone.symm.trans hdelta
+  have hdB : q ∣ B := Int.natCast_dvd_natCast.mp (by
+    simpa only [add_sub_cancel_left] using Int.modEq_iff_dvd.mp hmod)
+  have hlinear : q+S = (W+1)*L := by
+    dsimp only [q,μ]
+    rw [subdiagramCount_transpose]
+    exact subdiagramCount_prependRow_add_firstRowSum σ hW
+  have hscaled : 2*q+(w+1)*(w*y) = 2*((W+1)*L) := by
+    calc
+      _ = 2*q+2*S := by rw [hS]; ring
+      _ = 2*(q+S) := by ring
+      _ = _ := by rw [hlinear]
+  have hmin : (w+1)*(w*y+2) ≤ 2*q := by
+    have hle := Nat.mul_le_mul_right (2*L) (Nat.succ_le_succ hww)
+    rw [hL] at hle hscaled
+    nlinarith only [hle,hscaled]
+  have hw2 : 2 ≤ w := by
+    by_contra! h
+    have he : w = 1 := by omega
+    have hbound : y+2 ≤ q := by
+      rw [he, one_mul] at hmin
+      change 2*(y+2) ≤ 2*q at hmin
+      omega
+    have hB' : 2*B = y*(y+1) := by
+      apply Nat.eq_of_mul_eq_mul_left (by decide : 0 < 2)
+      rw [← mul_assoc]
+      change 4*B = 2*(y*(y+1))
+      rw [hB, he, one_mul]
+      ring
+    have hdiv : p^j ∣ y*(y+1) := hqpow ▸ hB' ▸ dvd_mul_of_dvd_right hdB 2
+    exact (not_le_of_gt (show y+1 < p^j by rw [← hqpow]; omega))
+      (prime_pow_le_of_dvd_consecutive_mul hp hy hdiv)
+  have hdiv : p^j ∣ (w*(w+1))*(y*(y+1)) := by
+    have h0 : q ∣ 4*B := dvd_mul_of_dvd_right hdB 4
+    rw [hB, mul_assoc (w*(w+1)) y (y+1), hqpow] at h0
+    exact h0
+  have hupper : q ≤ (w+1)*(y+1) := hqpow.symm ▸ prime_pow_le_of_dvd_two_consecutive_products hp hw hy hdiv
+  have hw' : w = 2 := by
+    have he : (w+1)*(w*y+2) ≤ (w+1)*(2*(y+1)) := by
+      exact hmin.trans (by simpa only [mul_left_comm 2] using Nat.mul_le_mul_left 2 hupper)
+    have he' := Nat.le_of_mul_le_mul_left he (Nat.succ_pos w)
+    have hle : w*y ≤ 2*y := by omega
+    exact le_antisymm (Nat.le_of_mul_le_mul_right hle hy) hw2
+  have hq' : q = 3*(y+1) := by simp only [hw'] at hmin hupper; omega
+  have hW' : W = 2 := by
+    have hL' : L = 1+2*y := by rw [hL,hw']
+    have hscale' : 2*(3*L) = 2*((W+1)*L) := by
+      rw [← hscaled,hq',hw',hL']
+      ring
+    have he := Nat.eq_of_mul_eq_mul_left (by decide : 0 < 2) hscale'
+    have hLpos : 0 < L := by rw [hL']; positivity
+    have hW3 := Nat.eq_of_mul_eq_mul_right hLpos he
+    omega
+  have h3 : 3 ∣ p := Nat.prime_three.dvd_of_dvd_pow (hqpow ▸ hq'.symm ▸ dvd_mul_right 3 (y+1))
+  exact ⟨hw',hW',(Nat.prime_dvd_prime_iff_eq Nat.prime_three hp).mp h3 |>.symm⟩
+
+/-- In the width-two case the necessary shape and prime also suffice. -/
+private theorem tailMatches_one_of_width_two_hook_extension_at_ternary_power {h j : ℕ}
+    (hW : (hookDiagram 2 h (by decide)).rowLen 0 ≤ 2)
+    (hq : subdiagramCount (prependRow 2 (hookDiagram 2 h (by decide)) hW).transpose = 3^j) :
+    tailMatches (prependRow 2 (hookDiagram 2 h (by decide)) hW).transpose 1 := by
+  let σ := hookDiagram 2 h (by decide)
+  let μ := (prependRow 2 σ hW).transpose
+  let q := subdiagramCount μ
+  let L := subdiagramCount σ
+  let B := rowColumnMoment σ
+  let y := h+1
+  have hy : 0 < y := Nat.succ_pos h
+  have hqpow : q = 3^j := hq
+  obtain ⟨hL,hS⟩ := hookDiagram_moments 2 h (by decide)
+  change L = 1+2*y at hL
+  change 2*firstRowSum σ = y*2*3 at hS
+  have hqexact : q = 3*(y+1) := by
+    have hc : q+firstRowSum σ = 3*L := by
+      dsimp only [q,μ]
+      rw [subdiagramCount_transpose]
+      exact subdiagramCount_prependRow_add_firstRowSum σ hW
+    omega
+  have hy3 : 3 ∣ y+1 := by
+    have hd : y+1 ∣ 3^j := hqpow ▸ hqexact.symm ▸ dvd_mul_left (y+1) 3
+    obtain ⟨k,_,hk⟩ := (Nat.dvd_prime_pow Nat.prime_three).mp hd
+    have hkpos : k ≠ 0 := by rintro rfl; simp only [pow_zero] at hk; omega
+    rw [hk]
+    exact dvd_pow_self _ hkpos
+  have hLC : (3:ℕ).Coprime L := by
+    apply Nat.prime_three.coprime_iff_not_dvd.mpr
+    intro hd
+    have hd' : 3 ∣ 2*(y+1) := dvd_mul_of_dvd_right hy3 2
+    have he : 2*(y+1) - L = 1 := by rw [hL]; omega
+    exact Nat.prime_three.not_dvd_one (he ▸ Nat.dvd_sub hd' hd)
+  have hB : 4*B = q*(2*y) := by
+    rw [hqexact]
+    have he : 4*B = 2*(2+1)*y*(y+1) := rowColumnMoment_hook 2 h (by decide)
+    rw [he]
+    ring
+  have hdB : q ∣ B := by
+    rw [hqpow]
+    apply ((by decide : (3:ℕ).Coprime 4).pow_left j).dvd_of_dvd_mul_left
+    exact hqpow ▸ hB.symm ▸ dvd_mul_right q (2*y)
+  have hdelta := tailBase_transpose_prependRow_scaled_modEq σ hW
+  change (L:ℤ)*tailBase μ ≡ rowColumnCovarianceNumerator σ [ZMOD (q:ℤ)] at hdelta
+  rw [rowColumnCovarianceNumerator_hook] at hdelta
+  have hcast : (q:ℤ) ∣ (B:ℤ) := Int.natCast_dvd_natCast.mpr hdB
+  have hmod : (L:ℤ)+(B:ℤ) ≡ (L:ℤ) [ZMOD (q:ℤ)] := by
+    simpa only [add_zero] using (Int.modEq_zero_iff_dvd.mpr hcast).add_left (L:ℤ)
+  have hcov : (L:ℤ)*tailBase μ ≡ (L:ℤ)+(B:ℤ) [ZMOD (q:ℤ)] := hdelta
+  have hcop : q.Coprime L := hqpow.symm ▸ hLC.pow_left j
+  exact tailMatches_of_scaled_modEq hcop (hcov.trans hmod) (by simp)
+
+/-- Matching one at a prime-power period characterizes the width-two ternary
+extensions among all transposed first-row extensions of nonempty hooks. -/
+theorem hook_extension_prime_power_matches_one_iff
+    {w h W p j : ℕ} (hw : 1 ≤ w) (hW : (hookDiagram w h hw).rowLen 0 ≤ W)
+    (hp : p.Prime)
+    (hq : subdiagramCount (prependRow W (hookDiagram w h hw) hW).transpose = p^j) :
+    tailMatches (prependRow W (hookDiagram w h hw) hW).transpose 1 ↔
+      w = 2 ∧ W = 2 ∧ p = 3 := by
+  refine ⟨width_eq_two_and_prime_eq_three_of_hook_extension_matches_one hw hW hp hq,?_⟩
+  rintro ⟨rfl,rfl,rfl⟩
+  exact tailMatches_one_of_width_two_hook_extension_at_ternary_power hW hq
+
+end HookPrimePowerObstruction
+
+/-- Power-of-two extensions of the dyadic hook never match the residue of one. -/
+theorem not_tailMatches_one_of_dyadic_hook {t : ℕ} (_ht : 0 < t) {μ : YoungDiagram}
     (hμ : μ ∈ powerPeriodFirstRowTails (dyadicHook t) YoungDiagram.transpose 2 1) :
     ¬ tailMatches μ 1 := by
-  intro hmatch
-  let σ := dyadicHook t
-  let d := 6*t-1
-  let s := 3*(4*t-1)
-  let m := 24*t^2-1
-  obtain ⟨_,hL,hS,hA,_,hZ⟩ := dyadicHook_primary_data ht
-  have hcov := tailBase_primary_power_covariance_modEq σ hL hS hA hμ
-  rw [hZ] at hcov
-  have hcast := (Int.natCast_modEq_iff.mpr
-    (show tailBase μ ≡ 1 [MOD subdiagramCount μ] from hmatch)).mul_left (d:ℤ)
-  have hnum : (d:ℤ) ≡ (m:ℤ) [ZMOD (subdiagramCount μ:ℤ)] := by
-    simpa only [Int.natCast_one,mul_one] using hcast.symm.trans hcov
-  let B := 3*(4*t-1)
-  have hDelta : (m:ℤ)-(d:ℤ) = ((2*(B*t):ℕ):ℤ) := by
-    dsimp only [m,d,B]
-    rw [Nat.cast_sub (by exact Nat.succ_le_of_lt (by positivity) : 1 ≤ 24*t^2),Nat.cast_sub (by omega : 1 ≤ 6*t)]
-    push_cast [Nat.cast_sub (by omega : 1 ≤ 4*t)]
-    ring
-  have hdiv : subdiagramCount μ ∣ 2*(B*t) := by
-    have hh := Int.modEq_iff_dvd.mp hnum
-    rw [hDelta] at hh
-    exact Int.natCast_dvd_natCast.mp hh
-  obtain ⟨w,hw,hshape,e,hq⟩ := hμ
-  have hsize : t < 2^e := by
-    have hw3 : 3 ≤ w := by simpa only [σ,dyadicHook,hookDiagram,rowLen_prependRow] using hw
-    have hc := subdiagramCount_prependRow_add_firstRowSum σ hw
-    have hpre : subdiagramCount (prependRow w σ hw) = 2^1*2^e :=
-      (subdiagramCount_transpose _).symm.trans (hshape ▸ hq)
-    rw [hpre,hL,hS,pow_one,← mul_add,mul_comm (w+1) (2*d),mul_assoc] at hc
-    have he := Nat.eq_of_mul_eq_mul_left (by decide : 0 < 2) hc
-    have hle : 4*d ≤ d*(w+1) := by rw [mul_comm 4]; exact Nat.mul_le_mul_left _ (by omega)
-    dsimp only [d,s] at he hle
-    omega
-  have hcop : (2:ℕ).Coprime B := Nat.prime_two.coprime_iff_not_dvd.mpr (by dsimp only [B]; omega)
-  have hpart : 2^e ∣ B*t := by
-    rw [hq,pow_one] at hdiv
-    exact (mul_dvd_mul_iff_left (by decide : (2:ℕ) ≠ 0)).mp hdiv
-  exact (not_le_of_gt hsize) (Nat.le_of_dvd ht ((hcop.pow_left e).dvd_of_dvd_mul_left hpart))
+  obtain ⟨w,hw,rfl,e,hq⟩ := hμ
+  have he : subdiagramCount (prependRow w (dyadicHook t) hw).transpose = 2^(1+e) := by
+    rw [pow_add]
+    exact hq
+  intro hm
+  have hc := (hook_extension_prime_power_matches_one_iff (w := 3) (h := 4*t-2)
+    (by decide) hw Nat.prime_two he).mp hm
+  omega
 
-end DyadicHookPeriods
 end A116473FirstRow
