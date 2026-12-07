@@ -3324,39 +3324,39 @@ private theorem profile_agreesAt_lcm (R : ResidueProfile) {a m k : ℕ} {z : ℤ
   exact Int.modEq_and_modEq_iff_modEq_lcm.mp ⟨(hm'.mul_left (a : ℤ)).trans h₁,
     (hk'.mul_left (a : ℤ)).trans h₂⟩
 
-private theorem profile_unbounded_agreesAt_period_one (R : ResidueProfile) (a w B : ℕ) (z : ℤ)
-    (hw : 0 < w)
-    (h : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ m.Coprime w ∧ R.agreesAt a z m) :
-    ∃ d : ℕ, B < d ∧ 1 < d ∧ d ≡ 1 [MOD w] ∧ R.agreesAt a z d := by
+private theorem unbounded_divisor_family_period_one (D : Set ℕ) (w B : ℕ)
+    (hw : 0 < w) (h1 : 1 ∈ D)
+    (hlcm : ∀ {a b : ℕ}, a ∈ D → b ∈ D → a.lcm b ∈ D)
+    (hdvd : ∀ {a b : ℕ}, a ∣ b → b ∈ D → a ∈ D)
+    (h : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ m.Coprime w ∧ m ∈ D) :
+    ∃ d : ℕ, B < d ∧ 1 < d ∧ d ≡ 1 [MOD w] ∧ d ∈ D := by
   choose next hnext using h
   let M : ℕ → ℕ := Nat.rec 1 fun _ m => m.lcm (next ((B + 2) * m))
-  have hM (i : ℕ) : 0 < M i ∧ (M i).Coprime w ∧ R.agreesAt a z (M i) := by
+  have hM (i : ℕ) : 0 < M i ∧ (M i).Coprime w ∧ M i ∈ D := by
     induction i with
-    | zero => simp [M, ResidueProfile.agreesAt, Int.modEq_one]
+    | zero => exact ⟨Nat.zero_lt_one,Nat.coprime_one_left _,h1⟩
     | succ i ih =>
       let x := M i
       let y := next ((B + 2) * x)
       have hy : 0 < y := (Nat.zero_le _).trans_lt (hnext _).1
       have hc : (x * y).Coprime w := Nat.coprime_mul_iff_left.mpr ⟨ih.2.1, (hnext _).2.1⟩
-      refine ⟨Nat.lcm_pos ih.1 hy, hc.coprime_dvd_left (Nat.lcm_dvd_mul _ _), ?_⟩
-      exact profile_agreesAt_lcm R ih.1 hy ih.2.2 (hnext _).2.2
-  have hstep (i : ℕ) : (B + 2) * M i < M (i + 1) := by
-    have hp : 0 < M (i + 1) := (hM (i + 1)).1
-    exact (hnext _).1.trans_le (Nat.le_of_dvd hp (Nat.dvd_lcm_right _ _))
+      exact ⟨Nat.lcm_pos ih.1 hy, hc.coprime_dvd_left (Nat.lcm_dvd_mul _ _),
+        hlcm ih.2.2 (hnext _).2.2⟩
+  have hstep (i : ℕ) : (B + 2) * M i < M (i + 1) :=
+    (hnext _).1.trans_le (Nat.le_of_dvd (hM (i+1)).1 (Nat.dvd_lcm_right _ _))
   have hmono : StrictMono M := by
     apply strictMono_nat_of_lt_succ
     intro i
     have hl : M i ≤ (B + 2) * M i := by
       simpa only [Nat.one_mul] using Nat.mul_le_mul_right (M i) (show 1 ≤ B + 2 by omega)
     exact hl.trans_lt (hstep i)
-  have hdvd {i j : ℕ} (hij : i ≤ j) : M i ∣ M j := by
+  have hchain {i j : ℕ} (hij : i ≤ j) : M i ∣ M j := by
     induction j, hij using Nat.le_induction with
     | base => exact dvd_rfl
     | succ j hj ih => exact ih.trans (Nat.dvd_lcm_left _ _)
-  obtain ⟨i, j, hij, heq⟩ :=
-    (Set.finite_lt_nat w).exists_lt_map_eq_of_forall_mem
-      (f := fun i => M i % w) (fun _ => Nat.mod_lt _ hw)
-  obtain ⟨d, hd⟩ := hdvd hij.le
+  obtain ⟨i,j,hij,heq⟩ := (Set.finite_lt_nat w).exists_lt_map_eq_of_forall_mem
+    (f := fun i => M i % w) (fun _ => Nat.mod_lt _ hw)
+  obtain ⟨d,hd⟩ := hchain hij.le
   have hlarge : B + 2 < d := by
     have hlt := (hstep i).trans_le (hmono.monotone (Nat.succ_le_of_lt hij))
     rw [hd, mul_comm (B + 2)] at hlt
@@ -3365,8 +3365,22 @@ private theorem profile_unbounded_agreesAt_period_one (R : ResidueProfile) (a w 
     apply Nat.ModEq.cancel_left_of_coprime (hM i).2.1.symm
     rw [← hd, Nat.mul_one]
     exact heq.symm
-  have hs := profile_agreesAt_of_dvd R (hM j).1 (show 0 < d by omega) (hd ▸ dvd_mul_left d (M i)) (hM j).2.2
-  exact ⟨d, by omega, by omega, hone, hs⟩
+  exact ⟨d,by omega,by omega,hone,hdvd (hd ▸ dvd_mul_left d (M i)) (hM j).2.2⟩
+
+private theorem profile_unbounded_agreesAt_period_one (R : ResidueProfile) (a w B : ℕ) (z : ℤ)
+    (hw : 0 < w)
+    (h : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ m.Coprime w ∧ R.agreesAt a z m) :
+    ∃ d : ℕ, B < d ∧ 1 < d ∧ d ≡ 1 [MOD w] ∧ R.agreesAt a z d := by
+  let D : Set ℕ := {m | 0 < m ∧ R.agreesAt a z m}
+  have h1 : 1 ∈ D := ⟨Nat.zero_lt_one,Int.modEq_one⟩
+  have hlcm {m n : ℕ} (hm : m ∈ D) (hn : n ∈ D) : m.lcm n ∈ D :=
+    ⟨Nat.lcm_pos hm.1 hn.1, profile_agreesAt_lcm R hm.1 hn.1 hm.2 hn.2⟩
+  have hdvd {m n : ℕ} (hd : m ∣ n) (hn : n ∈ D) : m ∈ D :=
+    let hm := Nat.pos_of_dvd_of_pos hd hn.1
+    ⟨hm, profile_agreesAt_of_dvd R hn.1 hm hd hn.2⟩
+  obtain ⟨d,hBd,hd,hone,hm⟩ := unbounded_divisor_family_period_one D w B hw h1 hlcm hdvd
+    (fun B => let ⟨m,hBm,hcop,hm⟩ := h B; ⟨m,hBm,hcop,Nat.zero_lt_of_lt hBm,hm⟩)
+  exact ⟨d,hBd,hd,hone,hm.2⟩
 
 private theorem profile_unbounded_agreement_period_one (R : ResidueProfile) (a z w B : ℕ)
     (hw : 0 < w)
@@ -20739,5 +20753,247 @@ theorem exists_prime_sequence_with_growing_cubic_arms_and_coefficients :
   exact ⟨f,fun i => ⟨hf i,hp i,hm i,hg i⟩⟩
 
 end CubicDivisorFormula
+
+section MersenneLift
+
+private theorem exists_large_coprime_of_infinite_pairwise (S : Set ℕ)
+    (hS : S.Infinite) (hpair : S.Pairwise Nat.Coprime) {w : ℕ} (hw : 0 < w) (B : ℕ) :
+    ∃ x ∈ S, B < x ∧ x.Coprime w := by
+  classical
+  let bad := {x ∈ S | ¬x.Coprime w}
+  have hfinite : bad.Finite := by
+    apply ((w.primeFactors.finite_toSet).biUnion
+      (t := fun p => {x ∈ S | p ∣ x}) fun p hp => ?_).subset
+    · intro x hx
+      obtain ⟨p,hp,hpx,hpw⟩ := Nat.Prime.not_coprime_iff_dvd.mp hx.2
+      exact Set.mem_iUnion₂.mpr ⟨p,Nat.mem_primeFactors.mpr ⟨hp,hpw,hw.ne'⟩,hx.1,hpx⟩
+    · have hprime := (Nat.mem_primeFactors.mp hp).1
+      apply Set.Subsingleton.finite
+      rintro x ⟨hx,hpx⟩ y ⟨hy,hpy⟩
+      by_contra hxy
+      exact (Nat.Prime.not_coprime_iff_dvd.mpr ⟨p,hprime,hpx,hpy⟩) (hpair hx hy hxy)
+  obtain ⟨x,hx,hBx⟩ := (hS.sdiff hfinite).exists_gt B
+  exact ⟨x,hx.1,hBx,by by_contra h; exact hx.2 ⟨hx.1,h⟩⟩
+
+private def binaryPrimePowerFactor (p j : ℕ) : ℕ :=
+  ∑ k ∈ Finset.range p, ((2:ℕ)^(p^j))^k
+
+private theorem binaryPrimePowerFactor_mul (p j : ℕ) :
+    binaryPrimePowerFactor p j * (2^(p^j)-1) = 2^(p^(j+1))-1 := by
+  let x := (2:ℕ)^(p^j)
+  have hx : 1 ≤ x := Nat.one_le_pow _ _ (by decide)
+  have h := geom_sum_mul_add (x-1) p
+  rw [Nat.sub_add_cancel hx] at h
+  change (∑ k ∈ Finset.range p, x^k)*(x-1) = _
+  calc
+    _ = x^p-1 := by omega
+    _ = 2^(p^(j+1))-1 := by rw [pow_succ, pow_mul]
+
+private theorem binaryPrimePowerFactor_coprime {p : ℕ} (hp : p.Prime) :
+    Pairwise fun i j => (binaryPrimePowerFactor p i).Coprime (binaryPrimePowerFactor p j) := by
+  suffices h : ∀ {i j : ℕ}, i < j →
+      (binaryPrimePowerFactor p i).Coprime (binaryPrimePowerFactor p j) from
+    fun i j hne => (lt_or_gt_of_ne hne).elim h fun h' => (h h').symm
+  intro i j hij
+  by_contra hc
+  obtain ⟨q,hq,hqi,hqj⟩ := Nat.Prime.not_coprime_iff_dvd.mp hc
+  have hpow : q ∣ 2^(p^j)-1 := by
+    apply (hqi.trans ?_).trans (Nat.pow_sub_one_dvd_pow_sub_one 2
+      (Nat.pow_dvd_pow p (Nat.succ_le_of_lt hij)))
+    rw [← binaryPrimePowerFactor_mul]
+    exact dvd_mul_right _ _
+  have hbase : 2^(p^j) ≡ 1 [MOD q] :=
+    (Nat.modEq_iff_dvd' (Nat.one_le_pow _ _ (by decide))).mpr hpow |>.symm
+  have hsum : binaryPrimePowerFactor p j ≡ p [MOD q] := by
+    have h := Nat.ModEq.sum (s := Finset.range p) (fun k _ => hbase.pow k)
+    rw [show (∑ k ∈ Finset.range p, (1:ℕ)^k)=p by simp] at h
+    exact h
+  have hqp : q ∣ p :=
+    Nat.modEq_zero_iff_dvd.mp (hsum.symm.trans (Nat.modEq_zero_iff_dvd.mpr hqj))
+  have hqeq := (Nat.prime_dvd_prime_iff_eq hq hp).mp hqp
+  subst q
+  let : Fact p.Prime := ⟨hp⟩
+  have hpmod : 2^(p^j) ≡ 2 [MOD p] := (ZMod.natCast_eq_natCast_iff _ _ _).mp (by
+    push_cast
+    exact ZMod.pow_card_pow (2 : ZMod p))
+  have h21 : 2 ≡ 1 [MOD p] := hpmod.symm.trans hbase
+  have hdiv := (Nat.modEq_iff_dvd' (by decide : 1 ≤ 2)).mp h21.symm
+  exact hp.not_dvd_one (by simpa only [Nat.reduceSub] using hdiv)
+
+private theorem tendsto_binaryPrimePowerFactor {p : ℕ} (hp : p.Prime) :
+    Filter.Tendsto (binaryPrimePowerFactor p) Filter.atTop Filter.atTop := by
+  refine Filter.tendsto_atTop_atTop.mpr fun B => ⟨B,fun j hj => ?_⟩
+  have hmem : 1 ∈ Finset.range p := Finset.mem_range.mpr hp.one_lt
+  have hsum := Finset.single_le_sum (f := fun k => ((2:ℕ)^(p^j))^k)
+    (fun k _ => Nat.zero_le _) hmem
+  rw [pow_one] at hsum
+  exact hj.trans ((Nat.lt_pow_self hp.one_lt).le.trans
+    ((Nat.lt_pow_self (by decide : 1 < (2:ℕ))).le.trans hsum))
+
+/-- Unbounded exponent moduli closed under taking divisors supply arbitrarily
+large divisors of Mersenne numbers that avoid any fixed prime support. -/
+theorem exists_large_coprime_mersenne_divisor (S : Set ℕ)
+    (hdown : ∀ {d m : ℕ}, d ∣ m → m ∈ S → d ∈ S)
+    (hS : ∀ B : ℕ, ∃ m ∈ S, B < m) {w : ℕ} (hw : 0 < w) (B : ℕ) :
+    ∃ m ∈ S, 0 < m ∧ ∃ q, B < q ∧ q.Coprime w ∧ q ∣ 2^m-1 := by
+  classical
+  let P : Set ℕ := {p | p.Prime ∧ p ∈ S}
+  by_cases hP : P.Infinite
+  · let T := (fun p : ℕ => (2:ℕ)^p-1) '' P
+    have hinj : Function.Injective (fun p : ℕ => (2:ℕ)^p-1) := by
+      intro a b h
+      have ha : 0 < (2:ℕ)^a := by positivity
+      have hb : 0 < (2:ℕ)^b := by positivity
+      change 2^a-1=2^b-1 at h
+      have he : (2:ℕ)^a = 2^b := by omega
+      exact Nat.pow_right_injective (by decide : 1 < (2:ℕ)) he
+    have hpair : T.Pairwise Nat.Coprime := by
+      rintro _ ⟨p,hp,rfl⟩ _ ⟨q,hq,rfl⟩ hne
+      have hpq : p ≠ q := fun h => hne (congrArg (fun p : ℕ => (2:ℕ)^p-1) h)
+      have hgcd := (Nat.coprime_primes hp.1 hq.1).mpr hpq
+      change Nat.gcd (2^p-1) (2^q-1)=1
+      rw [Nat.pow_sub_one_gcd_pow_sub_one,hgcd.gcd_eq_one]
+      decide
+    obtain ⟨q,⟨p,hp,rfl⟩,hlt,hcop⟩ :=
+      exists_large_coprime_of_infinite_pairwise T (hP.image hinj.injOn) hpair hw B
+    exact ⟨p,hp.2,hp.1.pos,_,hlt,hcop,dvd_rfl⟩
+  · by_cases hpow : ∃ p : ℕ, p.Prime ∧ ∀ j, p^j ∈ S
+    · obtain ⟨p,hp,hmem⟩ := hpow
+      let T := Set.range (binaryPrimePowerFactor p)
+      have hT : T.Infinite := by
+        intro hf
+        obtain ⟨M,hM⟩ := hf.bddAbove
+        obtain ⟨j,hj⟩ := (Filter.tendsto_atTop_atTop.mp (tendsto_binaryPrimePowerFactor hp)) (M+1)
+        exact (Nat.not_succ_le_self M) ((hj j le_rfl).trans (hM (Set.mem_range_self j)))
+      have hpair : T.Pairwise Nat.Coprime := by
+        rintro _ ⟨i,rfl⟩ _ ⟨j,rfl⟩ hne
+        exact binaryPrimePowerFactor_coprime hp (fun h => hne (congrArg _ h))
+      obtain ⟨_,⟨j,rfl⟩,hlt,hcop⟩ :=
+        exists_large_coprime_of_infinite_pairwise T hT hpair hw B
+      refine ⟨p^(j+1),hmem _,pow_pos hp.pos _,_,hlt,hcop,?_⟩
+      rw [← binaryPrimePowerFactor_mul]
+      exact dvd_mul_right _ _
+    · push Not at hpow
+      have hbound (p : ℕ) : ∃ j, p.Prime → p^j ∉ S := by
+        by_cases hp : p.Prime
+        · obtain ⟨j,hj⟩ := hpow p hp
+          exact ⟨j,fun _ => hj⟩
+        · exact ⟨0,fun h => (hp h).elim⟩
+      choose cap hcap using hbound
+      let hfin := Set.not_infinite.mp hP
+      let F := hfin.toFinset
+      let C := ∏ p ∈ F, p^(cap p)
+      have hle (m : ℕ) (hm : m ∈ S) (hm0 : 0 < m) : m ≤ C := by
+        have hmF : m.primeFactors ⊆ F := by
+          intro p hp
+          obtain ⟨hprime,hpm,_⟩ := Nat.mem_primeFactors.mp hp
+          exact hfin.mem_toFinset.mpr ⟨hprime,hdown hpm hm⟩
+        have hcap' (p : ℕ) (hp : p ∈ m.primeFactors) : m.factorization p ≤ cap p := by
+          by_contra! h
+          have hd : p^(cap p) ∣ m := (Nat.pow_dvd_pow p h.le).trans (Nat.ordProj_dvd m p)
+          exact hcap p (Nat.mem_primeFactors.mp hp).1 (hdown hd hm)
+        calc
+          m = ∏ p ∈ m.primeFactors, p^(m.factorization p) :=
+            Nat.prod_primeFactors_pow_factorization hm0.ne'
+          _ ≤ ∏ p ∈ m.primeFactors, p^(cap p) := Finset.prod_le_prod'
+            (fun p hp => Nat.pow_le_pow_right (Nat.mem_primeFactors.mp hp).1.pos (hcap' p hp))
+          _ ≤ C := Finset.prod_le_prod_of_subset_of_one_le' hmF fun p hp _ =>
+            Nat.one_le_pow _ _ (hfin.mem_toFinset.mp hp).1.pos
+      obtain ⟨m,hm,hmC⟩ := hS C
+      exact False.elim (hmC.not_ge (hle m hm (Nat.zero_lt_of_lt hmC)))
+
+
+open Filter in
+/-- Eventual agreement with a positive integer on unbounded moduli coprime
+to its hook width forces growth of exact counting fibers. -/
+theorem tendsto_fiber_of_unbounded_eventual_positive_agreement
+    {ι : Type*} {l : Filter ι} {f : ι → ℕ} {z : ℕ}
+    (hz : 0 < z) (hf : Tendsto f l atTop)
+    (h : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ m.Coprime (2*z-1) ∧
+      ∀ᶠ i in l, f i ≡ z [MOD m]) :
+    Tendsto (fun i => Set.ncard {μ : YoungDiagram | subdiagramCount μ = f i}) l atTop := by
+  let D : Set ℕ := {m | ∀ᶠ i in l, f i ≡ z [MOD m]}
+  have hD1 : 1 ∈ D := Filter.Eventually.of_forall (fun _ => Nat.modEq_one)
+  have hDl {a b : ℕ} (ha : a ∈ D) (hb : b ∈ D) : a.lcm b ∈ D :=
+    (ha.and hb).mono fun _ h => Nat.mod_lcm h.1 h.2
+  have hDd {a b : ℕ} (ha : a ∣ b) (hb : b ∈ D) : a ∈ D :=
+    hb.mono fun _ hb => hb.of_dvd ha
+  let s : Set YoungDiagram := {μ | ∀ᶠ i in l, tailMatches μ (f i)}
+  have hs : s.Infinite := by
+    intro hfin
+    obtain ⟨B,hB⟩ := (hfin.image subdiagramCount).bddAbove
+    obtain ⟨m,hm,hm1,hone,hmem⟩ :=
+      unbounded_divisor_family_period_one D (2*z-1) B (by omega) hD1 hDl hDd h
+    have hd := (Nat.modEq_iff_dvd' hm1.le).mp hone.symm
+    let R := integerResidueProfile (z:ℤ)
+    have hR : R.value m = z%m := by
+      change ((z:ℤ)%(m:ℤ)).toNat = _
+      rw [← Int.natCast_mod,Int.toNat_natCast]
+    obtain ⟨μ,hμ,hr⟩ := exists_matching_hook_of_integer_period R hm1 hz hd hR
+    have htail : tailBase μ ≡ z [MOD subdiagramCount μ] := by
+      change tailBase μ % subdiagramCount μ = R.value (subdiagramCount μ) at hr
+      rw [hμ,hR] at hr
+      rwa [hμ]
+    have hh : μ ∈ s := hmem.mono fun _ hmod => htail.trans (hμ ▸ hmod.symm)
+    exact (not_le_of_gt (hμ ▸ hm)) (hB (Set.mem_image_of_mem subdiagramCount hh))
+  exact tendsto_fiber_of_eventual_tail_matches hs hf (fun _ h => h)
+
+private theorem two_pow_modEq_of_exponent_modEq {u v m q : ℕ}
+    (hr : u ≡ v [MOD m]) (hq : q ∣ 2^m-1) :
+    2^u ≡ 2^v [MOD q] := by
+  have hbase : 2^m ≡ 1 [MOD q] :=
+    ((Nat.modEq_iff_dvd' (Nat.one_le_pow _ _ (by decide))).mpr hq).symm
+  have hpow (a : ℕ) : 2^a ≡ 2^(a%m) [MOD q] := by
+    conv_lhs => rw [← Nat.mod_add_div a m, pow_add, pow_mul]
+    simpa only [one_pow,mul_one] using (hbase.pow (a/m)).mul_left (2^(a%m))
+  exact (hpow u).trans ((show u % m=v % m from hr) ▸ (hpow v).symm)
+
+open Filter in
+/-- A growing affine function of a power of two has growing exact fibers
+if its exponents eventually agree with a fixed nonnegative exponent at
+unbounded moduli and the corresponding affine value is positive. -/
+theorem tendsto_fiber_of_affine_binary_exponent_agreement
+    {ι : Type*} {l : Filter ι} {e f : ι → ℕ} {r A b c z : ℕ}
+    (hz : 0 < z) (hz' : z+c=A*2^r+b) (hf : Tendsto f l atTop)
+    (hshape : ∀ᶠ i in l, f i+c=A*2^(e i)+b)
+    (hagr : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ ∀ᶠ i in l, e i ≡ r [MOD m]) :
+    Tendsto (fun i => Set.ncard {μ : YoungDiagram | subdiagramCount μ = f i}) l atTop := by
+  let S : Set ℕ := {m | ∀ᶠ i in l, e i ≡ r [MOD m]}
+  have hdown {d m : ℕ} (hd : d ∣ m) (hm : m ∈ S) : d ∈ S :=
+    hm.mono fun _ h => h.of_dvd hd
+  apply tendsto_fiber_of_unbounded_eventual_positive_agreement hz hf
+  intro B
+  obtain ⟨m,hm,_,q,hq,hcop,hdiv⟩ := exists_large_coprime_mersenne_divisor
+    S hdown (fun B => let ⟨m,hB,he⟩ := hagr B; ⟨m,he,hB⟩) (by omega : 0 < 2*z-1) B
+  refine ⟨q,hq,hcop,?_⟩
+  filter_upwards [hm,hshape] with i he hs
+  have hmod := ((two_pow_modEq_of_exponent_modEq he hdiv).mul_left A).add_right b
+  rw [← hs, ← hz'] at hmod
+  exact Nat.ModEq.add_right_cancel' c hmod
+
+open Filter in
+/-- Unbounded exponent agreement with any fixed nonnegative integer forces
+pointwise fiber growth for powers of two. -/
+theorem tendsto_fiber_along_two_powers_of_unbounded_exponent_agreement
+    {ι : Type*} {l : Filter ι} {e : ι → ℕ} {r : ℕ}
+    (he : Tendsto e l atTop)
+    (h : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ ∀ᶠ i in l, e i ≡ r [MOD m]) :
+    Tendsto (fun i => Set.ncard {μ : YoungDiagram | subdiagramCount μ = 2^(e i)}) l atTop := by
+  have hpow : Tendsto (fun j : ℕ => (2:ℕ)^j) atTop atTop :=
+    tendsto_atTop_atTop.mpr fun B => ⟨B,fun _ hj => hj.trans (Nat.lt_pow_self (by decide)).le⟩
+  exact tendsto_fiber_of_affine_binary_exponent_agreement (z := 2^r) (pow_pos (by decide) r)
+    (A := 1) (b := 0) (c := 0) (by simp) (hpow.comp he) (Eventually.of_forall fun _ => by simp) h
+
+open Filter in
+/-- Each individual prime-adic exponent component, when it converges to
+a nonnegative integer, suffices for growth along powers of two. -/
+theorem tendsto_fiber_along_two_powers_of_local_exponent
+    {ι : Type*} {l : Filter ι} {e : ι → ℕ} {p r : ℕ} (hp : 1 < p)
+    (he : Tendsto e l atTop) (h : ∀ j : ℕ, ∀ᶠ i in l, e i ≡ r [MOD p^j]) :
+    Tendsto (fun i => Set.ncard {μ : YoungDiagram | subdiagramCount μ = 2^(e i)}) l atTop :=
+  tendsto_fiber_along_two_powers_of_unbounded_exponent_agreement he
+    fun B => ⟨p^B,Nat.lt_pow_self hp,h B⟩
+
+end MersenneLift
 
 end A116473FirstRow
