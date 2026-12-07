@@ -18980,4 +18980,123 @@ theorem not_tailMatches_one_of_dyadic_hook {t : ℕ} (_ht : 0 < t) {μ : YoungDi
     (by decide) hw Nat.prime_two he).mp hm
   omega
 
+
+section UnboundedRankPrimePowerPeriods
+
+private theorem exists_large_square_width_with_prime_dvd_binomial {p : ℕ}
+    (hp : p.Prime) (r : ℕ) : ∃ N > r+1, p ∣ (2*N-1).choose N := by
+  let : Fact p.Prime := ⟨hp⟩
+  by_cases htwo : p = 2
+  · subst p
+    let N := 4*r+3
+    have h₁ := Choose.choose_modEq_choose_mod_mul_choose_div_nat (n := 2*N-1) (k := N) (p := 2)
+    have h₂ := Choose.choose_modEq_choose_mod_mul_choose_div_nat (n := (2*N-1)/2) (k := N/2) (p := 2)
+    have ha : (2*N-1)%2 = 1 := by dsimp only [N]; omega
+    have hb : N%2 = 1 := by dsimp only [N]; omega
+    have hc : ((2*N-1)/2)%2 = 0 := by dsimp only [N]; omega
+    have hd : (N/2)%2 = 1 := by dsimp only [N]; omega
+    rw [ha,hb,Nat.choose_self,one_mul] at h₁
+    rw [hc,hd,Nat.choose_eq_zero_of_lt (by decide : 0 < 1),zero_mul] at h₂
+    exact ⟨N,by dsimp only [N]; omega,Nat.modEq_zero_iff_dvd.mp (h₁.trans h₂)⟩
+  · have hp3 : 3 ≤ p := by have := hp.two_le; omega
+    let N := (r+1)*p+(p-1)
+    have hN : r+1 < N := by
+      have he : r+1 ≤ (r+1)*p := Nat.le_mul_of_pos_right _ hp.pos
+      dsimp only [N]
+      omega
+    have ha : (2*N-1)%p = p-3 := by
+      have he : 2*N-1 = (2*(r+1)+1)*p+(p-3) := by
+        calc
+          _ = 2*((r+1)*p)+p+(p-3) := by dsimp only [N]; rw [Nat.mul_add]; omega
+          _ = _ := by ring
+      rw [he,Nat.mul_add_mod_self_right,Nat.mod_eq_of_lt (by omega : p-3 < p)]
+    have hb : N%p = p-1 := by
+      dsimp only [N]
+      rw [Nat.mul_add_mod_self_right,Nat.mod_eq_of_lt (by omega : p-1 < p)]
+    have h := Choose.choose_modEq_choose_mod_mul_choose_div_nat (n := 2*N-1) (k := N) (p := p)
+    rw [ha,hb,Nat.choose_eq_zero_of_lt (by omega : p-3 < p-1),zero_mul] at h
+    exact ⟨N,hN,Nat.modEq_zero_iff_dvd.mp h⟩
+
+private theorem clippedSquare_count_eq_twice_col_count_add_one {w : ℕ} (hw : 0 < w) :
+    subdiagramCount (clippedRectangle w w) =
+      2*subdiagramCount (dropFirstCol (clippedRectangle w w))+1 := by
+  have hcol : dropFirstCol (clippedRectangle w w) = clippedRectangle (w-1) w := by
+    conv_lhs => arg 1; arg 1; rw [← Nat.sub_add_cancel hw]
+    exact dropFirstCol_clippedRectangle _ _
+  have hL := clippedRectangle_count_add_one w w
+  have hU := clippedRectangle_count_add_one (w-1) w
+  rw [rectangle_count] at hL hU
+  rw [Nat.sub_add_cancel hw] at hU
+  have hbin : (w+1+(w+1)).choose (w+1) = 2*(w+(w+1)).choose (w+1) := by
+    rw [show w+1+(w+1) = (w+(w+1))+1 by omega,Nat.choose_succ_succ]
+    have hsym := Nat.choose_symm_add (a := w) (b := w+1)
+    rw [hsym, two_mul]
+  rw [hbin,← hU] at hL
+  rw [hcol]
+  omega
+
+private theorem durfeeRank_extendCol_clippedSquare {w b : ℕ} (hw : 0 < w) :
+    durfeeRank (extendCol (clippedRectangle w w) b) = w := by
+  apply le_antisymm
+  · by_contra! h
+    have he := (mem_diag_iff_lt_durfeeRank _ w).mpr h
+    rcases mem_extendCol.mp he with hm | hz
+    · exact (mem_clippedRectangle.mp hm).1 rfl
+    · exact hw.ne' hz.1
+  · have he : (w-1,w-1) ∈ extendCol (clippedRectangle w w) b := by
+      apply mem_extendCol.mpr
+      exact Or.inl (mem_clippedRectangle.mpr ⟨by intro he; have := congrArg Prod.fst he; omega,
+        by omega,by omega⟩)
+    have hn := (mem_diag_iff_lt_durfeeRank _ (w-1)).mp he
+    omega
+
+/-- For each prime, clipped squares with a lengthened first column yield
+arbitrarily high Durfee ranks at arbitrarily large powers of that prime.
+At each chosen rank, all sufficiently large exponents in one arithmetic
+progression are attained. -/
+theorem exists_rank_with_col_extensions_at_prime_powers {p : ℕ} (hp : p.Prime) (r : ℕ) :
+    ∃ w > r, ∃ d > 0, ∃ E : ℕ, ∀ j ≥ E, ∃ b : ℕ,
+      subdiagramCount (extendCol (clippedRectangle w w) b) = p^(d*j) ∧
+      durfeeRank (extendCol (clippedRectangle w w) b) = w := by
+  obtain ⟨N,hN,hbin⟩ := exists_large_square_width_with_prime_dvd_binomial hp r
+  let w := N-1
+  have hw : 0 < w := by dsimp only [w]; omega
+  have hwN : w+1=N := by dsimp only [w]; omega
+  let μ := clippedRectangle w w
+  let U := subdiagramCount (dropFirstCol μ)
+  have hU : 0 < U := count_pos _
+  have hUeq : U+1 = (2*N-1).choose N := by
+    have hcol : dropFirstCol μ = clippedRectangle (w-1) w := by
+      change dropFirstCol (clippedRectangle w w) = _
+      conv_lhs => arg 1; arg 1; rw [← Nat.sub_add_cancel hw]
+      exact dropFirstCol_clippedRectangle _ _
+    dsimp only [U]
+    rw [hcol,clippedRectangle_count_add_one,rectangle_count,Nat.sub_add_cancel hw,hwN,
+      show w+N = 2*N-1 by omega]
+  have hcop : p.Coprime U := by
+    apply hp.coprime_iff_not_dvd.mpr
+    intro he
+    have hf := Nat.dvd_sub (hUeq ▸ hbin) he
+    rw [show U+1-U=1 by omega] at hf
+    exact hp.not_dvd_one hf
+  let d := U.totient
+  have hd : 0 < d := Nat.totient_pos.mpr hU
+  refine ⟨w,by dsimp only [w]; omega,d,hd,2*U+1,?_⟩
+  intro j hj
+  have hE : 2*U+1 ≤ d*j := hj.trans (Nat.le_mul_of_pos_left _ hd)
+  have hlarge : 2*U+1 ≤ p^(d*j) := hE.trans (Nat.lt_pow_self hp.one_lt).le
+  have hq : p^(d*j) ≡ 1 [MOD U] := by
+    rw [pow_mul]
+    simpa only [one_pow] using (Nat.ModEq.pow_totient hcop).pow j
+  have hbase : 2*U+1 ≡ 1 [MOD U] := by
+    simpa only [add_comm] using modEq_add_mul_right 1 2 U
+  obtain ⟨b,hb⟩ := (Nat.modEq_iff_dvd' hlarge).mp (hbase.trans hq.symm)
+  refine ⟨b,?_,durfeeRank_extendCol_clippedSquare hw⟩
+  rw [subdiagramCount_extendCol,clippedSquare_count_eq_twice_col_count_add_one hw]
+  change 2*U+1+b*U = p^(d*j)
+  rw [mul_comm b U]
+  omega
+
+end UnboundedRankPrimePowerPeriods
+
 end A116473FirstRow
