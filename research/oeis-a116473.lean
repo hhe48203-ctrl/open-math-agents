@@ -17291,6 +17291,235 @@ theorem exists_large_prime_with_many_diagrams_in_class {M z : ℕ} (hM : 0 < M)
 
 end CompleteRowRefinement
 
+section RectangularPrimaryPeriods
+
+private theorem rectangle_transpose_eq_rectangle (w h : ℕ) :
+    (rectangle w h).transpose = rectangle h w := by
+  apply SetLike.ext
+  rintro ⟨i,j⟩
+  simp only [rectangle,YoungDiagram.mem_transpose,Prod.swap_prod_mk,mem_replicated_rows,and_comm]
+
+private theorem rectangle_covariance_scaled (w h : ℕ) :
+    ((w:ℤ)+1)*((h:ℤ)+1)*rowColumnCovarianceNumerator (rectangle w h) =
+      ((w:ℤ)+(h:ℤ)+1)*(subdiagramCount (rectangle w h):ℤ)^2 := by
+  let ν := rectangle (h+1) (w+1)
+  let L := (h+w).choose w
+  let U := (h+1+w).choose w
+  let V := (h+(w+1)).choose (w+1)
+  let C := (h+1+(w+1)).choose (w+1)
+  have hν : 0 < ν.colLen 0 := by
+    change 0 < (fromRows (List.replicate (w+1) (h+1))).colLen 0
+    rw [colLen_replicated_rows _ _ (Nat.zero_lt_succ _)]
+    exact Nat.zero_lt_succ _
+  have hr : dropFirstRow ν = rectangle (h+1) w := dropFirstRow_replicate _ _
+  have hc : dropFirstCol ν = rectangle h (w+1) := dropFirstCol_replicate _ _
+  have hi : dropFirstCol (dropFirstRow ν) = rectangle h w :=
+    hr.symm ▸ dropFirstCol_replicate _ _
+  have he := arm_shift_eq_interior_covariance ν hν
+  dsimp only at he
+  rw [hi,hr,hc,rectangle_transpose_eq_rectangle,show ν = rectangle (h+1) (w+1) from rfl] at he
+  simp only [rectangle_count] at he
+  change (L:ℤ)*C - (U:ℤ)*V = _ at he
+  have hL : subdiagramCount (rectangle w h) = L := by
+    rw [← rectangle_transpose_eq_rectangle h w,subdiagramCount_transpose,rectangle_count]
+  let z : ℤ := (w:ℤ)+(h:ℤ)+1
+  have hU : ((h:ℤ)+1)*(U:ℤ)=z*L := by
+    dsimp only [U,z,L]
+    exact_mod_cast (by
+      simpa only [add_comm h w] using rectangle_count_choose_succ_width h w :
+      (h+1)*(h+1+w).choose w = (w+h+1)*(h+w).choose w)
+  have hV : ((w:ℤ)+1)*(V:ℤ)=z*L := by
+    dsimp only [V,z,L]
+    exact_mod_cast (by
+      simpa only [add_comm h w] using rectangle_count_choose_succ_height h w :
+      (w+1)*(h+(w+1)).choose (w+1) = (w+h+1)*(h+w).choose w)
+  have hC : ((h:ℤ)+1)*((w:ℤ)+1)*(C:ℤ)=z*(z+1)*L := by
+    dsimp only [C,z,L]
+    exact_mod_cast (by
+      simpa only [add_comm h w,add_assoc] using rectangle_count_choose_succ_both h w :
+      (h+1)*(w+1)*(h+1+(w+1)).choose (w+1) = (w+h+1)*(w+h+1+1)*(h+w).choose w)
+  rw [hL]
+  change ((w:ℤ)+1)*((h:ℤ)+1)*_ = z*_
+  linear_combination -((w:ℤ)+1)*((h:ℤ)+1)*he +
+    (L:ℤ)*hC - ((w:ℤ)+1)*(V:ℤ)*hU - z*(L:ℤ)*hV
+
+open Filter in
+/-- For every prime other than three, rectangles of width two yield a family
+of local covariance values `p^k * (2*p^k+1) / 3` at that prime. -/
+theorem tendsto_fiber_along_primary_width_two_covariance {ι : Type*} {l : Filter ι} {f : ι → ℕ}
+    {p k : ℕ} (hp : p.Prime) (hp3 : p ≠ 3) (hk : 0 < k)
+    (hg : Tendsto f l atTop)
+    (hR : ∀ e, ∀ᶠ i in l, (3:ℤ)*(f i:ℤ) ≡ ((p^k:ℕ):ℤ)*(2*((p^k:ℕ):ℤ)+1)
+      [ZMOD ((p^e:ℕ):ℤ)]) :
+    Tendsto (fun i => Set.ncard {μ : YoungDiagram | subdiagramCount μ = f i}) l atTop := by
+  let g := p^k
+  let h := 2*g-2
+  let d := h+1
+  let σ := rectangle 2 h
+  have hg₂ : 2 ≤ g := hp.two_le.trans (by
+    simpa only [pow_one] using Nat.pow_le_pow_right hp.pos hk)
+  have hh : h+2=2*g := by dsimp [h]; omega
+  have hd : 0 < d := Nat.succ_pos _
+  have hW : subdiagramCount σ = g*d := by
+    have he := Nat.add_one_mul_choose_eq (h+1) 1
+    simp only [Nat.choose_one_right] at he
+    have hchoose : subdiagramCount σ = (h+2).choose 2 := by
+      rw [show σ = rectangle 2 h from rfl,rectangle_count, (Nat.choose_symm_add (a:=2) (b:=h)).symm,add_comm 2 h]
+    rw [← hchoose,hh] at he
+    dsimp only [d]
+    nlinarith only [he]
+  have hS : firstRowSum σ = g*(2*h) := by
+    have he := (rectangle_row_moments h 2).2
+    change firstRowSum σ = _ at he
+    rw [show 2+h=(h+1)+1 by omega,Nat.choose_succ_self_right,show h+1+1=h+2 by omega,hh] at he
+    rw [he]
+    ring
+  have hAeq : 3*firstRowSum σ.transpose = 2*h*subdiagramCount σ := by
+    have he := Nat.choose_succ_right_eq (h+2) 2
+    rw [Nat.add_sub_cancel] at he
+    have hA := (rectangle_row_moments 2 h).2
+    change firstRowSum (rectangle h 2) = _ at hA
+    rw [show σ.transpose=rectangle h 2 from rectangle_transpose_eq_rectangle 2 h,hA]
+    have hchoose : subdiagramCount σ = (h+2).choose 2 := by
+      rw [show σ = rectangle 2 h from rfl,rectangle_count,(Nat.choose_symm_add (a:=2) (b:=h)).symm,add_comm 2 h]
+    rw [hchoose]
+    nlinarith only [he]
+  have hc3 : p.Coprime 3 := (hp.coprime_iff_not_dvd).mpr (fun he =>
+    ((Nat.dvd_prime (by decide : Nat.Prime 3)).mp he).elim hp.ne_one hp3)
+  have hA : g ∣ firstRowSum σ.transpose := by
+    apply (hc3.pow_left k).dvd_of_dvd_mul_left
+    rw [hAeq,hW]
+    exact (dvd_mul_right g d).trans (dvd_mul_left _ _)
+  have hg1 : g*2 ≡ 1 [MOD d] := by
+    rw [mul_comm g,← hh,show h+2=1+d by dsimp [d]; omega]
+    simpa only [one_mul] using modEq_add_mul_right 1 1 d
+  have hgc : g.Coprime d := Nat.coprime_of_mul_modEq_one 2 hg1
+  have hcop : p.Coprime d := hgc.coprime_dvd_left (dvd_pow_self p hk.ne')
+  let e₀ := d.totient*k-k
+  have hphase : d ∣ p^e₀+2*h := by
+    have hek : k+e₀ = d.totient*k := by
+      have he := Nat.le_mul_of_pos_left k (Nat.totient_pos.mpr hd)
+      dsimp only [e₀]
+      omega
+    have hm : g*p^e₀ ≡ 1 [MOD d] := by
+      rw [show g=p^k from rfl,← pow_add,hek,pow_mul]
+      simpa only [one_pow] using (Nat.ModEq.pow_totient hcop).pow k
+    have he := Nat.ModEq.cancel_left_of_coprime hgc.symm (hm.trans hg1.symm)
+    exact Nat.modEq_zero_iff_dvd.mp ((he.add_right (2*h)).trans
+      (Nat.modEq_zero_iff_dvd.mpr (⟨2,by dsimp [d]; ring⟩)))
+  let z : ℤ := (d:ℤ)*((rowColumnMoment σ:ℤ)+1) - ((2*h:ℕ):ℤ)*firstRowSum σ.transpose
+  have hz : 3*z = (d:ℤ)*(g:ℤ)*(2*(g:ℤ)+1) := by
+    have hcov := rectangle_covariance_scaled 2 h
+    norm_num only [Nat.cast_ofNat] at hcov
+    rw [show (2:ℤ)+(h:ℤ)+1=(h:ℤ)+3 by ring] at hcov
+    change (3:ℤ)*((h:ℤ)+1)*rowColumnCovarianceNumerator σ =
+      ((h:ℤ)+3)*(subdiagramCount σ:ℤ)^2 at hcov
+    have hh' : (h:ℤ)+2 = 2*(g:ℤ) := by exact_mod_cast hh
+    have hd' : (d:ℤ) = (h:ℤ)+1 := rfl
+    simp only [rowColumnCovarianceNumerator,hW,hS] at hcov
+    push_cast at hcov
+    rw [← hd'] at hcov
+    have heq : (g:ℤ)*(d:ℤ)*(3*z-(d:ℤ)*(g:ℤ)*(2*(g:ℤ)+1)) = 0 := by
+      dsimp only [z]
+      push_cast
+      linear_combination hcov + ((g:ℤ)^2*(d:ℤ)^2)*hh'
+    have hpos : 0 < (g:ℤ)*(d:ℤ) := by exact_mod_cast Nat.mul_pos (by omega : 0 < g) hd
+    exact sub_eq_zero.mp ((mul_eq_zero.mp heq).resolve_left hpos.ne')
+  apply tendsto_fiber_along_primary_power_covariance σ hp.one_lt hcop hW hS hA hphase hg
+  intro e
+  filter_upwards [hR e] with i hi
+  change (d:ℤ)*(f i:ℤ) ≡ z [ZMOD ((p^e:ℕ):ℤ)]
+  have he := hi.mul_left (d:ℤ)
+  have he' : 3*((d:ℤ)*(f i:ℤ)) ≡ 3*z [ZMOD ((p^e:ℕ):ℤ)] := by
+    rw [hz]
+    change (d:ℤ)*(3*(f i:ℤ)) ≡ (d:ℤ)*((g:ℤ)*(2*(g:ℤ)+1)) [ZMOD ((p^e:ℕ):ℤ)] at he
+    convert he using 1 <;> ring
+  apply Int.modEq_iff_dvd.mpr
+  have hh' := he'.dvd
+  rw [← mul_sub,← Int.natAbs_dvd_natAbs,Int.natAbs_mul,Int.natAbs_natCast] at hh'
+  exact Int.natAbs_dvd_natAbs.mp ((hc3.pow_left e).dvd_of_dvd_mul_left hh')
+
+
+/-- A fixed rectangle width of at least three cannot support arbitrarily
+large heights with a feasible pure prime-power first-row period phase. -/
+theorem height_le_factorial_of_primary_rectangle_phase {p k w h d s e : ℕ}
+    (hp : p.Prime) (hw : 3 ≤ w) (hcop : p.Coprime d)
+    (hL : subdiagramCount (rectangle w h) = p^k*d)
+    (hS : firstRowSum (rectangle w h) = p^k*s)
+    (hphase : d ∣ p^e+s) : h+2 ≤ w.factorial := by
+  have hds : d.Coprime s := by
+    by_contra hn
+    obtain ⟨q,hq,hqd,hqs⟩ := Nat.Prime.not_coprime_iff_dvd.mp hn
+    have hqp : q ∣ p^e := by
+      have he := Nat.dvd_sub (hqd.trans hphase) hqs
+      simpa only [Nat.add_sub_cancel] using he
+    exact hq.not_dvd_one ((hcop.pow_left e).gcd_eq_one ▸ Nat.dvd_gcd hqp hqd)
+  have hmoment : (h+1)*firstRowSum (rectangle w h) =
+      w*h*subdiagramCount (rectangle w h) := by
+    have hsum := (rectangle_row_moments h w).2
+    change firstRowSum (rectangle w h) = _ at hsum
+    rw [hsum,rectangle_count]
+    have he := Nat.choose_succ_right_eq (w+h) h
+    rw [Nat.add_sub_cancel] at he
+    linear_combination h*he
+  rw [hL,hS] at hmoment
+  have he : (h+1)*s=w*h*d := by
+    apply Nat.eq_of_mul_eq_mul_left (pow_pos hp.pos k)
+    simpa only [mul_left_comm (p^k),mul_assoc] using hmoment
+  have hd : d ∣ h+1 := hds.dvd_of_dvd_mul_right (he ▸ dvd_mul_left d (w*h))
+  have hf : (h+1).ascFactorial w = w.factorial*subdiagramCount (rectangle w h) := by
+    rw [Nat.ascFactorial_eq_factorial_mul_choose,rectangle_count]
+    rw [add_comm h w, Nat.choose_symm_add (a:=w) (b:=h)]
+  have ha : (h+1)*(h+2)*(h+3) ∣ (h+1).ascFactorial w := by
+    have hs := Nat.ascFactorial_mul_ascFactorial (h+1) 3 (w-3)
+    rw [show 3+(w-3)=w by omega] at hs
+    have hc : (h+1).ascFactorial 3 = (h+1)*(h+2)*(h+3) := by
+      simp [Nat.ascFactorial_succ,Nat.ascFactorial_zero]
+      ring
+    rw [hc] at hs
+    exact ⟨(h+1+3).ascFactorial (w-3),hs.symm⟩
+  have hh : (h+2)*(h+3) ∣ w.factorial*p^k := by
+    have hb : (h+1).ascFactorial w ∣ w.factorial*p^k*(h+1) := by
+      rw [hf,hL, mul_assoc]
+      exact mul_dvd_mul_left w.factorial (mul_dvd_mul_left (p^k) hd)
+    apply Nat.dvd_of_mul_dvd_mul_left (by omega : 0 < h+1)
+    simpa only [mul_assoc, mul_comm (w.factorial*p^k) (h+1)] using ha.trans hb
+  by_cases hh₂ : p ∣ h+2
+  · have hh₃ : ¬p ∣ h+3 := by
+      intro hd'
+      exact hp.not_dvd_one (by simpa only [show h+3-(h+2)=1 by omega] using Nat.dvd_sub hd' hh₂)
+    have hcop' := ((hp.coprime_iff_not_dvd.mpr hh₃).symm).pow_right k
+    have he' : h+3 ∣ w.factorial :=
+      hcop'.dvd_of_dvd_mul_right ((dvd_mul_left _ _).trans hh)
+    exact (by omega : h+2 ≤ h+3).trans (Nat.le_of_dvd w.factorial_pos he')
+  · have hcop' := ((hp.coprime_iff_not_dvd.mpr hh₂).symm).pow_right k
+    have he' : h+2 ∣ w.factorial :=
+      hcop'.dvd_of_dvd_mul_right ((dvd_mul_right _ _).trans hh)
+    exact Nat.le_of_dvd w.factorial_pos he'
+
+
+/-- For width at least three, an actual prime-power period at or above
+the primary exponent of the lower rectangle already bounds its height. -/
+theorem height_le_factorial_of_rectangular_power_period {p k w h d e a : ℕ}
+    (hp : p.Prime) (hw : 3 ≤ w) (hcop : p.Coprime d)
+    (hL : subdiagramCount (rectangle w h) = p^k*d)
+    (ha : (rectangle w h).rowLen 0 ≤ a) (he : k ≤ e)
+    (hperiod : subdiagramCount (prependRow a (rectangle w h) ha) = p^e) :
+    h+2 ≤ w.factorial := by
+  have hsum := subdiagramCount_prependRow_add_firstRowSum (rectangle w h) ha
+  rw [hperiod,hL,← Nat.sub_add_cancel he, pow_add] at hsum
+  have hg : p^k ∣ firstRowSum (rectangle w h) := by
+    have hdvd : p^k ∣ (a+1)*(p^k*d) := (dvd_mul_right (p^k) d).trans (dvd_mul_left _ _)
+    have hh := Nat.dvd_sub (hsum.symm ▸ hdvd) (dvd_mul_left (p^k) (p^(e-k)))
+    simpa only [Nat.add_sub_cancel_left] using hh
+  obtain ⟨s,hs⟩ := hg
+  rw [hs,mul_comm (p^(e-k)),← mul_add,mul_left_comm (a+1)] at hsum
+  have hphase := Nat.eq_of_mul_eq_mul_left (pow_pos hp.pos k) hsum
+  exact height_le_factorial_of_primary_rectangle_phase hp hw hcop hL hs
+    ⟨a+1,hphase.trans (mul_comm _ _)⟩
+
+end RectangularPrimaryPeriods
+
 section BinaryRectangleSplits
 
 private theorem six_mul_choose_three (w : ℕ) :
