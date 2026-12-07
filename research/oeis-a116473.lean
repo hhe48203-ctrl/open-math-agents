@@ -15185,6 +15185,110 @@ theorem exists_rectangular_complete_prime_refinement {p : ℕ} (hp : p.Prime) (h
     exists_rectangular_complete_prime_refinement_of_width (a := p-2) (c := 1) hp
       (by omega) (by decide) (by omega) M B hM hMp
 
+private theorem choose_mul_pow_add_pred_modEq_one {ℓ : ℕ} (hℓ : ℓ.Prime) (c e : ℕ) :
+    (c*ℓ^e+(ℓ^e-1)).choose (ℓ^e-1) ≡ 1 [MOD ℓ] := by
+  let : Fact ℓ.Prime := ⟨hℓ⟩
+  induction e with
+  | zero => simp [Nat.ModEq]
+  | succ e ih =>
+    let n := c*ℓ^e+(ℓ^e-1)
+    let k := ℓ^e-1
+    have hpow : 0 < ℓ^e := pow_pos hℓ.pos _
+    have hpred : ℓ^(e+1)-1 = (ℓ-1)+k*ℓ := by
+      have he : k+1 = ℓ^e := Nat.sub_add_cancel hpow
+      have hm : k*ℓ+ℓ = ℓ^(e+1) := calc
+        _ = (k+1)*ℓ := by ring
+        _ = _ := by rw [he,pow_succ]
+      have hℓpos := hℓ.pos
+      omega
+    have htop : c*ℓ^(e+1)+(ℓ^(e+1)-1) = (ℓ-1)+n*ℓ := by
+      rw [hpred,pow_succ]
+      dsimp only [n,k]
+      ring
+    rw [htop,hpred]
+    have h := Choose.choose_modEq_choose_mod_mul_choose_div_nat
+      (n := (ℓ-1)+n*ℓ) (k := (ℓ-1)+k*ℓ) (p := ℓ)
+    have hlt : ℓ-1 < ℓ := Nat.sub_lt hℓ.pos (by decide)
+    rw [Nat.add_mul_mod_self_right,Nat.add_mul_mod_self_right,
+      Nat.add_mul_div_right _ _ hℓ.pos,Nat.add_mul_div_right _ _ hℓ.pos,
+      Nat.mod_eq_of_lt hlt,Nat.div_eq_of_lt hlt,Nat.choose_self,one_mul,zero_add] at h
+    exact h.trans (by simpa only [n,k,zero_add] using ih)
+
+/-- Every residue class modulo a prime contains a seeded complete refinement.
+The parent modulus and the prime arity can both be made arbitrarily large. -/
+theorem exists_seeded_prime_refinement_in_prime_class {ℓ : ℕ} (hℓ : ℓ.Prime)
+    (z P B : ℕ) :
+    ∃ p > P, p.Prime ∧ ∃ m > B, ℓ ∣ m ∧ ∃ r : ℕ, r ≡ z [MOD ℓ] ∧
+      ∃ μ : YoungDiagram, RowProgressionSeed μ m r ∧
+        ∀ i : Fin p, ∃ ν : YoungDiagram, ∃ q : ℕ, q ∣ p*m ∧ ¬q ∣ m ∧
+          RowProgressionSeed ν q (r+m*i.val) := by
+  let N := ℓ^2
+  let a := N-1
+  let c₀ := z+ℓ-1
+  let b₀ := c₀*N+1
+  have hN : 0 < N := pow_pos hℓ.pos _
+  have ha : a+1 = N := Nat.sub_add_cancel hN
+  have hN₄ : 4 ≤ N := by
+    simpa only [show (2:ℕ)^2 = 4 by decide] using Nat.pow_le_pow_left hℓ.two_le 2
+  have hc₀ : 0 < c₀ := by dsimp [c₀]; have h := hℓ.two_le; omega
+  have hdvdN : ℓ ∣ N := by dsimp [N]; rw [pow_two]; exact dvd_mul_right _ _
+  have hbmod : b₀ ≡ 1 [MOD ℓ] := by
+    exact (Nat.modEq_iff_dvd' (Nat.le_add_left 1 (c₀*N))).mpr
+      (by dsimp [b₀]; simpa only [Nat.add_sub_cancel] using hdvdN.trans (dvd_mul_left N c₀)) |>.symm
+  have hcop : b₀.Coprime ℓ :=
+    (hℓ.coprime_iff_not_dvd.mpr (fun h => hℓ.not_dvd_one (Nat.modEq_zero_iff_dvd.mp
+      (hbmod.symm.trans (Nat.modEq_zero_iff_dvd.mpr h))))).symm
+  have hcop' : b₀.Coprime (N*ℓ) := Nat.coprime_mul_iff_right.mpr ⟨hcop.pow_right _,hcop⟩
+  obtain ⟨p, hpbig, hp, hpmod⟩ := Nat.forall_exists_prime_gt_and_modEq
+    (max (max P ℓ) b₀) (Nat.mul_pos hN hℓ.pos).ne' hcop'
+  have hpP : P < p := (le_max_left _ _).trans_lt ((le_max_left _ _).trans_lt hpbig)
+  have hpℓ : ℓ < p := (le_max_right _ _).trans_lt ((le_max_left _ _).trans_lt hpbig)
+  have hple : b₀ ≤ p := (le_max_right _ _).trans ((Nat.le_of_lt hpbig))
+  have hℓp : ℓ.Coprime p := hp.coprime_iff_not_dvd.mpr
+    (fun h => (not_le_of_gt hpℓ) (Nat.le_of_dvd hℓ.pos h)) |>.symm
+  obtain ⟨t,ht⟩ := (Nat.modEq_iff_dvd' hple).mp hpmod.symm
+  let c := c₀+ℓ*t
+  have hc : 0 < c := hc₀.trans_le (Nat.le_add_right _ _)
+  have hpEq : p = c*(a+1)+1 := by
+    have he : p = b₀+(N*ℓ)*t := by omega
+    rw [he,ha]
+    dsimp only [b₀,c]
+    ring
+  let d := (a+(p-1)).choose (p-1) / p
+  let r := (c+1)*d
+  have hpa : a < p := by
+    have h := Nat.le_mul_of_pos_left (a+1) hc
+    omega
+  have htop : a+(p-1) = c*N+(N-1) := by
+    rw [hpEq,ha]
+    dsimp [a]
+    omega
+  have hdvd : p ∣ (a+(p-1)).choose (p-1) :=
+    hp.dvd_choose (by omega) (by omega) (by omega)
+  have hWd : p*d = (a+(p-1)).choose (p-1) := Nat.mul_div_cancel' hdvd
+  have hchoose : (a+(p-1)).choose (p-1) ≡ 1 [MOD ℓ] := by
+    rw [← Nat.choose_symm_add, htop]
+    exact choose_mul_pow_add_pred_modEq_one hℓ c 2
+  have hpone : p ≡ 1 [MOD ℓ] := by
+    rw [hpEq,ha,add_comm (c*N) 1]
+    exact (modEq_add_mul_right 1 c N).of_dvd hdvdN
+  have hd : d ≡ 1 [MOD ℓ] := by
+    have he := hpone.mul_right d
+    rw [one_mul,hWd] at he
+    exact he.symm.trans hchoose
+  have hphase : c+1 ≡ z [MOD ℓ] := by
+    have he : c+1 = z+(1+t)*ℓ := by
+      have hh : c₀+1=z+ℓ := by dsimp [c₀]; have := hℓ.two_le; omega
+      dsimp only [c]
+      rw [add_right_comm,hh]
+      ring
+    rw [he]
+    exact modEq_add_mul_right _ _ _
+  have hr : r ≡ z [MOD ℓ] := by simpa only [r,mul_one] using hphase.mul hd
+  obtain ⟨m,hm,hmℓ,bP,hseed,hlifts⟩ := exists_rectangular_complete_prime_refinement_of_width
+    hp (by omega : 2 ≤ a) hc hpEq ℓ B hℓ.pos hℓp
+  exact ⟨p,hpP,hp,m,hm,hmℓ,r,hr,_,hseed,hlifts⟩
+
 end CompleteRowRefinement
 
 section BinaryRectangleSplits
