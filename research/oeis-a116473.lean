@@ -6706,10 +6706,11 @@ private theorem cubicArmRepresentations_finite (n : ℕ) : (cubicArmRepresentati
   show u ≤ 2*n ∧ v ≤ 2*n ∧ L ≤ 2*n
   omega
 
-private theorem exists_cubicArmRepresentation_of_power_cofactor
-    {n A e D m : ℕ} (hA : Odd A) (hA3 : 3 ≤ A) (hD : 0 < D)
-    (hn : 2*n = D*A^e+1) (hm : 0 < m) (he : 2*m < e) (hco : A^m-1 ∣ D-1) :
-    ∃ j L : ℕ, (A^j,A^j*(A^m-1),L) ∈ cubicArmRepresentations n := by
+private theorem exists_power_cofactor_cubic_parameters
+    {A e D m : ℕ} (hA : 1 < A) (hD : 0 < D)
+    (hm : 0 < m) (he : 2*m < e) (hco : A^m-1 ∣ D-1) :
+    ∃ j L : ℕ, 0 < j ∧ 0 < L ∧
+      D*A^e = A^j+A^j*(A^m-1)+A^j*(A^j*(A^m-1))*L := by
   let j := (e-1)%m+1
   let k := m+j
   have hj : j ≤ m := Nat.succ_le_of_lt (Nat.mod_lt _ hm)
@@ -6726,10 +6727,10 @@ private theorem exists_cubicArmRepresentation_of_power_cofactor
     omega
   let P := A^m
   have hAp : 0 < A := by omega
-  have hP : 3 ≤ P := by
+  have hP : 2 ≤ P := by
     have hle := Nat.pow_le_pow_right hAp (show 1 ≤ m from hm)
     rw [pow_one] at hle
-    exact hA3.trans hle
+    exact (show 2 ≤ A from hA).trans hle
   have hPm : 0 < P-1 := by omega
   have hPmod : P ≡ 1 [MOD P-1] :=
     ((Nat.modEq_iff_dvd' (by omega : 1 ≤ P)).mpr dvd_rfl).symm
@@ -6752,17 +6753,6 @@ private theorem exists_cubicArmRepresentation_of_power_cofactor
     omega
   let B := A^j
   let L := A^(m-j)*Y
-  have hBp : 0 < B := pow_pos hAp _
-  have hBC : B < B*(P-1) := by
-    simpa only [mul_one] using Nat.mul_lt_mul_of_pos_left (by omega : 1 < P-1) hBp
-  have hLP : 0 < L := Nat.mul_pos (pow_pos hAp _) hYp
-  have hPodd : Odd P := hA.pow
-  have hBodd : Odd B := hA.pow
-  have hCeven : Even (B*(P-1)) := by
-    have h2 : 2 ∣ P-1 := by
-      obtain ⟨s,hs⟩ := hPodd
-      exact ⟨s,by omega⟩
-    exact even_iff_two_dvd.mpr (dvd_mul_of_dvd_right h2 _)
   have hsum : B+B*(P-1)=A^k := by
     calc
       _ = B*((P-1)+1) := by ring
@@ -6780,24 +6770,23 @@ private theorem exists_cubicArmRepresentation_of_power_cofactor
     rw [← hY,← mul_one_add]
     have hs : 1+(D*A^(e-k)-1) = D*A^(e-k) := by omega
     rw [hs,← mul_left_comm D,← pow_add,Nat.add_sub_of_le hk.le]
-  refine ⟨j,L,hBp,hBC,Nat.odd_iff.mp (hBodd.add_even hCeven),hLP,?_⟩
-  change 2*n = 1+B+B*(P-1)+B*(B*(P-1))*L
-  rw [add_assoc 1 B,hsum,hterm,add_assoc,hsumterm,hn,add_comm]
+  refine ⟨j,L,Nat.succ_pos _,Nat.mul_pos (pow_pos hAp _) hYp,?_⟩
+  change D*A^e = B+B*(P-1)+B*(B*(P-1))*L
+  rw [hsum,hterm,hsumterm]
 
-/-- Each qualifying exponent supplies a distinct cubic representation. The
-cofactor may vary with the input as long as it is one modulo the selected
-base-power shifts. -/
-theorem cubicArmRepresentations_ge_of_power_cofactor {n A e D : ℕ}
-    (hA : Odd A) (hA3 : 3 ≤ A) (hD : 0 < D) (hn : 2*n = D*A^e+1)
-    (S : Finset ℕ) (hS : ∀ m ∈ S, 0 < m ∧ 2*m < e ∧ A^m-1 ∣ D-1) :
-    S.card ≤ (cubicArmRepresentations n).ncard := by
+private theorem ncard_ge_of_power_cofactor_parameters {A e D : ℕ} (hA : 1 < A)
+    (hD : 0 < D) (S : Finset ℕ) (hS : ∀ m ∈ S, 0 < m ∧ 2*m < e ∧ A^m-1 ∣ D-1)
+    (T : Set (ℕ × ℕ × ℕ)) (hT : T.Finite)
+    (hrep : ∀ (m j L : ℕ), 0 < m → 0 < j → 0 < L →
+      D*A^e = A^j+A^j*(A^m-1)+A^j*(A^j*(A^m-1))*L →
+      (A^j,A^j*(A^m-1),L) ∈ T) : S.card ≤ T.ncard := by
   classical
-  have hex (m : (S : Set ℕ)) : ∃ j L, (A^j,A^j*(A^m.val-1),L) ∈ cubicArmRepresentations n := by
+  have hex (m : (S : Set ℕ)) : ∃ j L, (A^j,A^j*(A^m.val-1),L) ∈ T := by
     obtain ⟨hm,he,hco⟩ := hS m.val m.property
-    exact exists_cubicArmRepresentation_of_power_cofactor hA hA3 hD hn hm he hco
+    obtain ⟨j,L,hj,hL,h⟩ := exists_power_cofactor_cubic_parameters hA hD hm he hco
+    exact ⟨j,L,hrep m.val j L hm hj hL h⟩
   choose j L h using hex
-  let f (m : (S : Set ℕ)) : cubicArmRepresentations n :=
-    ⟨(A^(j m),A^(j m)*(A^m.val-1),L m),h m⟩
+  let f (m : (S : Set ℕ)) : T := ⟨(A^(j m),A^(j m)*(A^m.val-1),L m),h m⟩
   have hf : Function.Injective f := by
     intro a b he
     have hpair := congrArg Subtype.val he
@@ -6808,9 +6797,68 @@ theorem cubicArmRepresentations_ge_of_power_cofactor {n A e D : ℕ}
     have ha : 0 < A^a.val := pow_pos (by omega) _
     have hb : 0 < A^b.val := pow_pos (by omega) _
     have heq : A^a.val = A^b.val := by omega
-    exact Subtype.ext (Nat.pow_right_injective (by omega : 1 < A) heq)
-  let : Finite (cubicArmRepresentations n) := (cubicArmRepresentations_finite n).to_subtype
+    exact Subtype.ext (Nat.pow_right_injective hA heq)
+  let : Finite T := hT.to_subtype
   simpa only [Nat.card_coe_set_eq,Set.ncard_coe_finset] using Nat.card_le_card_of_injective f hf
+
+/-- Each qualifying exponent supplies a distinct cubic representation. The
+cofactor may vary with the input as long as it is one modulo the selected
+base-power shifts. -/
+theorem cubicArmRepresentations_ge_of_power_cofactor {n A e D : ℕ}
+    (hA : Odd A) (hA3 : 3 ≤ A) (hD : 0 < D) (hn : 2*n = D*A^e+1)
+    (S : Finset ℕ) (hS : ∀ m ∈ S, 0 < m ∧ 2*m < e ∧ A^m-1 ∣ D-1) :
+    S.card ≤ (cubicArmRepresentations n).ncard := by
+  apply ncard_ge_of_power_cofactor_parameters (by omega : 1 < A) hD S hS
+    (cubicArmRepresentations n) (cubicArmRepresentations_finite n)
+  intro m j L hm hj hL h
+  let B := A^j
+  let P := A^m
+  have hAp : 0 < A := by omega
+  have hBp : 0 < B := pow_pos hAp _
+  have hP : 3 ≤ P := by
+    have hle := Nat.pow_le_pow_right hAp (show 1 ≤ m from hm)
+    rw [pow_one] at hle
+    exact hA3.trans hle
+  have hBC : B < B*(P-1) := by
+    simpa only [mul_one] using Nat.mul_lt_mul_of_pos_left (by omega : 1 < P-1) hBp
+  have hPodd : Odd P := hA.pow
+  have hBodd : Odd B := hA.pow
+  have hCeven : Even (B*(P-1)) := by
+    have h2 : 2 ∣ P-1 := by
+      obtain ⟨s,hs⟩ := hPodd
+      exact ⟨s,by omega⟩
+    exact even_iff_two_dvd.mpr (dvd_mul_of_dvd_right h2 _)
+  refine ⟨hBp,hBC,Nat.odd_iff.mp (hBodd.add_even hCeven),hL,?_⟩
+  rw [hn,h]
+  ring
+
+/-- Power-cofactor decompositions of the exponent plus one give distinct
+witnesses at dyadic count targets. The base of the exponent may be even. -/
+theorem two_mul_card_le_fiber_of_exponent_power_cofactor {E A e D : ℕ}
+    (hA : 1 < A) (hD : 0 < D) (hE : E+1 = D*A^e)
+    (S : Finset ℕ) (hS : ∀ m ∈ S, 0 < m ∧ 2*m < e ∧ A^m-1 ∣ D-1) :
+    2*S.card ≤ Set.ncard {μ : YoungDiagram | subdiagramCount μ = 2^E} := by
+  have hcount : S.card ≤ (dyadicCubicRepresentations E).ncard := by
+    apply ncard_ge_of_power_cofactor_parameters hA hD S hS
+      (dyadicCubicRepresentations E) (dyadicCubicRepresentations_finite E)
+    intro m j L hm hj hL h
+    have hAp : 0 < A := by omega
+    have hj' := Nat.pow_le_pow_right hAp (show 1 ≤ j from hj)
+    have hm' := Nat.pow_le_pow_right hAp (show 1 ≤ m from hm)
+    rw [pow_one] at hj' hm'
+    refine ⟨(by omega : 2 ≤ A^j),Nat.mul_pos (pow_pos hAp _) (by omega),hL,hE.trans h⟩
+  exact (Nat.mul_le_mul_left 2 hcount).trans (twice_ncard_dyadic_cubic_representations_le E)
+
+/-- In particular the count `2^(A^e-1)` has multiplicity growing linearly in
+`e`, uniformly over integer bases `A≥2`. -/
+theorem dyadic_fiber_ge_of_power_exponent_sub_one {A e : ℕ} (hA : 1 < A) :
+    2*((e-1)/2) ≤ Set.ncard {μ : YoungDiagram | subdiagramCount μ = 2^(A^e-1)} := by
+  have hpos : 0 < A^e := pow_pos (by omega : 0 < A) _
+  let S := Finset.Icc 1 ((e-1)/2)
+  have he := two_mul_card_le_fiber_of_exponent_power_cofactor hA (D := 1)
+    (by decide) (by simp [Nat.sub_add_cancel hpos] : A^e-1+1=1*A^e) S
+    (by intro m hm; obtain ⟨hm1,hm2⟩ := Finset.mem_Icc.mp hm; exact ⟨hm1,by omega,by simp⟩)
+  simpa [S,Nat.card_Icc] using he
 
 /-- All exponents of an odd base give a linear lower bound for the exact cubic
 representations at the corresponding half-shifted power. -/
