@@ -5033,6 +5033,440 @@ theorem small_fiber_count_le_on_long_intervals (k : ℕ) {ε : ℝ} (hε : 0 < �
 
 end UniformDensity
 
+section PrimeAbelDensity
+
+private abbrev ConsecutiveUnits (q : ℕ) :=
+  {a : ZMod q // IsUnit a ∧ IsUnit (a - 1)}
+
+private theorem consecutiveUnits_card_mul {m n : ℕ} (h : m.Coprime n) :
+    Nat.card (ConsecutiveUnits (m*n)) =
+      Nat.card (ConsecutiveUnits m) * Nat.card (ConsecutiveUnits n) := by
+  let e := ZMod.chineseRemainder h
+  rw [← Nat.card_prod]
+  apply Nat.card_congr
+  refine (e.toEquiv.subtypeEquiv
+    (q := fun a : ZMod m × ZMod n => (IsUnit a.1 ∧ IsUnit (a.1-1)) ∧
+      (IsUnit a.2 ∧ IsUnit (a.2-1))) ?_).trans (Equiv.subtypeProdEquivProd
+        (p := fun a : ZMod m => IsUnit a ∧ IsUnit (a-1))
+        (q := fun a : ZMod n => IsUnit a ∧ IsUnit (a-1)))
+  intro a
+  change IsUnit a ∧ IsUnit (a - 1) ↔ (IsUnit (e a).1 ∧ IsUnit ((e a).1-1)) ∧
+    (IsUnit (e a).2 ∧ IsUnit ((e a).2-1))
+  rw [← isUnit_map_iff e a, ← isUnit_map_iff e (a-1), map_sub, map_one,
+    Prod.isUnit_iff, Prod.isUnit_iff]
+  exact and_and_and_comm
+
+private theorem consecutiveUnits_card_prime {p : ℕ} (hp : p.Prime) :
+    Nat.card (ConsecutiveUnits p) = p-2 := by
+  classical
+  let : Fact p.Prime := ⟨hp⟩
+  let : NeZero p := ⟨hp.ne_zero⟩
+  have e : ConsecutiveUnits p ≃ {a : ZMod p // a ∉ ({0,1} : Finset (ZMod p))} := by
+    apply Equiv.subtypeEquivRight
+    intro a
+    simp only [isUnit_iff_ne_zero, sub_ne_zero, Finset.mem_insert, Finset.mem_singleton, not_or]
+  rw [Nat.card_congr e, Nat.card_eq_fintype_card, Fintype.card_subtype_compl, ZMod.card]
+  congr
+  exact (Fintype.card_coe ({0,1} : Finset (ZMod p))).trans (by simp [zero_ne_one])
+
+private theorem consecutiveUnits_ratio_le {P : Finset ℕ} (h : ∀ p ∈ P, p.Prime) :
+    let D := ∏ p ∈ P, p
+    (Nat.card (ConsecutiveUnits D) : ℝ) / D.totient ≤ (D.totient : ℝ) / D := by
+  let D := ∏ p ∈ P, p
+  have hprod : Nat.card (ConsecutiveUnits D) = ∏ p ∈ P, (p-2) ∧
+      D.totient = ∏ p ∈ P, (p-1) := by
+    dsimp only [D]
+    induction P using Finset.induction_on with
+    | empty =>
+      rw [Finset.prod_empty, Finset.prod_empty, Finset.prod_empty, Nat.totient_one]
+      refine ⟨?_, rfl⟩
+      exact Nat.card_eq_one_iff_unique.mpr ⟨⟨fun a b => Subtype.ext (Subsingleton.elim _ _)⟩,
+        ⟨⟨0, by simp [Subsingleton.elim (0 : ZMod 1) 1]⟩⟩⟩
+    | @insert p P hp ih =>
+      have hP : ∀ q ∈ P, q.Prime := fun q hq => h q (Finset.mem_insert_of_mem hq)
+      have hprime := h p (Finset.mem_insert_self _ _)
+      have hcop : p.Coprime (∏ q ∈ P, q) := Nat.coprime_prod_right_iff.mpr (fun q hq =>
+        (hprime.coprime_iff_not_dvd).mpr fun hd =>
+          ((Nat.dvd_prime (hP q hq)).mp hd).elim hprime.ne_one (fun he => hp (he ▸ hq)))
+      obtain ⟨h₁,h₂⟩ := ih hP
+      simp only [Finset.prod_insert hp, consecutiveUnits_card_mul hcop, Nat.totient_mul hcop,
+        consecutiveUnits_card_prime hprime, Nat.totient_prime hprime, h₁,h₂, true_and]
+  change (Nat.card (ConsecutiveUnits D) : ℝ) / D.totient ≤ (D.totient : ℝ) / D
+  rw [hprod.1, hprod.2, show D = ∏ p ∈ P, p from rfl]
+  push_cast
+  rw [← Finset.prod_div_distrib, ← Finset.prod_div_distrib]
+  refine Finset.prod_le_prod (fun p hp => by positivity) (fun p hp => ?_)
+  have hpp : 2 ≤ p := (h p hp).two_le
+  have hp0 : (0:ℝ) < p := by exact_mod_cast (h p hp).pos
+  have hp1 : (0:ℝ) < (p:ℝ)-1 := sub_pos.mpr (by exact_mod_cast (h p hp).one_lt)
+  rw [Nat.cast_sub hpp, Nat.cast_sub (by omega : 1 ≤ p)]
+  push_cast
+  field_simp
+  nlinarith
+
+
+open Filter ArithmeticFunction
+open scoped Topology
+
+private theorem residueClass_abel_limit {q : ℕ} [NeZero q] {a : ZMod q}
+    (ha : IsUnit a) :
+    Tendsto (fun s : ℝ => (s-1) * ∑' n, vonMangoldt.residueClass a n / (n:ℝ)^s)
+      (𝓝[>] (1:ℝ)) (𝓝 ((q.totient:ℝ)⁻¹)) := by
+  open Complex LSeries vonMangoldt in
+  have hseries {s : ℝ} (hs : 1 < s) :
+      ∑' n, residueClass a n / (n:ℝ)^s =
+        (LFunctionResidueClassAux a s).re + (q.totient:ℝ)⁻¹ / (s-1) := by
+    refine ofReal_injective ?_
+    simp only [ofReal_tsum, ofReal_div, ofReal_cpow (Nat.cast_nonneg _), ofReal_natCast,
+      ofReal_add, ofReal_inv, ofReal_sub, ofReal_one]
+    simp_rw [← LFunctionResidueClassAux_real ha hs,
+      eqOn_LFunctionResidueClassAux ha (Set.mem_ofPred.mpr (ofReal_re s ▸ hs)),
+      sub_add_cancel, LSeries, term]
+    refine tsum_congr fun n => ?_
+    split_ifs with hn
+    · simp [hn]
+    · rfl
+  let F (s : ℝ) := (vonMangoldt.LFunctionResidueClassAux a s).re
+  have hcont : ContinuousOn F (Set.Ici 1) :=
+    Complex.continuous_re.continuousOn.comp (t := Set.univ)
+      (vonMangoldt.continuousOn_LFunctionResidueClassAux a) (fun ⦃x⦄ _ => trivial)
+      |>.comp Complex.continuous_ofReal.continuousOn (fun _ hs => by
+        simpa only [Set.mem_ofPred_eq, Complex.ofReal_re] using (show (1:ℝ) ≤ _ from hs))
+  have hF := (hcont 1 (by simp)).mono Set.Ioi_subset_Ici_self
+  have hzero : Tendsto (fun s : ℝ => s-1) (𝓝[>] (1:ℝ)) (𝓝 0) := by
+    have h : Continuous (fun s : ℝ => s-1) := continuous_id.sub continuous_const
+    simpa only [sub_self] using
+      tendsto_nhdsWithin_of_tendsto_nhds (h.continuousAt (x := (1:ℝ))).tendsto
+  have hlim := (hzero.mul hF).add (tendsto_const_nhds (x := (q.totient:ℝ)⁻¹)
+    (f := 𝓝[>] (1:ℝ)))
+  rw [zero_mul, zero_add] at hlim
+  apply hlim.congr'
+  filter_upwards [self_mem_nhdsWithin (a := (1:ℝ)) (s := Set.Ioi 1)] with s hs
+  rw [hseries hs, mul_add, mul_div_cancel₀ _ (sub_ne_zero.mpr hs.ne')]
+
+private theorem summable_mangoldt_by_rpow {s : ℝ} (hs : 1 < s) :
+    Summable (fun n : ℕ => vonMangoldt n / (n:ℝ)^s) := by
+  have h := LSeries.summable_real_of_abscissaOfAbsConv_lt
+    ((vonMangoldt.abscissaOfAbsConv_residueClass_le_one (0:ZMod 1)).trans_lt (by exact_mod_cast hs))
+  convert h using 1
+  ext n
+  simp [vonMangoldt.residueClass, Subsingleton.elim (n:ZMod 1) 0]
+
+private theorem finite_exception_abel_limit (B : ℕ) :
+    Tendsto (fun s : ℝ => (s-1) * ∑ n ∈ Finset.range B, vonMangoldt n / (n:ℝ)^s)
+      (𝓝[>] (1:ℝ)) (𝓝 0) := by
+  have hterm (n : ℕ) : Continuous (fun s : ℝ => vonMangoldt n / (n:ℝ)^s) := by
+    by_cases hn : n = 0
+    · subst n
+      simpa using (continuous_const : Continuous (fun _ : ℝ => (0:ℝ)))
+    have hn' : (0:ℝ) < n := by exact_mod_cast Nat.pos_of_ne_zero hn
+    exact continuous_const.div (Real.continuous_const_rpow (ne_of_gt hn')) (fun _ => ne_of_gt (Real.rpow_pos_of_pos hn' _))
+  have h : Continuous (fun s : ℝ => (s-1) * ∑ n ∈ Finset.range B, vonMangoldt n / (n:ℝ)^s) :=
+    (continuous_id.sub continuous_const).mul (continuous_finsetSum _ fun n _ => hterm n)
+  simpa only [sub_self, zero_mul] using
+    tendsto_nhdsWithin_of_tendsto_nhds (h.continuousAt (x := (1:ℝ))).tendsto
+
+
+private theorem small_prime_fiber_in_consecutiveUnit_class (k : ℕ)
+    (S : Finset (Finset ℕ)) (hS : S.card = k)
+    (hdis : (S : Set (Finset ℕ)).Pairwise Disjoint)
+    (hprime : ∀ P ∈ S, ∀ p ∈ P, p.Prime ∧ 3 ≤ p) :
+    ∃ B : ℕ, ∀ n ≥ B, n.Prime → Set.ncard {μ : YoungDiagram | subdiagramCount μ = n} < k →
+      ∃ P ∈ S, let D := ∏ p ∈ P, p
+        IsUnit (n : ZMod D) ∧ IsUnit ((n : ZMod D)-1) := by
+  classical
+  let D (P : Finset ℕ) := ∏ p ∈ P, p
+  let column (p : ℕ) := hookDiagram 1 (p-2) (by decide)
+  let tails := (S.biUnion id).image column
+  refine ⟨max (tails.sup tailBase) (S.sup D+2),?_⟩
+  intro n hn hpn hbad
+  have hn2 : 2 ≤ n := hpn.two_le
+  by_contra! he
+  have hmatch (P : {P // P ∈ S}) :
+      ∃ μ ∈ tails, tailMatches μ n ∧ subdiagramCount μ ∈ P.val := by
+    let q := D P.val
+    have hq : 0 < q := Finset.prod_pos (fun p hp => (hprime _ P.property p hp).1.pos)
+    have hlt : q < n := by
+      have hle := Finset.le_sup (f := D) P.property
+      have hn' := (le_max_right (tails.sup tailBase) (S.sup D+2)).trans hn
+      omega
+    have hcop : n.Coprime q := hpn.coprime_iff_not_dvd.mpr
+      (fun h => (not_le_of_gt hlt) (Nat.le_of_dvd hq h))
+    have hunit : IsUnit (n : ZMod q) := (ZMod.isUnit_iff_coprime _ _).mpr hcop
+    have hcast : ((n-1:ℕ):ZMod q) = (n:ZMod q)-1 := by
+      rw [Nat.cast_sub (by omega : 1 ≤ n),Nat.cast_one]
+    have hbad' : ¬(n-1).Coprime q := by
+      intro hh
+      exact he P.val P.property ⟨hunit,hcast ▸ (ZMod.isUnit_iff_coprime _ _).mpr hh⟩
+    obtain ⟨p,hp,hdiv⟩ : ∃ p ∈ P.val, p ∣ n-1 := by
+      by_contra! hnone
+      apply hbad'
+      exact Nat.coprime_prod_right_iff.mpr fun p hp =>
+        ((hprime _ P.property p hp).1.coprime_iff_not_dvd.mpr (hnone p hp)).symm
+    have h3 := (hprime _ P.property p hp).2
+    obtain ⟨hc,hrow⟩ := hookDiagram_moments 1 (p-2) (by decide)
+    have hc' : subdiagramCount (column p) = p := by
+      dsimp only [column]
+      rw [hc]
+      omega
+    have ht : tailMatches (column p) n := by
+      rw [tailMatches_iff_dvd_add_firstRowSum,hc']
+      have hsum : firstRowSum (column p) = p-1 := by
+        dsimp only [column]
+        simp only [Nat.mul_one, Nat.reduceAdd] at hrow
+        omega
+      rw [hsum,show n+(p-1) = (n-1)+p by omega]
+      exact Nat.dvd_add hdiv dvd_rfl
+    refine ⟨column p,Finset.mem_image.mpr ⟨p,?_,rfl⟩,ht,hc'.symm ▸ hp⟩
+    exact Finset.mem_biUnion.mpr ⟨P.val,P.property,hp⟩
+  choose μ hμ using hmatch
+  let V : Set YoungDiagram := {τ | τ ∈ tails ∧ tailMatches τ n}
+  have hV : V ⊆ (tails : Set YoungDiagram) := fun _ h => h.1
+  let : Finite V := (tails.finite_toSet.subset hV).to_subtype
+  let g (P : {P // P ∈ S}) : V :=
+    ⟨μ P,(hμ P).1,(hμ P).2.1⟩
+  have hinj : Function.Injective g := by
+    intro P Q h
+    apply Subtype.ext
+    by_contra hne
+    have heq : μ P = μ Q := congrArg Subtype.val h
+    exact Finset.disjoint_left.mp (hdis P.property Q.property hne)
+      (hμ P).2.2 (heq.symm ▸ (hμ Q).2.2)
+  have hcard := Nat.card_le_card_of_injective g hinj
+  have hS' : Nat.card (↥S) = k := by rw [Nat.card_eq_fintype_card,Fintype.card_coe,hS]
+  rw [hS',Nat.card_coe_set_eq] at hcard
+  have hle := twice_ncard_matching_tails_le tails ((le_max_left _ _).trans hn)
+  change k ≤ Set.ncard {τ | τ ∈ tails ∧ tailMatches τ n} at hcard
+  exact (not_le_of_gt hbad) (hcard.trans ((Nat.le_mul_of_pos_left _ (by decide)).trans hle))
+
+
+/-- For every multiplicity bound, the prime inputs below that bound have zero
+normalized Abel weight, with weight `log(n) / n^s` as `s` decreases to one. -/
+theorem tendsto_small_prime_fiber_abel_weight (k : ℕ) :
+    Tendsto (fun s : ℝ => (s-1) * ∑' n : ℕ, if n.Prime ∧
+        Set.ncard {μ : YoungDiagram | subdiagramCount μ = n} < k then
+        Real.log (n:ℝ) / (n:ℝ)^s else 0) (𝓝[>] (1:ℝ)) (𝓝 0) := by
+  classical
+  let bad (n : ℕ) := n.Prime ∧ Set.ncard {μ : YoungDiagram | subdiagramCount μ = n} < k
+  let W (s : ℝ) (n : ℕ) := vonMangoldt n / (n:ℝ)^s
+  let G (s : ℝ) (n : ℕ) := if bad n then W s n else 0
+  suffices h : Tendsto (fun s : ℝ => (s-1) * ∑' n : ℕ, G s n) (𝓝[>] (1:ℝ)) (𝓝 0) by
+    convert h using 3
+    refine tsum_congr fun n => ?_
+    dsimp only [G,W]
+    by_cases hn : bad n
+    · have hp := vonMangoldt_apply_prime hn.1
+      rw [if_pos hn,if_pos hn,hp]
+    · rw [if_neg hn,if_neg hn]
+  apply tendsto_order.mpr
+  have hW0 (s : ℝ) (n : ℕ) : 0 ≤ W s n := div_nonneg vonMangoldt_nonneg (by positivity)
+  have hG0 (s : ℝ) (n : ℕ) : 0 ≤ G s n := by
+    dsimp only [G]
+    split_ifs <;> first | exact hW0 _ _ | exact le_rfl
+  have hdom (s : ℝ) (n : ℕ) : G s n ≤ W s n := by
+    dsimp only [G]
+    split_ifs <;> first | exact hW0 _ _ | exact le_rfl
+  constructor
+  · intro a ha
+    filter_upwards [self_mem_nhdsWithin (a := (1:ℝ)) (s := Set.Ioi 1)] with s hs
+    exact ha.trans_le (mul_nonneg (sub_nonneg.mpr hs.le) (tsum_nonneg (hG0 s)))
+  intro ε hε
+  let δ := ε/(2*(k+1))
+  have hδ : 0 < δ := by dsimp [δ]; positivity
+  obtain ⟨S,hS,hdis,hprime⟩ := exists_disjoint_prime_blocks (k+1) hδ
+  obtain ⟨B,hB⟩ := small_prime_fiber_in_consecutiveUnit_class (k+1) S hS hdis
+    (fun P hP => (hprime P hP).1)
+  let J := {P // P ∈ S}
+  let D (P : J) := ∏ p ∈ P.val, p
+  let (P : J) : NeZero (D P) :=
+    ⟨(Finset.prod_pos (fun p hp => ((hprime P.val P.property).1 p hp).1.pos)).ne'⟩
+  let T (P : J) : Finset (ZMod (D P)) :=
+    Finset.univ.filter fun a => IsUnit a ∧ IsUnit (a-1)
+  let U (s : ℝ) (P : J) (a : ZMod (D P)) (n : ℕ) :=
+    vonMangoldt.residueClass a n / (n:ℝ)^s
+  let A (s : ℝ) (P : J) := ∑ a ∈ T P, (s-1) * ∑' n, U s P a n
+  let E (s : ℝ) (n : ℕ) := if n ∈ Finset.range B then W s n else 0
+  have hlimit (P : J) : Tendsto (fun s => A s P) (𝓝[>] (1:ℝ))
+      (𝓝 ((T P).card / ((D P).totient : ℝ))) := by
+    have ht := tendsto_finsetSum (T P) (fun a ha =>
+      residueClass_abel_limit (Finset.mem_filter.mp ha).2.1)
+    simpa only [A,U,Finset.sum_const,nsmul_eq_mul,div_eq_mul_inv] using ht
+  have hsumlimit := (finite_exception_abel_limit B).add
+    (tendsto_finsetSum Finset.univ (fun P _ => hlimit P))
+  rw [zero_add] at hsumlimit
+  have hlimsmall : (∑ P : J, (T P).card / ((D P).totient : ℝ)) < ε := by
+    have hpiece (P : J) : ((T P).card:ℝ) / (D P).totient ≤ δ := by
+      have hcard : (T P).card = Nat.card (ConsecutiveUnits (D P)) := by
+        rw [Nat.card_eq_fintype_card,Fintype.card_subtype]
+      rw [hcard]
+      apply (consecutiveUnits_ratio_le (fun p hp => ((hprime P.val P.property).1 p hp).1)).trans
+      apply (div_le_iff₀ (by exact_mod_cast NeZero.pos (D P))).mpr
+      exact (hprime P.val P.property).2
+    calc
+      _ ≤ ∑ _P : J, δ := Finset.sum_le_sum fun P _ => hpiece P
+      _ = ε/2 := by
+        have hne : (k:ℝ)+1 ≠ 0 := by positivity
+        have hJ : Fintype.card J = k+1 := (Fintype.card_coe S).trans hS
+        simp only [Finset.sum_const,Finset.card_univ,hJ,nsmul_eq_mul,Nat.cast_add,Nat.cast_one,δ]
+        field_simp
+      _ < ε := by linarith
+  filter_upwards [(tendsto_order.mp hsumlimit).2 ε hlimsmall,
+    self_mem_nhdsWithin (a := (1:ℝ)) (s := Set.Ioi 1)] with s hsmall hs
+  have hE : Summable (E s) := summable_of_ne_finset_zero (s := Finset.range B)
+    (fun n hn => if_neg hn)
+  have hU0 (P : J) (a : ZMod (D P)) (n : ℕ) : 0 ≤ U s P a n :=
+    div_nonneg (vonMangoldt.residueClass_nonneg a n) (by positivity)
+  have hU (P : J) (a : ZMod (D P)) : Summable (U s P a) :=
+    (summable_mangoldt_by_rpow hs).of_nonneg_of_le (hU0 P a) (fun n =>
+      div_le_div_of_nonneg_right (vonMangoldt.residueClass_le a n) (by positivity))
+  have hP (P : J) : Summable (fun n => ∑ a ∈ T P, U s P a n) :=
+    summable_sum (fun a _ => hU P a)
+  have hR : Summable (fun n => ∑ P : J, ∑ a ∈ T P, U s P a n) :=
+    summable_sum (fun P _ => hP P)
+  have hbound (n : ℕ) : G s n ≤ E s n + ∑ P : J, ∑ a ∈ T P, U s P a n := by
+    have hnonneg (P : J) : 0 ≤ ∑ a ∈ T P, U s P a n :=
+      Finset.sum_nonneg (fun a _ => hU0 P a n)
+    have hE0 : 0 ≤ E s n := by dsimp only [E]; split_ifs <;> first | exact hW0 _ _ | rfl
+    by_cases hn : n ∈ Finset.range B
+    · rw [show E s n = W s n from if_pos hn]
+      exact (hdom s n).trans (le_add_of_nonneg_right (Finset.sum_nonneg fun P _ => hnonneg P))
+    by_cases hgood : bad n
+    · obtain ⟨P,hPS,hunit⟩ := hB n (Nat.le_of_not_gt (hn ∘ Finset.mem_range.mpr)) hgood.1
+        (hgood.2.trans (Nat.lt_succ_self k))
+      let P' : J := ⟨P,hPS⟩
+      let a : ZMod (D P') := n
+      have ha : a ∈ T P' := Finset.mem_filter.mpr ⟨Finset.mem_univ _,hunit⟩
+      have heq : U s P' a n = W s n := by simp [U,W,a,vonMangoldt.residueClass]
+      rw [show G s n = W s n from if_pos hgood, ← heq]
+      refine le_trans ?_ (le_add_of_nonneg_left hE0)
+      exact (Finset.single_le_sum (fun a _ => hU0 P' a n) ha).trans
+        (Finset.single_le_sum (fun P _ => hnonneg P) (Finset.mem_univ P'))
+    · rw [show G s n = 0 from if_neg hgood]
+      exact add_nonneg hE0 (Finset.sum_nonneg fun P _ => hnonneg P)
+  have hterms : (∑' n, E s n) = ∑ n ∈ Finset.range B, W s n := by
+    rw [tsum_eq_sum (s := Finset.range B) (fun n hn => show E s n = 0 from if_neg hn)]
+    apply Finset.sum_congr rfl
+    exact fun n hn => if_pos hn
+  have hle := ((summable_mangoldt_by_rpow hs).of_nonneg_of_le (hG0 s) (hdom s)).tsum_le_tsum
+    hbound (hE.add hR)
+  rw [hE.tsum_add hR,hterms,Summable.tsum_finsetSum (fun P _ => hP P)] at hle
+  simp only [Summable.tsum_finsetSum (fun a _ => hU _ a)] at hle
+  have hh := mul_le_mul_of_nonneg_left hle (sub_nonneg.mpr hs.le)
+  simp only [A, ← Finset.mul_sum, ← mul_add] at hsmall
+  exact hh.trans_lt hsmall
+
+
+private theorem prime_residueClass_abel_limit {q : ℕ} [NeZero q] {a : ZMod q}
+    (ha : IsUnit a) :
+    Tendsto (fun s : ℝ => (s-1) * ∑' n : ℕ,
+      if n.Prime ∧ (n : ZMod q) = a then Real.log (n:ℝ) / (n:ℝ)^s else 0)
+      (𝓝[>] (1:ℝ)) (𝓝 ((q.totient:ℝ)⁻¹)) := by
+  let W (s : ℝ) (n : ℕ) := vonMangoldt.residueClass a n / (n:ℝ)^s
+  let H (s : ℝ) (n : ℕ) := if n.Prime then 0 else W s n
+  let C := ∑' n, H 1 n
+  have hH0 (s : ℝ) (n : ℕ) : 0 ≤ H s n := by
+    dsimp only [H,W]
+    split_ifs
+    · exact le_rfl
+    · exact div_nonneg (vonMangoldt.residueClass_nonneg a n) (by positivity)
+  have hH_sum : Summable (H 1) := by
+    simpa only [H,W,Real.rpow_one,ite_div,zero_div] using
+      vonMangoldt.summable_residueClass_non_primes_div a
+  have hH_le (s : ℝ) (hs : 1 < s) (n : ℕ) : H s n ≤ H 1 n := by
+    dsimp only [H,W]
+    split_ifs
+    · exact le_rfl
+    rcases n.eq_zero_or_pos with rfl | hn
+    · simp
+    rw [Real.rpow_one]
+    have hnr : (0:ℝ) < n := by exact_mod_cast hn
+    have hn1 : (1:ℝ) ≤ n := by exact_mod_cast hn
+    exact div_le_div_of_nonneg_left (vonMangoldt.residueClass_nonneg a _) hnr
+      (by simpa only [Real.rpow_one] using Real.rpow_le_rpow_of_exponent_le hn1 hs.le)
+  have hH_summable (s : ℝ) (hs : 1 < s) : Summable (H s) :=
+    hH_sum.of_nonneg_of_le (hH0 s) (hH_le s hs)
+  have hC : Tendsto (fun s : ℝ => (s-1)*C) (𝓝[>] (1:ℝ)) (𝓝 0) := by
+    have h : Continuous (fun s : ℝ => (s-1)*C) :=
+      (continuous_id.sub continuous_const).mul continuous_const
+    simpa only [sub_self,zero_mul] using
+      tendsto_nhdsWithin_of_tendsto_nhds (h.continuousAt (x := (1:ℝ))).tendsto
+  have hH_weight : Tendsto (fun s => (s-1)* ∑' n, H s n) (𝓝[>] (1:ℝ)) (𝓝 0) := by
+    apply tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds hC
+    · filter_upwards [self_mem_nhdsWithin (a := (1:ℝ)) (s := Set.Ioi 1)] with s hs
+      exact mul_nonneg (sub_nonneg.mpr hs.le) (tsum_nonneg (hH0 s))
+    · filter_upwards [self_mem_nhdsWithin (a := (1:ℝ)) (s := Set.Ioi 1)] with s hs
+      exact mul_le_mul_of_nonneg_left ((hH_summable s hs).tsum_le_tsum (hH_le s hs) hH_sum)
+        (sub_nonneg.mpr hs.le)
+  have hlim := (residueClass_abel_limit ha).sub hH_weight
+  rw [sub_zero] at hlim
+  apply hlim.congr'
+  filter_upwards [self_mem_nhdsWithin (a := (1:ℝ)) (s := Set.Ioi 1)] with s hs
+  have hW : Summable (W s) := (summable_mangoldt_by_rpow hs).of_nonneg_of_le
+    (fun n => div_nonneg (vonMangoldt.residueClass_nonneg a n) (by positivity))
+    (fun n => div_le_div_of_nonneg_right (vonMangoldt.residueClass_le a n) (by positivity))
+  change (s-1) * (∑' n, W s n) - (s-1) * (∑' n, H s n) = _
+  rw [← mul_sub, ← hW.tsum_sub (hH_summable s hs)]
+  congr 1
+  refine tsum_congr fun n => ?_
+  by_cases hp : n.Prime <;> by_cases hn : (n : ZMod q) = a <;>
+    simp [H,W,hp,hn,vonMangoldt.residueClass, vonMangoldt_apply_prime]
+
+/-- In any fixed reduced class, the proportion of prime inputs below a fixed
+multiplicity bound tends to zero under the weights `log(n) / n^s` as `s` decreases to one. -/
+theorem tendsto_small_prime_fiber_abel_fraction {q : ℕ} [NeZero q] {a : ZMod q}
+    (ha : IsUnit a) (k : ℕ) :
+    Tendsto (fun s : ℝ =>
+      (∑' n : ℕ, if n.Prime ∧ (n : ZMod q) = a ∧
+        Set.ncard {μ : YoungDiagram | subdiagramCount μ = n} < k then
+        Real.log (n:ℝ) / (n:ℝ)^s else 0) /
+      (∑' n : ℕ, if n.Prime ∧ (n : ZMod q) = a then Real.log (n:ℝ) / (n:ℝ)^s else 0))
+      (𝓝[>] (1:ℝ)) (𝓝 0) := by
+  classical
+  let weight (s : ℝ) (n : ℕ) := Real.log (n:ℝ) / (n:ℝ)^s
+  let small (n : ℕ) := Set.ncard {μ : YoungDiagram | subdiagramCount μ = n} < k
+  let A (s : ℝ) (n : ℕ) := if n.Prime ∧ (n:ZMod q)=a ∧ small n then weight s n else 0
+  let G (s : ℝ) (n : ℕ) := if n.Prime ∧ small n then weight s n else 0
+  let B (s : ℝ) (n : ℕ) := if n.Prime ∧ (n:ZMod q)=a then weight s n else 0
+  have hA0 (s : ℝ) (n : ℕ) : 0 ≤ A s n := by
+    dsimp only [A,weight]
+    split_ifs with hn
+    · exact div_nonneg (by exact Real.log_nonneg (by exact_mod_cast hn.1.one_lt.le)) (by positivity)
+    · rfl
+  have hGdom (s : ℝ) (n : ℕ) : 0 ≤ G s n ∧ G s n ≤ vonMangoldt n / (n:ℝ)^s := by
+    dsimp only [G,weight]
+    by_cases hn : n.Prime ∧ small n
+    · rw [if_pos hn,vonMangoldt_apply_prime hn.1]
+      exact ⟨div_nonneg (Real.log_nonneg (by exact_mod_cast hn.1.one_lt.le)) (by positivity),le_rfl⟩
+    · rw [if_neg hn]
+      exact ⟨le_rfl,div_nonneg vonMangoldt_nonneg (by positivity)⟩
+  have hAG (s : ℝ) (n : ℕ) : A s n ≤ G s n := by
+    dsimp only [A,G]
+    split_ifs with hA hG hG
+    · rfl
+    · exact False.elim (hG ⟨hA.1,hA.2.2⟩)
+    · simpa only [G,if_pos hG] using (hGdom s n).1
+    · rfl
+  have hlim : Tendsto (fun s => (s-1)*∑' n, A s n) (𝓝[>] (1:ℝ)) (𝓝 0) := by
+    apply tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds
+      (tendsto_small_prime_fiber_abel_weight k)
+    · filter_upwards [self_mem_nhdsWithin (a := (1:ℝ)) (s := Set.Ioi 1)] with s hs
+      exact mul_nonneg (sub_nonneg.mpr hs.le) (tsum_nonneg (hA0 s))
+    · filter_upwards [self_mem_nhdsWithin (a := (1:ℝ)) (s := Set.Ioi 1)] with s hs
+      have hG := (summable_mangoldt_by_rpow hs).of_nonneg_of_le
+        (fun n => (hGdom s n).1) (fun n => (hGdom s n).2)
+      exact mul_le_mul_of_nonneg_left ((hG.of_nonneg_of_le (hA0 s) (hAG s)).tsum_le_tsum
+        (hAG s) hG) (sub_nonneg.mpr hs.le)
+  have hq : ((q.totient:ℝ)⁻¹) ≠ 0 :=
+    inv_ne_zero (by exact_mod_cast q.totient.pos_of_neZero.ne')
+  have hfrac := hlim.div (prime_residueClass_abel_limit ha) hq
+  rw [zero_div] at hfrac
+  apply hfrac.congr'
+  filter_upwards [self_mem_nhdsWithin (a := (1:ℝ)) (s := Set.Ioi 1)] with s hs
+  change ((s-1)*∑' n, A s n) / ((s-1)*∑' n, B s n) = _
+  rw [mul_div_mul_left _ _ (sub_ne_zero.mpr hs.ne')]
+
+end PrimeAbelDensity
+
 section NegativeOddRationalResidues
 
 private def threeRowConstant (b : ℕ) : ℕ :=
