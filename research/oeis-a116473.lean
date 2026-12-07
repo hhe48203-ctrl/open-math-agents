@@ -19017,23 +19017,28 @@ private theorem exists_large_square_width_with_prime_dvd_binomial {p : ℕ}
     rw [ha,hb,Nat.choose_eq_zero_of_lt (by omega : p-3 < p-1),zero_mul] at h
     exact ⟨N,hN,Nat.modEq_zero_iff_dvd.mp h⟩
 
+private theorem clippedRectangle_count_of_height_mul_width {w h m : ℕ} (hw : 0 < w)
+    (hm : h+1 = m*(w+1)) :
+    subdiagramCount (clippedRectangle w h) =
+      (m+1)*subdiagramCount (dropFirstCol (clippedRectangle w h))+m := by
+  have hcol : dropFirstCol (clippedRectangle w h) = clippedRectangle (w-1) h := by
+    conv_lhs => arg 1; arg 1; rw [← Nat.sub_add_cancel hw]
+    exact dropFirstCol_clippedRectangle _ _
+  have hL := clippedRectangle_count_add_one w h
+  have hU := clippedRectangle_count_add_one (w-1) h
+  rw [rectangle_count] at hL hU
+  rw [Nat.sub_add_cancel hw] at hU
+  have hbin := rectangle_count_choose_succ_width w (h+1)
+  rw [← hL,← hU,show w+(h+1)+1 = (m+1)*(w+1) by rw [hm]; ring,mul_comm (m+1),mul_assoc] at hbin
+  have he := Nat.eq_of_mul_eq_mul_left (Nat.succ_pos w) hbin
+  rw [hcol]
+  rw [Nat.mul_add, mul_one] at he
+  omega
+
 private theorem clippedSquare_count_eq_twice_col_count_add_one {w : ℕ} (hw : 0 < w) :
     subdiagramCount (clippedRectangle w w) =
       2*subdiagramCount (dropFirstCol (clippedRectangle w w))+1 := by
-  have hcol : dropFirstCol (clippedRectangle w w) = clippedRectangle (w-1) w := by
-    conv_lhs => arg 1; arg 1; rw [← Nat.sub_add_cancel hw]
-    exact dropFirstCol_clippedRectangle _ _
-  have hL := clippedRectangle_count_add_one w w
-  have hU := clippedRectangle_count_add_one (w-1) w
-  rw [rectangle_count] at hL hU
-  rw [Nat.sub_add_cancel hw] at hU
-  have hbin : (w+1+(w+1)).choose (w+1) = 2*(w+(w+1)).choose (w+1) := by
-    rw [show w+1+(w+1) = (w+(w+1))+1 by omega,Nat.choose_succ_succ]
-    have hsym := Nat.choose_symm_add (a := w) (b := w+1)
-    rw [hsym, two_mul]
-  rw [hbin,← hU] at hL
-  rw [hcol]
-  omega
+  simpa using clippedRectangle_count_of_height_mul_width (m := 1) hw (by simp)
 
 private theorem durfeeRank_extendCol_clippedSquare {w b : ℕ} (hw : 0 < w) :
     durfeeRank (extendCol (clippedRectangle w w) b) = w := by
@@ -19096,6 +19101,139 @@ theorem exists_rank_with_col_extensions_at_prime_powers {p : ℕ} (hp : p.Prime)
   change 2*U+1+b*U = p^(d*j)
   rw [mul_comm b U]
   omega
+
+
+open Filter in
+/-- Along the factorial powers of every prime, each fixed lower bound on
+Durfee rank still leaves a counting fiber that diverges. The witnesses can
+be taken at pairwise distinct Durfee ranks. -/
+theorem tendsto_high_rank_fiber_at_factorial_prime_powers {p : ℕ}
+    (hp : p.Prime) (r : ℕ) :
+    Tendsto (fun n : ℕ => Set.ncard {μ : YoungDiagram | r ≤ durfeeRank μ ∧
+      subdiagramCount μ = p^(n.factorial)}) atTop atTop := by
+  classical
+  let good : Set ℕ := {w | r ≤ w ∧ ∃ d > 0, ∃ E : ℕ, ∀ j ≥ E, ∃ b : ℕ,
+    subdiagramCount (extendCol (clippedRectangle w w) b) = p^(d*j) ∧
+    durfeeRank (extendCol (clippedRectangle w w) b) = w}
+  have hinf : good.Infinite := by
+    intro hf
+    obtain ⟨B,hB⟩ := hf.bddAbove
+    obtain ⟨w,hw,hd⟩ := exists_rank_with_col_extensions_at_prime_powers hp (max r B)
+    have hw' : w ∈ good := ⟨(le_max_left _ _).trans hw.le,hd⟩
+    exact (not_lt_of_ge (hB hw')) ((le_max_right _ _).trans_lt hw)
+  apply tendsto_atTop_atTop.mpr
+  intro K
+  obtain ⟨W,hW,hcard⟩ := hinf.exists_subset_card_eq K
+  have hex (w : (W : Set ℕ)) : ∃ d > 0, ∃ E : ℕ, ∀ j ≥ E, ∃ b : ℕ,
+      subdiagramCount (extendCol (clippedRectangle w.val w.val) b) = p^(d*j) ∧
+      durfeeRank (extendCol (clippedRectangle w.val w.val) b) = w.val := (hW w.property).2
+  choose d hd E hE using hex
+  let bound := Finset.univ.sup (fun w : (W : Set ℕ) => max (d w) (E w * d w))
+  refine ⟨bound,fun n hn => ?_⟩
+  have build (w : (W : Set ℕ)) : ∃ b : ℕ,
+      subdiagramCount (extendCol (clippedRectangle w.val w.val) b) = p^n.factorial ∧
+      durfeeRank (extendCol (clippedRectangle w.val w.val) b) = w.val := by
+    have hb : max (d w) (E w * d w) ≤ n :=
+      (Finset.le_sup (f := fun w : (W : Set ℕ) => max (d w) (E w*d w)) (Finset.mem_univ w)).trans hn
+    have hdiv : d w ∣ n.factorial := Nat.dvd_factorial (hd w) ((le_max_left _ _).trans hb)
+    have hq : E w ≤ n.factorial / d w := (Nat.le_div_iff_mul_le (hd w)).mpr
+      (((le_max_right _ _).trans hb).trans (Nat.self_le_factorial _))
+    obtain ⟨b,hb,hr⟩ := hE w (n.factorial / d w) hq
+    rw [mul_comm (d w), Nat.div_mul_cancel hdiv] at hb
+    exact ⟨b,hb,hr⟩
+  choose b hb using build
+  let F : Set YoungDiagram := {μ | r ≤ durfeeRank μ ∧ subdiagramCount μ = p^n.factorial}
+  let : Finite F := ((subdiagramCount_fiber_finite _).subset fun _ hμ => hμ.2).to_subtype
+  let f (w : (W : Set ℕ)) : F := ⟨extendCol (clippedRectangle w.val w.val) (b w),
+    ((hb w).2.symm ▸ (hW w.property).1), (hb w).1⟩
+  have hf : Function.Injective f := by
+    intro u v huv
+    have hh := congrArg (fun μ : F => durfeeRank μ.val) huv
+    change durfeeRank (extendCol (clippedRectangle u.val u.val) (b u)) =
+      durfeeRank (extendCol (clippedRectangle v.val v.val) (b v)) at hh
+    rw [(hb u).2,(hb v).2] at hh
+    exact Subtype.ext hh
+  change K ≤ F.ncard
+  simpa only [Nat.card_coe_set_eq,Set.ncard_coe_finset,hcard] using Nat.card_le_card_of_injective f hf
+
+open Filter in
+/-- Inputs approaching a positive integer modulo every fixed modulus have
+arbitrarily many witnesses of arbitrarily large Durfee rank. -/
+theorem tendsto_high_rank_fiber_along_positive_integer {ι : Type*} {l : Filter ι}
+    {f : ι → ℕ} {m : ℕ} (hm : 0 < m) (r : ℕ) (hf : Tendsto f l atTop)
+    (hmod : ∀ d : ℕ, 0 < d → ∀ᶠ i in l, f i ≡ m [MOD d]) :
+    Tendsto (fun i => Set.ncard {μ : YoungDiagram | r ≤ durfeeRank μ ∧
+      subdiagramCount μ = f i}) l atTop := by
+  classical
+  apply tendsto_atTop.mpr
+  intro K
+  let w (j : Fin K) := r+j.val+1
+  let h (j : Fin K) := m*(w j+1)-1
+  let σ (j : Fin K) := clippedRectangle (w j) (h j)
+  have hw (j : Fin K) : 0 < w j := by dsimp only [w]; omega
+  have hh (j : Fin K) : w j ≤ h j := by
+    have he := Nat.le_mul_of_pos_left (w j+1) hm
+    dsimp only [h]
+    omega
+  let U (j : Fin K) := subdiagramCount (dropFirstCol (σ j))
+  have hσ (j : Fin K) : subdiagramCount (σ j) = (m+1)*U j+m := by
+    apply clippedRectangle_count_of_height_mul_width (hw j)
+    exact Nat.sub_add_cancel (Nat.mul_pos hm (Nat.succ_pos _))
+  have hbase (j : Fin K) : subdiagramCount (σ j) ≡ m [MOD U j] := by
+    rw [hσ,add_comm]
+    exact modEq_add_mul_right m (m+1) (U j)
+  have hbuild (j : Fin K) : ∀ᶠ i in l, ∃ b : ℕ, subdiagramCount (extendCol (σ j) b) = f i := by
+    filter_upwards [(tendsto_atTop.mp hf (subdiagramCount (σ j))),hmod (U j) (count_pos _)] with i hi hr
+    obtain ⟨b,hb⟩ := (Nat.modEq_iff_dvd' hi).mp ((hbase j).trans hr.symm)
+    refine ⟨b,?_⟩
+    rw [subdiagramCount_extendCol]
+    change subdiagramCount (σ j)+b*U j = f i
+    rw [mul_comm b (U j)]
+    omega
+  filter_upwards [(Filter.eventually_all_finset (Finset.univ : Finset (Fin K))).mpr
+    (fun j _ => hbuild j)] with i hi
+  obtain ⟨b,hb⟩ := Classical.skolem.mp (fun j => hi j (Finset.mem_univ j))
+  have hrank (j : Fin K) : r ≤ durfeeRank (extendCol (σ j) (b j)) := by
+    have he : (w j-1,w j-1) ∈ extendCol (σ j) (b j) := by
+      apply mem_extendCol.mpr
+      apply Or.inl
+      apply mem_clippedRectangle.mpr
+      refine ⟨?_,by have := hh j; omega,by omega⟩
+      intro he
+      have he' : w j-1 = w j := congrArg Prod.snd he
+      have hpos := hw j
+      omega
+    have hj := (mem_diag_iff_lt_durfeeRank _ (w j-1)).mp he
+    dsimp only [w] at hj
+    omega
+  let F : Set YoungDiagram := {μ | r ≤ durfeeRank μ ∧ subdiagramCount μ = f i}
+  let : Finite F := ((subdiagramCount_fiber_finite _).subset fun _ hμ => hμ.2).to_subtype
+  let g (j : Fin K) : F := ⟨extendCol (σ j) (b j),hrank j,hb j⟩
+  have hwidth (j : Fin K) : (g j).val.rowLen 0 = w j+1 := by
+    apply eq_of_lt_iff_lt
+    intro s
+    rw [← YoungDiagram.mem_iff_lt_rowLen]
+    change (0,s) ∈ extendCol (σ j) (b j) ↔ s < w j+1
+    rw [mem_extendCol]
+    constructor
+    · rintro (hmem | ⟨rfl,_⟩)
+      · exact (mem_clippedRectangle.mp hmem).2.2
+      · omega
+    · intro hs
+      have hne : (0,s) ≠ (h j,w j) := by
+        intro he
+        have hzero : 0 = h j := congrArg Prod.fst he
+        have hle := hh j
+        have hpos := hw j
+        omega
+      exact Or.inl (mem_clippedRectangle.mpr ⟨hne,Nat.zero_lt_succ _,hs⟩)
+  have hg : Function.Injective g := by
+    intro a b hab
+    have hh := congrArg (fun μ : F => μ.val.rowLen 0) hab
+    rw [hwidth a,hwidth b] at hh
+    exact Fin.ext (by dsimp only [w] at hh; omega)
+  change K ≤ F.ncard
+  simpa only [Nat.card_fin,Nat.card_coe_set_eq] using Nat.card_le_card_of_injective g hg
 
 end UnboundedRankPrimePowerPeriods
 
