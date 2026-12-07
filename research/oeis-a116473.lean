@@ -24,6 +24,8 @@ import Mathlib.Analysis.PSeries
 import Mathlib.Data.Nat.ChineseRemainder
 import Mathlib.Topology.Algebra.InfiniteSum.Real
 import Mathlib.Algebra.GCDMonoid.Finset
+import Mathlib.Data.Nat.Choose.Dvd
+import Mathlib.Data.Nat.Choose.Lucas
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.NumberTheory.SumPrimeReciprocals
 import Mathlib.NumberTheory.LSeries.PrimesInAP
@@ -14787,6 +14789,63 @@ theorem exact_binary_refinement_shift_five (k : ℕ) :
   · rw [show subdiagramCount (extendCol (rectangle 3 4) (17+18*k)) = (5+m)+1*(2*m) by dsimp [m]; omega]
     exact modEq_add_mul_right _ _ _
 
+
+private theorem transposed_row_progression_seed_of_arm_coefficients (μ : YoungDiagram)
+    (hμ : 0 < μ.colLen 0) (b m r U : ℕ)
+    (hu : subdiagramCount (dropFirstRow μ) =
+      subdiagramCount (dropFirstCol (dropFirstRow μ))*U)
+    (hc : subdiagramCount μ = r+U*subdiagramCount (dropFirstCol μ))
+    (hm : subdiagramCount (dropFirstCol μ)+b*subdiagramCount (dropFirstCol (dropFirstRow μ)) = m) :
+    RowProgressionSeed (extendCol μ.transpose b) m r := by
+  have hpt : 0 < μ.transpose.colLen 0 :=
+    YoungDiagram.mem_iff_lt_colLen.mp (by
+      simpa only [YoungDiagram.mem_transpose,Prod.swap_prod_mk] using
+        (YoungDiagram.mem_iff_lt_colLen.mpr hμ : (0,0) ∈ μ))
+  have htrow : dropFirstRow μ.transpose = (dropFirstCol μ).transpose := by
+    simp only [dropFirstCol,YoungDiagram.transpose_transpose]
+  have htcol : dropFirstCol μ.transpose = (dropFirstRow μ).transpose := by
+    simp only [dropFirstCol,YoungDiagram.transpose_transpose]
+  have htinner : dropFirstCol (dropFirstRow μ.transpose) =
+      (dropFirstCol (dropFirstRow μ)).transpose := by
+    rw [htrow, show dropFirstCol (dropFirstCol μ).transpose =
+      (dropFirstRow (dropFirstCol μ)).transpose by
+        simp only [dropFirstCol,YoungDiagram.transpose_transpose], dropFirstRow_dropFirstCol]
+  constructor
+  · rw [dropFirstRow_extendCol hpt,subdiagramCount_extendCol,htinner,htrow,
+      subdiagramCount_transpose,subdiagramCount_transpose,hm]
+  · have hbase : subdiagramCount (extendCol μ.transpose b) = r+U*m := by
+      rw [subdiagramCount_extendCol,htcol,subdiagramCount_transpose,subdiagramCount_transpose,hc,hu,← hm]
+      ring
+    rw [hbase]
+    exact modEq_add_mul_right _ _ _
+
+private theorem row_seed_of_modEq_one (r M : ℕ) (hr : 0 < r) (hM : 2*r ≤ M)
+    (hmod : M ≡ 1 [MOD 2*r-1]) :
+    ∃ b : ℕ, RowProgressionSeed (extendCol (rectangle (2*r-1) 2) b) M r := by
+  let s := 2*r-1
+  have hs : 0 < s := by dsimp [s]; omega
+  have hs' : s+1 = 2*r := by dsimp [s]; omega
+  have hge : s+1 ≤ M := hs' ▸ hM
+  have hrowmod : s+1 ≡ M [MOD s] := by
+    have he := modEq_add_mul_right 1 1 s
+    rw [one_mul,add_comm 1 s] at he
+    exact he.trans hmod.symm
+  obtain ⟨b, hb⟩ := (Nat.modEq_iff_dvd' hge).mp hrowmod
+  have hb' : s+1+b*s = M := by
+    change M-(s+1) = s*b at hb
+    rw [mul_comm b s, ← hb, Nat.add_sub_of_le hge]
+  have hpred : s-1+1 = s := Nat.sub_add_cancel hs
+  have hp := rectangle_column_period (s-1) 1 b
+  simp only [hpred,Nat.choose_one_right] at hp
+  rw [hb'] at hp
+  have hc := rectangle_column_base_scaled (s-1) 1 b
+  simp only [hpred,Nat.choose_one_right,hp,hs'] at hc
+  refine ⟨b,hp,?_⟩
+  rw [show subdiagramCount (extendCol (rectangle s 2) b) = r+r*M by
+    nlinarith only [hc]]
+  exact modEq_add_mul_right _ _ _
+
+
 /-- Integer and half-integer arm ratios of a single frame give the parent and
 one child, using transposition. An even-width row supplies the other child. -/
 theorem exists_exact_binary_refinement_of_half_integral_arm (μ : YoungDiagram)
@@ -14834,26 +14893,8 @@ theorem exists_exact_binary_refinement_of_half_integral_arm (μ : YoungDiagram)
     rw [subdiagramCount_extendCol, hC, hV]
     dsimp [v]
     ring
-  have hpt : 0 < μ.transpose.colLen 0 :=
-    YoungDiagram.mem_iff_lt_colLen.mp (by
-      simpa only [YoungDiagram.mem_transpose,Prod.swap_prod_mk] using
-        (YoungDiagram.mem_iff_lt_colLen.mpr hμ : (0,0) ∈ μ))
-  have htrow : dropFirstRow μ.transpose = (dropFirstCol μ).transpose := by
-    simp only [dropFirstCol,YoungDiagram.transpose_transpose]
-  have htcol : dropFirstCol μ.transpose = (dropFirstRow μ).transpose := by
-    simp only [dropFirstCol,YoungDiagram.transpose_transpose]
-  have htinner : dropFirstCol (dropFirstRow μ.transpose) =
-      (dropFirstCol (dropFirstRow μ)).transpose := by
-    rw [htrow, show dropFirstCol (dropFirstCol μ).transpose =
-      (dropFirstRow (dropFirstCol μ)).transpose by
-        simp only [dropFirstCol,YoungDiagram.transpose_transpose], dropFirstRow_dropFirstCol]
-  have hP : RowProgressionSeed (extendCol μ.transpose bP) m r := by
-    constructor
-    · rw [dropFirstRow_extendCol hpt, subdiagramCount_extendCol, htinner, htrow,
-        subdiagramCount_transpose, subdiagramCount_transpose, hV, hW]
-    · rw [subdiagramCount_extendCol, htcol, subdiagramCount_transpose, subdiagramCount_transpose,
-        hC, hU, show r+U*(d*(2*V+1))+bP*(2*d*U) = r+U*m by dsimp [m,v,w]; ring]
-      exact modEq_add_mul_right _ _ _
+  have hP := transposed_row_progression_seed_of_arm_coefficients μ hμ bP m r U
+    (by rw [hU,hW]) (by rw [hC,hV]) (by rw [hV,hW])
   have h₁ : RowProgressionSeed (extendCol μ b₁) (2*m) (r+m) := by
     constructor
     · rw [hperiod,hb₁]
@@ -14861,27 +14902,288 @@ theorem exists_exact_binary_refinement_of_half_integral_arm (μ : YoungDiagram)
       ring
     · rw [hbase,hb₁,show r+v*(2*V+1+2*bP) = (r+m)+V*(2*m) by dsimp [m,v,w]; ring]
       exact modEq_add_mul_right _ _ _
-  have hge : s+1 ≤ 2*m := by omega
-  have hrowmod : s+1 ≡ 2*m [MOD s] := by
-    have he := modEq_add_mul_right 1 1 s
-    rw [one_mul,add_comm 1 s] at he
-    exact he.trans hres.symm
-  obtain ⟨b₀, hb₀⟩ := (Nat.modEq_iff_dvd' hge).mp hrowmod
-  have hb₀' : s+1+b₀*s = 2*m := by
-    change 2*m-(s+1) = s*b₀ at hb₀
-    rw [mul_comm b₀ s,← hb₀,Nat.add_sub_of_le hge]
-  have hpred : s-1+1 = s := Nat.sub_add_cancel hs
-  have hrow := rectangle_column_period (s-1) 1 b₀
-  simp only [hpred,Nat.choose_one_right] at hrow
-  rw [hb₀'] at hrow
-  have hrowbase := rectangle_column_base_scaled (s-1) 1 b₀
-  simp only [hpred,Nat.choose_one_right,hrow,hs'] at hrowbase
-  have h₀ : RowProgressionSeed (extendCol (rectangle s 2) b₀) (2*m) r := by
-    refine ⟨hrow,?_⟩
-    rw [show subdiagramCount (extendCol (rectangle s 2) b₀) = r+r*(2*m) by
-      nlinarith only [hrowbase]]
-    exact modEq_add_mul_right _ _ _
+  obtain ⟨b₀,h₀⟩ := row_seed_of_modEq_one r (2*m) hr (by omega) hres
   exact ⟨m,by omega,bP,b₀,b₁,hP,h₀,h₁⟩
+
+/-- A single interior supplies all nonzero branches of a prime refinement.
+The branch periods can be proper divisors of the refined modulus, and the
+parent period can absorb any prescribed positive factor coprime to the prime. -/
+theorem exists_complete_prime_refinement_of_arm_ratios (μ : YoungDiagram)
+    (hμ : 0 < μ.colLen 0) {p : ℕ} (hp : p.Prime) (d U V j r M B : ℕ)
+    (hj : 0 < j) (hjp : j < p)
+    (hW : subdiagramCount (dropFirstCol (dropFirstRow μ)) = p*d)
+    (hU : subdiagramCount (dropFirstRow μ) = p*d*U)
+    (hV : subdiagramCount (dropFirstCol μ) = d*(p*V+j))
+    (hC : subdiagramCount μ = r+U*(d*(p*V+j)))
+    (hr : 0 < r) (hcop : (p*d).Coprime (2*r-1)) (hM : 0 < M) (hMp : M.Coprime p) :
+    ∃ m > B, M ∣ m ∧ ∃ bP : ℕ, RowProgressionSeed (extendCol μ.transpose bP) m r ∧
+      ∀ i : Fin p, ∃ ν : YoungDiagram, ∃ q : ℕ, q ∣ p*m ∧ ¬ q ∣ m ∧
+        RowProgressionSeed ν q (r+m*i.val) := by
+  classical
+  let s := 2*r-1
+  let w := p*d
+  let v := d*(p*V+j)
+  have hs : 0 < s := by dsimp [s]; omega
+  have hw : 0 < w := by dsimp only [w]; rw [← hW]; exact count_pos _
+  have hd : 0 < d := Nat.pos_of_mul_pos_left hw
+  obtain ⟨hps,hds⟩ := Nat.coprime_mul_iff_left.mp hcop
+  let I := {i : Fin p // i.val ≠ 0}
+  have hgi (i : I) : ∃ g : ℕ, 0 < g ∧ g*i.val.val ≡ j [MOD p] ∧
+      g.Coprime p ∧ g.Coprime s := by
+    have hi : i.val.val.Coprime p := (hp.coprime_iff_not_dvd.mpr (fun hh =>
+      (not_le_of_gt i.val.isLt) (Nat.le_of_dvd (Nat.pos_of_ne_zero i.property) hh))).symm
+    obtain ⟨a,ha⟩ := exists_linear_modEq i.val.val (s*i.val.val) j p hp.pos
+      (Nat.coprime_mul_iff_left.mpr ⟨hps.symm,hi⟩)
+    let g := 1+a*s
+    have hmod : g*i.val.val ≡ j [MOD p] := by
+      simpa only [g,add_mul,one_mul,mul_assoc] using ha
+    have hgp : g.Coprime p := (hp.coprime_iff_not_dvd.mpr (fun hh => by
+      have hz := Nat.modEq_zero_iff_dvd.mpr (hh.trans (dvd_mul_right g i.val.val))
+      exact (not_le_of_gt hjp) (Nat.le_of_dvd hj (Nat.modEq_zero_iff_dvd.mp (hmod.symm.trans hz))))).symm
+    have hgs : g.Coprime s := by
+      have he := modEq_add_mul_right 1 a s
+      change g % s = 1 % s at he
+      unfold Nat.Coprime
+      rw [Nat.gcd_comm g s,Nat.gcd_rec,he,← Nat.gcd_rec]
+      simp
+    exact ⟨g,by dsimp [g]; omega,hmod,hgp,hgs⟩
+  choose g hgp hgmod hgP hgS using hgi
+  let T := ∏ i : I, g i
+  have hT : 0 < T := Finset.prod_pos (fun i _ => hgp i)
+  have hTP : T.Coprime p := Nat.coprime_prod_left_iff.mpr (fun i _ => hgP i)
+  have hTS : T.Coprime s := Nat.coprime_prod_left_iff.mpr (fun i _ => hgS i)
+  let A := M*T
+  have hA : 0 < A := Nat.mul_pos hM hT
+  have hAP : A.Coprime p := Nat.coprime_mul_iff_left.mpr ⟨hMp,hTP⟩
+  obtain ⟨kp,hkp⟩ := exists_linear_modEq 0 A j p hp.pos hAP
+  obtain ⟨ks,hks⟩ := exists_linear_modEq 0 (p*d*T) 1 s hs
+    (Nat.coprime_mul_iff_left.mpr ⟨hcop,hTS⟩)
+  let k₀ := Nat.chineseRemainder hps kp ks
+  let H := B+U+r+(p*V+j)+1
+  let k := k₀.val+H*(p*s)
+  have hk : H ≤ k := (Nat.le_mul_of_pos_right _ (Nat.mul_pos hp.pos hs)).trans (Nat.le_add_left _ _)
+  have hkP : k ≡ kp [MOD p] := by
+    rw [show k = k₀.val+(H*s)*p by dsimp [k]; ring]
+    exact (modEq_add_mul_right _ _ _).trans k₀.property.1
+  have hkS : k ≡ ks [MOD s] := by
+    rw [show k = k₀.val+(H*p)*s by dsimp [k]; ring]
+    exact (modEq_add_mul_right _ _ _).trans k₀.property.2
+  let m₀ := d*(T*k)
+  let m := d*(A*k)
+  have hmEq : m = M*m₀ := by dsimp [m,A,m₀]; ring
+  have hkm₀ : k ≤ m₀ := (Nat.le_mul_of_pos_left _ hT).trans (Nat.le_mul_of_pos_left _ hd)
+  have hTk : k ≤ A*k := Nat.le_mul_of_pos_left _ hA
+  have hm : A*k ≤ m := Nat.le_mul_of_pos_left _ hd
+  have hmB : B < m := by dsimp [H] at hk; omega
+  have hmS : p*m₀ ≡ 1 [MOD s] := by
+    have he := (hkS.mul_left (p*d*T)).trans (by simpa only [zero_add,mul_comm ks] using hks)
+    rw [show p*m₀ = (p*d*T)*k by dsimp [m₀]; ring]
+    exact he
+  have hparentphase : p*V+j ≡ A*k [MOD p] := by
+    have he : A*k ≡ j [MOD p] :=
+      (hkP.mul_left A).trans (by simpa only [zero_add,mul_comm kp A] using hkp)
+    rw [add_comm,mul_comm p V]
+    exact (modEq_add_mul_right _ _ _).trans he.symm
+  have hsmall : p*V+j ≤ A*k := by dsimp [H] at hk; omega
+  obtain ⟨bP,hbP⟩ := (Nat.modEq_iff_dvd' hsmall).mp hparentphase
+  have hparentm : m = v+bP*w := by
+    have he : A*k = p*V+j+p*bP := by omega
+    dsimp only [m,v,w]
+    rw [he]
+    ring
+  have hkpos : 0 < k := by dsimp only [H] at hk; omega
+  have hnew {q g' : ℕ} (hq : 0 < q) (hg : g'.Coprime p) (he : p*m = q*g') : ¬ q ∣ m := by
+    rintro ⟨c,hc⟩
+    have hc' : q*(p*c) = q*g' := by rw [← he,hc]; ring
+    have hdvd : p ∣ g' := ⟨c,(Nat.eq_of_mul_eq_mul_left hq hc').symm⟩
+    exact hp.coprime_iff_not_dvd.mp hg.symm hdvd
+  have hP := transposed_row_progression_seed_of_arm_coefficients μ hμ bP m r U
+    (by rw [hU,hW]) (by rw [hC,hV]) (by rw [hV,hW,hparentm])
+  refine ⟨m,hmB,⟨m₀,hmEq⟩,bP,hP,?_⟩
+  intro i
+  by_cases hi : i.val = 0
+  · have hrm : r ≤ m₀ := by
+      dsimp only [H] at hk
+      omega
+    have hlarge : 2*r ≤ p*m₀ :=
+      (Nat.mul_le_mul_left 2 hrm).trans (Nat.mul_le_mul_right m₀ hp.two_le)
+    obtain ⟨b,hb⟩ := row_seed_of_modEq_one r (p*m₀) hr hlarge hmS
+    have he : p*m = (p*m₀)*M := by rw [hmEq]; ring
+    have hq : 0 < p*m₀ := Nat.mul_pos hp.pos (hkpos.trans_le hkm₀)
+    exact ⟨_,p*m₀,⟨M,he⟩,hnew hq hMp he,by simpa only [hi,mul_zero,add_zero] using hb⟩
+  · let i' : I := ⟨i,hi⟩
+    have hdiv : g i' ∣ T := Finset.dvd_prod_of_mem g (Finset.mem_univ i')
+    obtain ⟨t,ht⟩ : g i' ∣ A := hdiv.trans (dvd_mul_left T M)
+    have htpos : 0 < t := Nat.pos_of_mul_pos_left (ht ▸ hA)
+    let L := t*k
+    let q := w*L
+    have hqm : p*m = q*g i' := by dsimp [m,q,w,L]; rw [ht]; ring
+    have hdvd : q ∣ p*m := ⟨g i',hqm⟩
+    have hqpos : 0 < q := Nat.mul_pos hw (Nat.mul_pos htpos hkpos)
+    have hL : U ≤ L := by
+      have he := Nat.le_mul_of_pos_left k htpos
+      dsimp [H] at hk
+      exact (by omega : U ≤ k).trans he
+    let b := L-U
+    have hb : U+b = L := Nat.add_sub_of_le hL
+    refine ⟨extendCol μ b,q,hdvd,hnew hqpos (hgP i') hqm,⟨?_,?_⟩⟩
+    · rw [dropFirstRow_extendCol hμ,subdiagramCount_extendCol,hU,hW]
+      change w*U+b*w = w*L
+      rw [← hb]
+      ring
+    · have hphase : p*V+j ≡ g i'*i.val [MOD p] := by
+        rw [add_comm,mul_comm p V]
+        exact (modEq_add_mul_right _ _ _).trans (hgmod i').symm
+      have hphase' := (hphase.mul_left' (d*L)).add_left r
+      have hbase : subdiagramCount (extendCol μ b) = r+(d*L)*(p*V+j) := by
+        rw [subdiagramCount_extendCol,hC,hV,← hb]
+        ring
+      rw [hbase, show m*i.val = (d*L)*(g i'*i.val) by dsimp [m,L]; rw [ht]; ring,
+        show q = d*L*p by dsimp [q,w]; ring]
+      exact hphase'
+
+/-- A rectangular interior of width `a` and height `p-1` gives complete
+prime refinements when `p-1` is a positive multiple of `a+1`. -/
+theorem exists_rectangular_complete_prime_refinement_of_width {p a c : ℕ}
+    (hp : p.Prime) (ha₂ : 2 ≤ a) (hc₀ : 0 < c) (hpc : p = c*(a+1)+1)
+    (M B : ℕ) (hM : 0 < M) (hMp : M.Coprime p) :
+    let d := (a+(p-1)).choose (p-1) / p
+    let r := (c+1)*d
+    ∃ m > B, M ∣ m ∧ ∃ bP : ℕ,
+      RowProgressionSeed (extendCol (rectangle (a+1) p).transpose bP) m r ∧
+      ∀ i : Fin p, ∃ ν : YoungDiagram, ∃ q : ℕ, q ∣ p*m ∧ ¬ q ∣ m ∧
+        RowProgressionSeed ν q (r+m*i.val) := by
+  intro d r
+  let b := p-1
+  let W := (a+b).choose b
+  have hap : a < p := by
+    have h := Nat.le_mul_of_pos_left (a+1) hc₀
+    omega
+  have hb : b+1 = p := by dsimp [b]; omega
+  have hab : a+b = (a-1)+p := by dsimp [b]; omega
+  have hab' : a+b+1 = (a+1)*(c+1) := by
+    rw [show a+b+1 = a+p by dsimp [b]; omega, hpc]
+    ring
+  have hWpos : 0 < W := Nat.choose_pos (Nat.le_add_left _ _)
+  have hdiv : p ∣ W := by
+    have he := hp.dvd_choose_add (a := b) (b := a) (by dsimp [b]; omega) hap
+      (by rw [add_comm b a, hab]; omega)
+    simpa only [W, add_comm b a] using he
+  have hWd : p*d = W := Nat.mul_div_cancel' hdiv
+  have hd : 0 < d := Nat.pos_of_mul_pos_left (hWd.symm ▸ hWpos)
+  have hsmall : (a+b).choose (a-1) = a*d := by
+    have he := Nat.choose_succ_right_eq (a+b) (a-1)
+    rw [show a-1+1 = a by omega,show a+b-(a-1) = p by omega,
+      Nat.choose_symm_add, ← show W = (a+b).choose b from rfl, ← hWd] at he
+    apply Nat.eq_of_mul_eq_mul_left hp.pos
+    calc
+      p*(a+b).choose (a-1) = (a+b).choose (a-1)*p := mul_comm _ _
+      _ = (p*d)*a := he.symm
+      _ = p*(a*d) := by ring
+  let : Fact p.Prime := ⟨hp⟩
+  have hmod : a*d ≡ 1 [MOD p] := by
+    rw [← hsmall, hab]
+    have he : ((a-1)+p).choose (a-1) ≡
+        (((a-1)+p)%p).choose ((a-1)%p) * (((a-1)+p)/p).choose ((a-1)/p) [MOD p] :=
+      Choose.choose_modEq_choose_mod_mul_choose_div_nat
+    have hrange : a-1 < p := by omega
+    rw [show a-1+p = (a-1)+1*p by ring, Nat.add_mul_mod_self_right,
+      Nat.add_mul_div_right _ _ hp.pos, Nat.mod_eq_of_lt hrange, Nat.div_eq_of_lt hrange,
+      Nat.choose_self, Nat.choose_zero_right, mul_one, one_mul] at he
+    simpa only [one_mul, mul_one] using he
+  have hr : 0 < r := Nat.mul_pos (by omega) hd
+  have hs : 1 ≤ 2*r := by omega
+  have hcopP : p.Coprime (2*r-1) := hp.coprime_iff_not_dvd.mpr (by
+    intro h
+    have haZ : (a:ZMod p)*(d:ZMod p) = 1 := by
+      have he := (ZMod.natCast_eq_natCast_iff _ _ p).mpr hmod
+      push_cast at he
+      exact he
+    have hcZ : (c:ZMod p)*((a:ZMod p)+1)+1 = 0 := by
+      rw [← Nat.cast_one,← Nat.cast_add,← Nat.cast_mul,← Nat.cast_add,← hpc,
+        ZMod.natCast_self]
+    have hsZ : 2*((c:ZMod p)+1)*(d:ZMod p)-1 = 0 := by
+      have he := (ZMod.natCast_eq_zero_iff _ p).mpr h
+      rw [Nat.cast_sub hs] at he
+      dsimp only [r] at he
+      push_cast at he
+      linear_combination he
+    have heZ : 2*((c:ZMod p)+1) = a := by
+      linear_combination (a:ZMod p)*hsZ - (2*((c:ZMod p)+1))*haZ
+    have hprod : (a:ZMod p)*((a:ZMod p)-1) = 0 := by
+      linear_combination -((a:ZMod p)+1)*heZ + 2*hcZ
+    have hdvd : p ∣ a*(a-1) := (ZMod.natCast_eq_zero_iff _ p).mp (by
+      rw [Nat.cast_mul, Nat.cast_sub (by omega : 1 ≤ a),Nat.cast_one]
+      exact hprod)
+    rcases hp.dvd_mul.mp hdvd with h | h
+    · exact (not_le_of_gt hap) (Nat.le_of_dvd (by omega) h)
+    · exact (by omega : ¬p ≤ a-1) (Nat.le_of_dvd (by omega) h))
+  have hcopD : d.Coprime (2*r-1) := by
+    have he : (2*r).Coprime (2*r-1) :=
+      (Nat.coprime_self_sub_right hs).mpr (Nat.coprime_one_right _)
+    exact he.coprime_dvd_left ⟨2*(c+1),by dsimp [r]; ring⟩
+  let μ := rectangle (a+1) (b+1)
+  have hμ : 0 < μ.colLen 0 := YoungDiagram.mem_iff_lt_colLen.mp
+    (mem_replicated_rows.mpr ⟨Nat.zero_lt_succ _,Nat.zero_lt_succ _⟩)
+  have hrow : dropFirstRow μ = rectangle (a+1) b := dropFirstRow_replicate _ _
+  have hcol : dropFirstCol μ = rectangle a (b+1) := dropFirstCol_replicate _ _
+  have hinner : dropFirstCol (rectangle (a+1) b) = rectangle a b := dropFirstCol_replicate _ _
+  have hw : subdiagramCount (dropFirstCol (dropFirstRow μ)) = p*d := by
+    rw [hrow,hinner,rectangle_count,hWd]
+  have hu : subdiagramCount (dropFirstRow μ) = p*d*(c+1) := by
+    rw [hrow, rectangle_count]
+    apply Nat.eq_of_mul_eq_mul_left (show 0 < a+1 by omega)
+    rw [rectangle_count_choose_succ_width a b, hab', show (a+b).choose b = W from rfl, ← hWd]
+    ring
+  have hv : subdiagramCount (dropFirstCol μ) = d*(p+a) := by
+    rw [hcol, rectangle_count]
+    apply Nat.eq_of_mul_eq_mul_left (show 0 < b+1 by omega)
+    rw [rectangle_count_choose_succ_height a b, hb, show (a+b).choose b = W from rfl, ← hWd]
+    rw [show a+b+1 = p+a by omega]
+    ring
+  have hc : subdiagramCount μ = r+(c+1)*(d*(p+a)) := by
+    dsimp only [μ]
+    rw [rectangle_count]
+    apply Nat.eq_of_mul_eq_mul_left (show 0 < (a+1)*(b+1) by positivity)
+    rw [rectangle_count_choose_succ_both a b, hab', hb, show (a+b).choose b = W from rfl, ← hWd]
+    change _ = (a+1)*p*((c+1)*d+(c+1)*(d*(p+a)))
+    rw [show a+b+2 = p+a+1 by omega]
+    ring
+  have h := exists_complete_prime_refinement_of_arm_ratios μ hμ hp d (c+1) 1 a r M B
+    (by omega) hap hw hu (by simpa only [mul_one] using hv)
+    (by simpa only [mul_one] using hc) hr
+    (Nat.coprime_mul_iff_left.mpr ⟨hcopP,hcopD⟩) hM hMp
+  simpa only [μ,hb] using h
+
+/-- The widths `p-2` and heights `p-1` give seeded refinements of
+arbitrarily large prime arity. -/
+theorem exists_rectangular_complete_prime_refinement {p : ℕ} (hp : p.Prime) (hp₅ : 5 ≤ p)
+    (M B : ℕ) (hM : 0 < M) (hMp : M.Coprime p) :
+    let d := (2*p-3).choose (p-1) / p
+    let r := 2*d
+    p < r ∧ ∃ m > B, M ∣ m ∧ ∃ bP : ℕ,
+      RowProgressionSeed (extendCol (rectangle (p-1) p).transpose bP) m r ∧
+      ∀ i : Fin p, ∃ ν : YoungDiagram, ∃ q : ℕ, q ∣ p*m ∧ ¬ q ∣ m ∧
+        RowProgressionSeed ν q (r+m*i.val) := by
+  intro d r
+  have hdiv : p ∣ (2*p-3).choose (p-1) :=
+    hp.dvd_choose (by omega) (by omega) (by omega)
+  have hWd : p*d = (2*p-3).choose (p-1) := Nat.mul_div_cancel' hdiv
+  have hlow := Nat.choose_le_choose (p-1) (by omega : p+1 ≤ 2*p-3)
+  have hsymm : (p+1).choose (p-1) = (p+1).choose 2 := Nat.choose_symm_of_eq_add (by omega)
+  have htwo : (p+1).choose 2 * 2 = (p+1)*p := by
+    simpa only [show (1:ℕ)+1 = 2 by decide, Nat.choose_one_right, Nat.add_sub_cancel] using
+      Nat.choose_succ_right_eq (p+1) 1
+  have hge := Nat.mul_le_mul_right 2 hlow
+  rw [hsymm,htwo,← hWd,mul_assoc,mul_comm (p+1) p] at hge
+  have hgr : p < r := by
+    change p < 2*d
+    rw [mul_comm 2 d]
+    exact (Nat.lt_succ_self _).trans_le (Nat.le_of_mul_le_mul_left hge hp.pos)
+  refine ⟨hgr,?_⟩
+  simpa only [show p-2+(p-1) = 2*p-3 by omega, show p-2+1 = p-1 by omega] using
+    exists_rectangular_complete_prime_refinement_of_width (a := p-2) (c := 1) hp
+      (by omega) (by decide) (by omega) M B hM hMp
 
 end CompleteRowRefinement
 
