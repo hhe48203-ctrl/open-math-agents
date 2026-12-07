@@ -19965,4 +19965,124 @@ theorem tendsto_cubicArmRepresentations_along_two_prime_factorial_powers {p q : 
     exact Nat.dvd_factorial hd hi
 
 end MixedCubicPowerCofactors
+
+section PrimeMovingCubicFibers
+
+/-- In every reduced class, arbitrarily large prime targets have as many
+cubic representations as desired with third coordinate two and with both
+factor periods above any prescribed cutoff. -/
+theorem exists_prime_in_class_with_moving_cubic_fibers {M r : ℕ}
+    (hM : 0 < M) (hr : r.Coprime M) (K B X : ℕ) :
+    ∃ n > X, n.Prime ∧ n ≡ r [MOD M] ∧
+      K ≤ {z ∈ cubicArmRepresentations n | z.2.2 = 2 ∧ B < 2*z.1+1}.ncard := by
+  classical
+  let P : Set ℕ := {p | p.Prime ∧ max (max B M) 2 < p}
+  have hP : P.Infinite := by
+    intro hfin
+    obtain ⟨U,hU⟩ := hfin.bddAbove
+    let C := max (max B M) 2
+    obtain ⟨p,hd,hp⟩ := Nat.exists_infinite_primes (max (C+1) (U+1))
+    have hm : p ∈ P := ⟨hp, (Nat.lt_succ_self C).trans_le ((le_max_left _ _).trans hd)⟩
+    have hpU := (le_max_right (C+1) (U+1)).trans hd
+    exact (Nat.not_succ_le_self U) (hpU.trans (hU hm))
+  obtain ⟨S,hS,hcard⟩ := hP.exists_subset_card_eq K
+  let Q := ∏ p ∈ S, p
+  have hQ : 0 < Q := Finset.prod_pos fun p h => (hS h).1.pos
+  have hpM (p : ℕ) (hp : p ∈ S) : p.Coprime M := by
+    obtain ⟨hpp,hlt⟩ := hS hp
+    exact hpp.coprime_iff_not_dvd.mpr fun h => (not_le_of_gt (show M<p by omega)) (Nat.le_of_dvd hM h)
+  have hMQ : M.Coprime Q := Nat.coprime_prod_right_iff.mpr (fun p hp => (hpM p hp).symm)
+  have h2Q : (2:ℕ).Coprime Q := Nat.coprime_prod_right_iff.mpr fun p hp => by
+    obtain ⟨hpp,hlt⟩ := hS hp
+    exact (hpp.coprime_iff_not_dvd.mpr fun h =>
+      (not_le_of_gt (show 2<p by omega)) (Nat.le_of_dvd (by decide) h)).symm
+  have h4Q : (4:ℕ).Coprime Q := by
+    simpa only [show (2:ℕ)^2 = 4 by decide] using h2Q.pow_left 2
+  obtain ⟨v,hv⟩ := exists_linear_modEq 0 4 1 Q hQ h4Q
+  have hv' : v*4 ≡ 1 [MOD Q] := by simpa only [zero_add] using hv
+  let a := Nat.chineseRemainder hMQ r v
+  have haM : a.val.Coprime M := coprime_of_modEq_right a.property.1 hr
+  have hav : a.val ≡ v [MOD Q] := a.property.2
+  have haQ : a.val.Coprime Q := coprime_of_modEq_right hav (Nat.coprime_of_mul_modEq_one 4 hv')
+  have hacop : a.val.Coprime (M*Q) := Nat.coprime_mul_iff_right.mpr ⟨haM,haQ⟩
+  obtain ⟨n,hn,hprime,hnmod⟩ := Nat.forall_exists_prime_gt_and_modEq (max X (Q^2+1))
+    (Nat.mul_pos hM hQ).ne' hacop
+  have hnM : n ≡ r [MOD M] := (hnmod.of_dvd (dvd_mul_right M Q)).trans a.property.1
+  have hnQ : n*4 ≡ 1 [MOD Q] := ((hnmod.of_dvd (dvd_mul_left Q M)).trans hav).mul_right 4 |>.trans hv'
+  have hnpos : 0 < n := hprime.pos
+  have hdQ : Q ∣ 4*n-1 := by
+    rw [mul_comm 4 n]
+    exact (Nat.modEq_iff_dvd' (by omega : 1 ≤ n*4)).mp hnQ.symm
+  let F := {z ∈ cubicArmRepresentations n | z.2.2 = 2 ∧ B < 2*z.1+1}
+  let : Finite F := ((cubicArmRepresentations_finite n).subset fun _ hz => hz.1).to_subtype
+  let other (p : (S : Set ℕ)) := (4*n-1)/p.val
+  have hfac (p : (S : Set ℕ)) : p.val*other p=4*n-1 := Nat.mul_div_cancel'
+    ((Finset.dvd_prod_of_mem id p.property).trans hdQ)
+  have hlt (p : (S : Set ℕ)) : p.val < other p := by
+    by_contra! h
+    have hle : p.val ≤ Q := Nat.le_of_dvd hQ (Finset.dvd_prod_of_mem id p.property)
+    have hp2 : p.val*p.val ≤ Q^2 := by simpa only [pow_two] using Nat.mul_le_mul hle hle
+    have hh := (Nat.mul_le_mul_left p.val h).trans hp2
+    rw [hfac] at hh
+    omega
+  let b (p : (S : Set ℕ)) := (p.val-1)/2
+  let c (p : (S : Set ℕ)) := (other p-1)/2
+  have hp' (p : (S : Set ℕ)) : p.val=2*b p+1 := by
+    have he := (odd_factor_pair_sum_mod_four hnpos (hfac p)).1
+    dsimp only [b]
+    omega
+  have hx' (p : (S : Set ℕ)) : other p=2*c p+1 := by
+    have he := (odd_factor_pair_sum_mod_four hnpos (hfac p)).2.1
+    dsimp only [c]
+    omega
+  have hrepr (p : (S : Set ℕ)) : (b p,c p,2) ∈ F := by
+    have hp := (hS p.property).2
+    have hl := hlt p
+    rw [hp',hx'] at hl
+    have hfac' := hfac p
+    rw [hp',hx'] at hfac'
+    have hsum : 2*n = 1+b p+c p+b p*c p*2 := by
+      have he : (2*b p+1)*(2*c p+1)=2*(1+b p+c p+b p*c p*2)-1 := by
+        have h : (2*b p+1)*(2*c p+1)+1=2*(1+b p+c p+b p*c p*2) := by ring
+        omega
+      rw [he] at hfac'
+      omega
+    have hpar : (b p+c p)%2=1 := by
+      have he : b p*c p*2=2*(b p*c p) := by ring
+      rw [he] at hsum
+      omega
+    have hB : B < 2*b p+1 := by rw [← hp']; exact (le_max_left _ _).trans_lt ((le_max_left _ _).trans_lt hp)
+    refine ⟨?_,rfl,hB⟩
+    change 0 < b p ∧ b p < c p ∧ (b p+c p)%2=1 ∧ 0 < (2:ℕ) ∧
+      2*n = 1+b p+c p+b p*c p*2
+    refine ⟨?_,by omega,hpar,by decide,hsum⟩
+    rw [hp'] at hp
+    omega
+  let f (p : (S : Set ℕ)) : F := ⟨(b p,c p,2),hrepr p⟩
+  have hf : Function.Injective f := by
+    intro p q h
+    have he : b p=b q := congrArg (fun z : F => z.val.1) h
+    exact Subtype.ext ((hp' p).trans (he ▸ (hp' q).symm))
+  refine ⟨n,(le_max_left _ _).trans_lt hn,hprime,hnM,?_⟩
+  simpa only [Nat.card_coe_set_eq,Set.ncard_coe_finset,hcard,F] using Nat.card_le_card_of_injective f hf
+
+/-- A prime sequence tending to minus one modulo every fixed modulus
+can still have arbitrarily many cubic representations whose periods grow. -/
+theorem exists_prime_sequence_with_moving_cubic_fibers :
+    ∃ f : ℕ → ℕ, ∀ i, i < f i ∧ (f i).Prime ∧
+      f i ≡ i.factorial-1 [MOD i.factorial] ∧
+      i ≤ {z ∈ cubicArmRepresentations (f i) | z.2.2=2 ∧ i<2*z.1+1}.ncard := by
+  have hex (i : ℕ) : ∃ n > i, n.Prime ∧ n ≡ i.factorial-1 [MOD i.factorial] ∧
+      i ≤ {z ∈ cubicArmRepresentations n | z.2.2=2 ∧ i<2*z.1+1}.ncard := by
+    let M := i.factorial
+    have hM : 0 < M := Nat.factorial_pos _
+    have hcop : (M-1).Coprime M := by
+      rw [← Nat.sub_add_cancel hM]
+      exact Nat.coprime_self_add_right.mpr (Nat.coprime_one_right _)
+    exact exists_prime_in_class_with_moving_cubic_fibers hM hcop i i i
+  choose f hf using hex
+  exact ⟨f,hf⟩
+
+end PrimeMovingCubicFibers
+
 end A116473FirstRow
