@@ -14792,13 +14792,11 @@ theorem exact_binary_refinement_shift_five (k : ℕ) :
     exact modEq_add_mul_right _ _ _
 
 
-private theorem transposed_row_progression_seed_of_arm_coefficients (μ : YoungDiagram)
-    (hμ : 0 < μ.colLen 0) (b m r U : ℕ)
-    (hu : subdiagramCount (dropFirstRow μ) =
-      subdiagramCount (dropFirstCol (dropFirstRow μ))*U)
-    (hc : subdiagramCount μ = r+U*subdiagramCount (dropFirstCol μ))
-    (hm : subdiagramCount (dropFirstCol μ)+b*subdiagramCount (dropFirstCol (dropFirstRow μ)) = m) :
-    RowProgressionSeed (extendCol μ.transpose b) m r := by
+private theorem rowProgressionSeed_extendCol_transpose (μ : YoungDiagram)
+    (hμ : 0 < μ.colLen 0) (t : ℕ) :
+    RowProgressionSeed (extendCol μ.transpose t)
+      (subdiagramCount (dropFirstCol μ)+subdiagramCount (dropFirstCol (dropFirstRow μ))*t)
+      (subdiagramCount μ+subdiagramCount (dropFirstRow μ)*t) := by
   have hpt : 0 < μ.transpose.colLen 0 :=
     YoungDiagram.mem_iff_lt_colLen.mp (by
       simpa only [YoungDiagram.mem_transpose,Prod.swap_prod_mk] using
@@ -14814,12 +14812,25 @@ private theorem transposed_row_progression_seed_of_arm_coefficients (μ : YoungD
         simp only [dropFirstCol,YoungDiagram.transpose_transpose], dropFirstRow_dropFirstCol]
   constructor
   · rw [dropFirstRow_extendCol hpt,subdiagramCount_extendCol,htinner,htrow,
-      subdiagramCount_transpose,subdiagramCount_transpose,hm]
-  · have hbase : subdiagramCount (extendCol μ.transpose b) = r+U*m := by
-      rw [subdiagramCount_extendCol,htcol,subdiagramCount_transpose,subdiagramCount_transpose,hc,hu,← hm]
-      ring
-    rw [hbase]
-    exact modEq_add_mul_right _ _ _
+      subdiagramCount_transpose,subdiagramCount_transpose,mul_comm t]
+  · rw [subdiagramCount_extendCol,htcol,subdiagramCount_transpose,subdiagramCount_transpose,mul_comm t]
+
+private theorem transposed_row_progression_seed_of_arm_coefficients (μ : YoungDiagram)
+    (hμ : 0 < μ.colLen 0) (b m r U : ℕ)
+    (hu : subdiagramCount (dropFirstRow μ) =
+      subdiagramCount (dropFirstCol (dropFirstRow μ))*U)
+    (hc : subdiagramCount μ = r+U*subdiagramCount (dropFirstCol μ))
+    (hm : subdiagramCount (dropFirstCol μ)+b*subdiagramCount (dropFirstCol (dropFirstRow μ)) = m) :
+    RowProgressionSeed (extendCol μ.transpose b) m r := by
+  have h := rowProgressionSeed_extendCol_transpose μ hμ b
+  have hm' : subdiagramCount (dropFirstCol μ)+subdiagramCount (dropFirstCol (dropFirstRow μ))*b = m := by
+    simpa only [mul_comm b] using hm
+  rw [hm'] at h
+  have hb : subdiagramCount μ+subdiagramCount (dropFirstRow μ)*b = r+U*m := by
+    rw [hc,hu,← hm]
+    ring
+  rw [hb] at h
+  exact ⟨h.1,h.2.trans (modEq_add_mul_right _ _ _)⟩
 
 private theorem row_seed_of_modEq_one (r M : ℕ) (hr : 0 < r) (hM : 2*r ≤ M)
     (hmod : M ≡ 1 [MOD 2*r-1]) :
@@ -15626,6 +15637,399 @@ theorem exists_seeded_prime_refinement_in_prime_class {ℓ : ℕ} (hℓ : ℓ.Pr
         ∀ i : Fin p, ∃ ν : YoungDiagram, ∃ q : ℕ, q ∣ p*m ∧ ¬q ∣ m ∧
           RowProgressionSeed ν q (r+m*i.val) :=
   exists_seeded_prime_refinement_in_class hℓ.pos z P B
+
+private theorem exists_coprime_factor_with_supported_complement (n W : ℕ) (hn : 0 < n) :
+    ∃ d a : ℕ, n = d*a ∧ a.Coprime W ∧ ∀ q : ℕ, q.Prime → q ∣ d → q ∣ W := by
+  induction n using Nat.strong_induction_on with
+  | h n ih =>
+    by_cases h : n.Coprime W
+    · exact ⟨1,n,by simp,h,fun q hq hq₁ => False.elim (hq.not_dvd_one hq₁)⟩
+    · obtain ⟨q,hq,hqn,hqW⟩ := Nat.Prime.not_coprime_iff_dvd.mp h
+      obtain ⟨n',hn'⟩ := hqn
+      have hn'pos : 0 < n' := Nat.pos_of_mul_pos_left (hn' ▸ hn)
+      have hn'lt : n' < n := by rw [hn']; simpa using Nat.mul_lt_mul_of_pos_right hq.one_lt hn'pos
+      obtain ⟨d,a,ha,hcop,hpd⟩ := ih n' hn'lt hn'pos
+      exact ⟨q*d,a,by rw [hn',ha,mul_assoc],hcop,fun l hl hd =>
+        (hl.dvd_mul.mp hd).elim (fun h => ((Nat.dvd_prime hq).mp h).elim
+          (fun h => False.elim (hl.ne_one h)) (fun h => h ▸ hqW)) (hpd l hl)⟩
+
+private theorem coprime_of_modEq_right {a b m : ℕ} (h : a ≡ b [MOD m])
+    (hb : b.Coprime m) : a.Coprime m := by
+  by_contra hn
+  obtain ⟨q,hq,ha,hm⟩ := Nat.Prime.not_coprime_iff_dvd.mp hn
+  have hqb := Nat.modEq_zero_iff_dvd.mp ((h.of_dvd hm).symm.trans (Nat.modEq_zero_iff_dvd.mpr ha))
+  exact hq.not_dvd_one (hb.gcd_eq_one ▸ Nat.dvd_gcd hqb hm)
+
+private theorem exists_unit_transposed_arm_split_parameters {p X U v C : ℕ}
+    (hp : p.Prime) (hX : 0 < X) (hpX : p ∣ X) (hU : U.Coprime (p*X))
+    (hv : 0 < v) (hpv : p.Coprime v) (hC : (p*U)*v < (p*X)*C) (B : ℕ) :
+    let W := p*X
+    let u := p*U
+    ∃ t : ℕ, let m := v+W*t
+      let r := C+u*t
+      B < m ∧ r.Coprime m ∧ ∀ i : Fin p, ∃ b : ℕ, let q := u+W*b
+        q ∣ p*m ∧ ¬q ∣ m ∧ C+v*b ≡ r+m*i.val [MOD q] := by
+  classical
+  dsimp only
+  let W := p*X
+  let u := p*U
+  have hW : 0 < W := Nat.mul_pos hp.pos hX
+  have hpW : p ∣ W := dvd_mul_right _ _
+  let K := W*C-u*v
+  have hK : 0 < K := Nat.sub_pos_of_lt hC
+  let S := W.primeFactors.filter (fun q => q ∣ v)
+  have hlocal : ∀ q ∈ S, ∃ t : ℕ, C+u*t ≡ 1 [MOD q] := by
+    intro q hq
+    have hqP := Nat.prime_of_mem_primeFactors (Finset.mem_filter.mp hq).1
+    have hqW := Nat.dvd_of_mem_primeFactors (Finset.mem_filter.mp hq).1
+    have hqv := (Finset.mem_filter.mp hq).2
+    have hqu : ¬q ∣ u := by
+      intro hh
+      rcases hqP.dvd_mul.mp hh with hqp | hqU
+      · rcases (Nat.dvd_prime hp).mp hqp with h | rfl
+        · exact hqP.ne_one h
+        · exact hp.coprime_iff_not_dvd.mp hpv hqv
+      · exact hqP.not_dvd_one (hU.gcd_eq_one ▸ Nat.dvd_gcd hqU hqW)
+    obtain ⟨t,ht⟩ := exists_linear_modEq C u 1 q hqP.pos (hqP.coprime_iff_not_dvd.mpr hqu).symm
+    exact ⟨t,by rwa [mul_comm]⟩
+  choose tloc htloc using hlocal
+  let seed (q : ℕ) := if hq : q ∈ S then tloc q hq else 0
+  have hSprime (q : ℕ) (hq : q ∈ S) : q.Prime :=
+    Nat.prime_of_mem_primeFactors (Finset.mem_filter.mp hq).1
+  let crt := Nat.chineseRemainderOfFinset seed id S (fun q hq => (hSprime q hq).ne_zero)
+    (fun q hq r hr hne => (hSprime q hq).coprime_iff_not_dvd.mpr
+      (fun hh => ((Nat.dvd_prime (hSprime r hr)).mp hh).elim (hSprime q hq).ne_one hne))
+  let t₀ := crt.val
+  have ht₀ (q : ℕ) (hq : q ∈ S) : C+u*t₀ ≡ 1 [MOD q] := by
+    have ht := crt.property q hq
+    change t₀ ≡ seed q [MOD q] at ht
+    rw [show seed q = tloc q hq by simp only [seed,dif_pos hq]] at ht
+    exact ((ht.mul_left u).add_left C).trans (htloc q hq)
+  obtain ⟨d,m₀,hm₀,hm₀cop,hdq⟩ :=
+    exists_coprime_factor_with_supported_complement (v+W*t₀) W (by omega)
+  have hd : 0 < d := Nat.pos_of_mul_pos_right (hm₀ ▸ (by omega : 0 < v+W*t₀))
+  have hdp : d.Coprime p := by
+    apply (hp.coprime_iff_not_dvd.mpr fun h => ?_).symm
+    have hzero : v+W*t₀ ≡ 0 [MOD p] := Nat.modEq_zero_iff_dvd.mpr
+      (h.trans ⟨m₀,hm₀⟩)
+    have hbase : v+W*t₀ ≡ v [MOD p] := by
+      rw [mul_comm W t₀]
+      exact (modEq_add_mul_right _ _ _).of_dvd hpW
+    exact hp.coprime_iff_not_dvd.mp hpv (Nat.modEq_zero_iff_dvd.mp (hbase.symm.trans hzero))
+  let A := ∏ q ∈ K.primeFactors.filter (fun q => ¬q ∣ W), q
+  have hA : 0 < A := Finset.prod_pos (fun q hq => (Nat.prime_of_mem_primeFactors
+    (Finset.mem_filter.mp hq).1).pos)
+  have hAW : A.Coprime W := Nat.coprime_prod_left_iff.mpr (fun q hq =>
+    (Nat.prime_of_mem_primeFactors (Finset.mem_filter.mp hq).1).coprime_iff_not_dvd.mpr
+      (Finset.mem_filter.mp hq).2)
+  let L (i : Fin p) := U+X*i.val
+  have hWL (i : Fin p) : (L i).Coprime W := by
+    have hXcop : (L i).Coprime X := by
+      dsimp [L]
+      rw [Nat.coprime_add_mul_left_left]
+      exact hU.coprime_dvd_right (dvd_mul_left _ _)
+    exact Nat.coprime_mul_iff_right.mpr ⟨hXcop.coprime_dvd_right hpX,hXcop⟩
+  have hgi : ∀ i : Fin p, ∃ g : ℕ, 0 < g ∧ g.Coprime W ∧ g.Coprime A ∧
+      (L i)*g ≡ m₀ [MOD W] := by
+    intro i
+    obtain ⟨k,hk⟩ := exists_linear_modEq (L i) (L i*A) m₀ W hW
+      (Nat.coprime_mul_iff_left.mpr ⟨hWL i,hAW⟩)
+    let g := 1+k*A
+    have he : L i*g ≡ m₀ [MOD W] := by
+      rw [show L i*g = L i+k*(L i*A) by dsimp only [g]; ring]
+      exact hk
+    have hgW : g.Coprime W :=
+      (Nat.coprime_mul_iff_left.mp (coprime_of_modEq_right he hm₀cop)).2
+    have hgA : g.Coprime A := (Nat.coprime_add_mul_right_left _ _ _).mpr (Nat.coprime_one_left _)
+    exact ⟨g,by dsimp only [g]; omega,hgW,hgA,he⟩
+  choose g hg₀ hgW hgA hgphase using hgi
+  let G := ∏ i : Fin p, g i
+  have hG : 0 < G := Finset.prod_pos (fun i _ => hg₀ i)
+  have hGW : G.Coprime W := Nat.coprime_prod_left_iff.mpr (fun i _ => hgW i)
+  have hGA : G.Coprime A := Nat.coprime_prod_left_iff.mpr (fun i _ => hgA i)
+  let z := Nat.chineseRemainder hGA 0 1
+  have hmodulus : 0 < G*A := Nat.mul_pos hG hA
+  obtain ⟨j,hj⟩ := exists_linear_modEq m₀ W z.val (G*A) hmodulus
+    (Nat.coprime_mul_iff_right.mpr ⟨hGW.symm,hAW.symm⟩)
+  let k := j+(G*(u+1)+B+1)*(G*A)
+  have hk : G*(u+1)+B+1 ≤ k :=
+    (Nat.le_mul_of_pos_right _ hmodulus).trans (Nat.le_add_left _ _)
+  let m₁ := m₀+W*k
+  have hm₁W : m₁ ≡ m₀ [MOD W] := by
+    rw [show m₁ = m₀+k*W by dsimp [m₁]; ring]
+    exact modEq_add_mul_right _ _ _
+  have hm₁ : m₁ ≡ z.val [MOD G*A] := by
+    rw [show m₁ = (m₀+j*W)+((G*(u+1)+B+1)*W)*(G*A) by dsimp [m₁,k]; ring]
+    exact (modEq_add_mul_right _ _ _).trans hj
+  have hm₁G : G ∣ m₁ := Nat.modEq_zero_iff_dvd.mp ((hm₁.of_mul_right _).trans z.property.1)
+  have hm₁A : m₁ ≡ 1 [MOD A] := (hm₁.of_mul_left _).trans z.property.2
+  have hm₁large : G*(u+1)+B+1 ≤ m₁ :=
+    hk.trans ((Nat.le_mul_of_pos_left _ hW).trans (Nat.le_add_left _ _))
+  let t := t₀+d*k
+  let m := v+W*t
+  let r := C+u*t
+  have hm : m = d*m₁ := by
+    dsimp only [m,t,m₁]
+    calc
+      _ = (v+W*t₀)+d*(W*k) := by ring
+      _ = _ := by rw [hm₀]; ring
+  have hmB : B < m := (by omega : B < m₁).trans_le (hm ▸ Nat.le_mul_of_pos_left _ hd)
+  have hrcop : r.Coprime m := by
+    by_contra hn
+    obtain ⟨q,hq,hqr,hqm⟩ := Nat.Prime.not_coprime_iff_dvd.mp hn
+    have heq : W*r-u*m = K := by
+      have he : W*r+u*v = W*C+u*m := by dsimp [r,m]; ring
+      dsimp [K]
+      omega
+    have hqK : q ∣ K := heq ▸ Nat.dvd_sub (hqr.trans (dvd_mul_left _ _)) (hqm.trans (dvd_mul_left _ _))
+    by_cases hqW : q ∣ W
+    · have hqv : q ∣ v := by
+        have he := Nat.dvd_sub hqm (hqW.trans (dvd_mul_right W t))
+        simpa only [m,Nat.add_sub_cancel] using he
+      have hqS : q ∈ S := Finset.mem_filter.mpr ⟨hq.mem_primeFactors hqW hW.ne',hqv⟩
+      have hqd : q ∣ d := by
+        have he : q ∣ d*m₀ := hm₀ ▸ Nat.dvd_add hqv (hqW.trans (dvd_mul_right W t₀))
+        exact (hq.dvd_mul.mp he).resolve_right (fun hh =>
+          hq.not_dvd_one (hm₀cop.gcd_eq_one ▸ Nat.dvd_gcd hh hqW))
+      have he : r ≡ 1 [MOD q] := by
+        rw [show r = (C+u*t₀)+(u*k)*d by dsimp [r,t]; ring]
+        exact ((modEq_add_mul_right (C+u*t₀) (u*k) d).of_dvd hqd).trans (ht₀ q hqS)
+      exact hq.not_dvd_one (Nat.modEq_zero_iff_dvd.mp
+        (he.symm.trans (Nat.modEq_zero_iff_dvd.mpr hqr)))
+    · have hqA : q ∣ A := Finset.dvd_prod_of_mem id
+        (Finset.mem_filter.mpr ⟨hq.mem_primeFactors hqK hK.ne',hqW⟩)
+      have hqd := (hq.dvd_mul.mp (hm ▸ hqm)).resolve_left (fun hh => hqW (hdq q hq hh))
+      exact hq.not_dvd_one (Nat.modEq_zero_iff_dvd.mp
+        (((hm₁A.of_dvd hqA).symm).trans (Nat.modEq_zero_iff_dvd.mpr hqd)))
+  refine ⟨t,hmB,hrcop,?_⟩
+  intro i
+  let g' := d*g i
+  have hdiv : g i ∣ m₁ := (Finset.dvd_prod_of_mem g (Finset.mem_univ i)).trans hm₁G
+  obtain ⟨a,ha⟩ := hdiv
+  let q := p*a
+  have hpma : p*m = g'*q := by rw [hm,ha]; dsimp [g',q]; ring
+  have hgp : g'.Coprime p := Nat.coprime_mul_iff_left.mpr ⟨hdp,(hgW i).coprime_dvd_right hpW⟩
+  have hqnew : ¬q ∣ m := by
+    rintro ⟨x,hx⟩
+    have hqpos : 0 < q := by
+      have hmpos : 0 < m := by omega
+      have he : 0 < g'*q := hpma ▸ Nat.mul_pos hp.pos hmpos
+      exact Nat.pos_of_mul_pos_left he
+    have he : (p*x)*q = g'*q := by rw [← hpma,hx]; ring
+    have hg : p ∣ g' := ⟨x,(Nat.eq_of_mul_eq_mul_right hqpos he).symm⟩
+    exact hp.coprime_iff_not_dvd.mp hgp.symm hg
+  have hqge : u ≤ q := by
+    have hgi : g i ≤ G := Nat.le_of_dvd hG (Finset.dvd_prod_of_mem g (Finset.mem_univ i))
+    have hh : u*(g i) ≤ a*(g i) := by rw [mul_comm a,← ha]; nlinarith only [hgi,hm₁large]
+    exact (Nat.le_of_mul_le_mul_right hh (hg₀ i)).trans (Nat.le_mul_of_pos_left _ hp.pos)
+  have hUa : U ≡ a [MOD X] := by
+    have hphase : L i*g i ≡ m₁ [MOD W] := (hgphase i).trans hm₁W.symm
+    have he := hphase.of_dvd (by exact dvd_mul_left X p)
+    have hLi : L i ≡ U [MOD X] := by dsimp only [L]; rw [mul_comm X]; exact modEq_add_mul_right _ _ _
+    have hm0 := (hLi.mul_right (g i)).symm.trans he
+    rw [ha,mul_comm (g i) a] at hm0
+    exact Nat.ModEq.cancel_right_of_coprime ((hgW i).coprime_dvd_right (dvd_mul_left X p)).symm hm0
+  have huq : u ≡ q [MOD W] := hUa.mul_left' p
+  obtain ⟨b,hb⟩ := (Nat.modEq_iff_dvd' hqge).mp huq
+  have hq : q = u+W*b := by omega
+  have hphase : L i*g' ≡ v [MOD W] := by
+    have hm0 : d*m₀ ≡ v [MOD W] := by
+      rw [← hm₀,mul_comm W t₀]
+      exact modEq_add_mul_right _ _ _
+    rw [show L i*g' = d*(L i*g i) by dsimp [g']; ring]
+    exact ((hgphase i).mul_left d).trans hm0
+  have heq : W*(r+m*i.val)+v*q = W*(C+v*b)+(L i*g')*q := by
+    calc
+      _ = W*(C+v*b)+(u+W*i.val)*m := by dsimp only [r]; rw [hq]; dsimp [m]; ring
+      _ = _ := by
+        rw [show u+W*i.val = p*L i by dsimp [u,W,L]; ring,
+          show p*L i*m = L i*(p*m) by ring, hpma]
+        ring
+  have hmatch : C+v*b ≡ r+m*i.val [MOD q] := by
+    apply Nat.ModEq.mul_left_cancel' hW.ne'
+    apply Nat.ModEq.add_right_cancel' (v*q)
+    rw [heq]
+    exact ((hphase.mul_right' q).add_left _).symm
+  exact ⟨b,hq ▸ (show q ∣ p*m from ⟨g',hpma.trans (mul_comm _ _)⟩),
+    hq ▸ hqnew,hq ▸ hmatch⟩
+
+
+private theorem choose_add_prime_power_modEq_one {p : ℕ} (hp : p.Prime) (w k e : ℕ)
+    (hw : w < p^k) : (w+p^(k+e)).choose w ≡ 1 [MOD p^(e+1)] := by
+  let H := p^(k+e)
+  let s (i : ℕ) := p^((i+1).factorization p)
+  let U (i : ℕ) := (i+1)/s i
+  let S := ∏ i ∈ Finset.range w, s i
+  let D := ∏ i ∈ Finset.range w, U i
+  have hS : 0 < S := Finset.prod_pos fun i hi => pow_pos hp.pos _
+  have hfac : w.factorial = S*D := by
+    rw [Nat.factorial_eq_prod_range_add_one]
+    dsimp only [S,D]
+    rw [← Finset.prod_mul_distrib]
+    apply Finset.prod_congr rfl
+    intro i hi
+    exact (Nat.mul_div_cancel' (Nat.ordProj_dvd (i+1) p)).symm
+  have hH (i : ℕ) (hi : i ∈ Finset.range w) : s i ∣ H ∧ p^(e+1) ∣ H/s i := by
+    have hi₁ : i+1 < p^k := (Nat.succ_le_of_lt (Finset.mem_range.mp hi)).trans_lt hw
+    have hv : (i+1).factorization p < k := by
+      apply lt_of_not_ge
+      intro h
+      exact (not_le_of_gt hi₁) (Nat.le_of_dvd (by omega)
+        ((hp.pow_dvd_iff_le_factorization (by omega)).mpr h))
+    have h := Nat.pow_dvd_pow p (show (i+1).factorization p ≤ k+e by omega)
+    refine ⟨h,?_⟩
+    rw [show H = s i*p^(k+e-(i+1).factorization p) by
+      dsimp [H,s]; rw [← pow_add, Nat.add_sub_of_le (by omega)], Nat.mul_div_cancel_left _ (pow_pos hp.pos _)]
+    exact Nat.pow_dvd_pow _ (by omega)
+  have hnum : (H+1).ascFactorial w = S*∏ i ∈ Finset.range w, (H/s i+U i) := by
+    rw [Nat.ascFactorial_eq_prod_range]
+    dsimp only [S]
+    rw [← Finset.prod_mul_distrib]
+    apply Finset.prod_congr rfl
+    intro i hi
+    rw [Nat.mul_add,Nat.mul_div_cancel' (hH i hi).1]
+    change H+1+i = H+s i*((i+1)/s i)
+    rw [Nat.mul_div_cancel' (Nat.ordProj_dvd (i+1) p),add_assoc,add_comm 1 i]
+  have hchoose := Nat.ascFactorial_eq_factorial_mul_choose H w
+  rw [hnum,hfac,mul_assoc] at hchoose
+  have heq := Nat.eq_of_mul_eq_mul_left hS hchoose
+  have hmod : (∏ i ∈ Finset.range w, (H/s i+U i)) ≡ D [MOD p^(e+1)] := by
+    apply Nat.ModEq.prod
+    intro i hi
+    simpa only [zero_add] using
+      (Nat.modEq_zero_iff_dvd.mpr (hH i hi).2).add_right (U i)
+  have hD : p.Coprime D := Nat.coprime_prod_right_iff.mpr (fun i _ =>
+    Nat.coprime_ordCompl hp (Nat.succ_ne_zero i))
+  rw [heq,add_comm H w] at hmod
+  have hh : D*(w+H).choose w ≡ D*1 [MOD p^(e+1)] := by rwa [mul_one]
+  exact Nat.ModEq.cancel_left_of_coprime (hD.pow_left _) hh
+
+/-- When the interior count has two powers of the splitting prime and the
+two arm coefficients have valuations one and zero, respectively, the transpose supplies
+the parent and the original frame supplies every child. The parent residue
+can be chosen coprime to its modulus. -/
+theorem exists_unit_prime_refinement_using_transpose {p : ℕ} (hp : p.Prime)
+    (μ : YoungDiagram) (hμ : 0 < μ.colLen 0) (X U : ℕ)
+    (hX : 0 < X) (hpX : p ∣ X) (hU : U.Coprime (p*X))
+    (hW : subdiagramCount (dropFirstCol (dropFirstRow μ)) = p*X)
+    (hu : subdiagramCount (dropFirstRow μ) = p*U)
+    (hv : p.Coprime (subdiagramCount (dropFirstCol μ))) (B : ℕ) :
+    ∃ m > B, ∃ r t : ℕ, r.Coprime m ∧ RowProgressionSeed (extendCol μ.transpose t) m r ∧
+      ∀ i : Fin p, ∃ b q : ℕ, q ∣ p*m ∧ ¬q ∣ m ∧
+        RowProgressionSeed (extendCol μ b) q (r+m*i.val) := by
+  let v := subdiagramCount (dropFirstCol μ)
+  let C := subdiagramCount μ
+  have hC : (p*U)*v < (p*X)*C := by
+    have h := arm_shift_eq_interior_covariance μ hμ
+    dsimp only at h
+    rw [hW,hu] at h
+    have hw := count_le_rowColumnCovarianceNumerator (dropFirstCol (dropFirstRow μ)).transpose
+    rw [subdiagramCount_transpose,hW] at hw
+    have hpos : 0 < ((p*X:ℕ):ℤ) := by exact_mod_cast Nat.mul_pos hp.pos hX
+    have he : (0:ℤ) < ((p*X:ℕ):ℤ)*C-((p*U:ℕ):ℤ)*v := hpos.trans_le (h ▸ hw)
+    exact_mod_cast (sub_pos.mp he)
+  obtain ⟨t,hm,hr,hchildren⟩ :=
+    exists_unit_transposed_arm_split_parameters hp hX hpX hU (count_pos _) hv hC B
+  refine ⟨_,hm,_,t,hr,?_,?_⟩
+  · simpa only [hW,hu] using rowProgressionSeed_extendCol_transpose μ hμ t
+  · intro i
+    obtain ⟨b,hq,hnew,hmatch⟩ := hchildren i
+    refine ⟨b,_,hq,hnew,?_,?_⟩
+    · rw [dropFirstRow_extendCol hμ,subdiagramCount_extendCol,hu,hW,mul_comm b]
+    · rw [subdiagramCount_extendCol,mul_comm b]
+      exact hmatch
+
+/-- Clipped rectangles with growing side lengths give complete prime
+refinements in residue classes coprime to their parent periods. -/
+theorem exists_unit_prime_refinement_clipped_rectangle {p : ℕ} (hp : p.Prime)
+    (k B : ℕ) (hk : 0 < k) :
+    let μ := clippedRectangle (p^k-1) (p^(k+1))
+    ∃ m > B, ∃ r t : ℕ, r.Coprime m ∧ RowProgressionSeed (extendCol μ.transpose t) m r ∧
+      ∀ i : Fin p, ∃ b q : ℕ, q ∣ p*m ∧ ¬q ∣ m ∧
+        RowProgressionSeed (extendCol μ b) q (r+m*i.val) := by
+  intro μ
+  let w := p^k-1
+  let h := p^(k+1)
+  let W := subdiagramCount (dropFirstCol (dropFirstRow μ))
+  let u := subdiagramCount (dropFirstRow μ)
+  let v := subdiagramCount (dropFirstCol μ)
+  have hw₂ : 2 ≤ p^k := hp.two_le.trans (by
+    simpa only [pow_one] using Nat.pow_le_pow_right hp.pos hk)
+  have hw : 0 < w := by dsimp [w]; omega
+  have hh : 0 < h := pow_pos hp.pos _
+  have hμ : 0 < μ.colLen 0 := clippedRectangle_pos _ _ hw
+  have hhe : h = p*(w+1) := by
+    dsimp [h,w]
+    rw [Nat.sub_add_cancel (by omega : 1 ≤ p^k),pow_succ,mul_comm]
+  have hrow : dropFirstRow μ = clippedRectangle w (h-1) := by
+    change dropFirstRow (clippedRectangle w h) = _
+    conv_lhs => rw [← Nat.sub_add_cancel hh]
+    exact dropFirstRow_clippedRectangle _ _
+  have hcol : dropFirstCol μ = clippedRectangle (w-1) h := by
+    change dropFirstCol (clippedRectangle w h) = _
+    conv_lhs => rw [← Nat.sub_add_cancel hw]
+    exact dropFirstCol_clippedRectangle _ _
+  have hinner : dropFirstCol (clippedRectangle w (h-1)) = clippedRectangle (w-1) (h-1) := by
+    conv_lhs => rw [← Nat.sub_add_cancel hw]
+    exact dropFirstCol_clippedRectangle _ _
+  have hW : W+1 = (w+h).choose h := by
+    dsimp only [W]
+    rw [hrow,hinner,clippedRectangle_count_add_one,rectangle_count,
+      Nat.sub_add_cancel hw,Nat.sub_add_cancel hh]
+  have hu : u+1 = (w+1+h).choose h := by
+    dsimp only [u]
+    rw [hrow,clippedRectangle_count_add_one,rectangle_count,Nat.sub_add_cancel hh]
+  have hv : v+1 = (w+(h+1)).choose (h+1) := by
+    dsimp only [v]
+    rw [hcol,clippedRectangle_count_add_one,rectangle_count,Nat.sub_add_cancel hw]
+  have hWp : p^2 ∣ W := by
+    have he : (w+h).choose h ≡ 1 [MOD p^2] := by
+      rw [← Nat.choose_symm_add]
+      exact choose_add_prime_power_modEq_one hp w k 1 (by dsimp [w]; omega)
+    rw [← hW, add_comm W 1] at he
+    have hh := (Nat.modEq_iff_dvd' (Nat.le_add_right 1 W)).mp he.symm
+    simpa only [Nat.add_sub_cancel_left] using hh
+  obtain ⟨j,hj⟩ := hWp
+  have hju : 0 < j := by
+    have hWpos : 0 < W := count_pos _
+    rw [hj] at hWpos
+    exact Nat.pos_of_mul_pos_left hWpos
+  have hue : u = (p+1)*W+p := by
+    have h := rectangle_count_choose_succ_width w h
+    rw [← hW,← hu,hhe] at h
+    apply Nat.eq_of_mul_eq_mul_left (Nat.zero_lt_succ w)
+    nlinarith only [h]
+  have hvunit : p.Coprime v := hp.coprime_iff_not_dvd.mpr (fun he => by
+    let : Fact p.Prime := ⟨hp⟩
+    have hwdiv : p ∣ w+1 := by
+      dsimp [w]
+      rw [Nat.sub_add_cancel (by omega : 1 ≤ p^k)]
+      exact dvd_pow_self _ hk.ne'
+    have hhdiv : p ∣ h := by rw [hhe]; exact dvd_mul_right _ _
+    have hn : (w+(h+1)) % p = 0 := by
+      rw [show w+(h+1)=(w+1)+h by ring]
+      exact Nat.mod_eq_zero_of_dvd (Nat.dvd_add hwdiv hhdiv)
+    have hh₁ : (h+1) % p = 1 := by
+      rw [Nat.add_mod, Nat.mod_eq_zero_of_dvd hhdiv,zero_add, Nat.mod_mod, Nat.mod_eq_of_lt hp.one_lt]
+    have h := Choose.choose_modEq_choose_mod_mul_choose_div_nat
+      (n := w+(h+1)) (k := h+1) (p := p)
+    rw [hn,hh₁,show (0:ℕ).choose 1=0 by decide,zero_mul,← hv] at h
+    have hd := Nat.modEq_zero_iff_dvd.mp h
+    exact hp.not_dvd_one (by simpa only [Nat.add_sub_cancel_left] using Nat.dvd_sub hd he))
+  let U := (p+1)*p*j+1
+  have hUj : U.Coprime j := by
+    dsimp [U]
+    rw [add_comm]
+    exact (Nat.coprime_add_mul_right_left _ _ _).mpr (Nat.coprime_one_left _)
+  have hUp : U.Coprime p := by
+    rw [show U = 1+((p+1)*j)*p by dsimp [U]; ring]
+    exact (Nat.coprime_add_mul_right_left _ _ _).mpr (Nat.coprime_one_left _)
+  have hUc : U.Coprime (p*(p*j)) :=
+    Nat.coprime_mul_iff_right.mpr ⟨hUp,Nat.coprime_mul_iff_right.mpr ⟨hUp,hUj⟩⟩
+  have hWe : W = p*(p*j) := by rw [hj,pow_two,mul_assoc]
+  have hue' : u = p*U := by rw [hue,hWe]; dsimp [U]; ring
+  exact exists_unit_prime_refinement_using_transpose hp μ hμ (p*j) U
+    (Nat.mul_pos hp.pos hju) (dvd_mul_right _ _) hUc hWe hue' hvunit B
 
 end CompleteRowRefinement
 
