@@ -14123,6 +14123,100 @@ theorem finite_interiors_of_bounded_covariance_shift (B : ℕ) :
     ⟨hi0.trans_le ((Nat.le_mul_of_pos_left _ (Nat.zero_lt_of_lt hj0)).trans hprod),
       hj0.trans_le ((Nat.le_mul_of_pos_right _ (Nat.zero_lt_of_lt hi0)).trans hprod)⟩
 
+/-- A row match gives a divisibility condition involving only the diagram
+obtained by removing its first column. -/
+theorem tail_period_dvd_covariance_discrepancy {τ : YoungDiagram} {n : ℕ}
+    (h : tailMatches τ n) :
+    (subdiagramCount τ : ℤ) ∣ (subdiagramCount (dropFirstCol τ) : ℤ)*n -
+      rowColumnCovarianceNumerator (dropFirstCol τ).transpose := by
+  let μ := prependRow (tailWidth τ) τ (tailWidth_le τ)
+  have hpos : 0 < μ.colLen 0 :=
+    YoungDiagram.mem_iff_lt_colLen.mp (mem_prependRow_zero.mpr
+      ((by omega : 0 < τ.colLen 0+2).trans_le (le_max_right _ _)))
+  have hC := arm_shift_eq_interior_covariance μ hpos
+  dsimp only at hC
+  rw [show dropFirstRow μ = τ from dropFirstRow_prependRow _ _] at hC
+  change (subdiagramCount (dropFirstCol τ):ℤ)*(tailBase τ:ℤ) -
+    (subdiagramCount τ:ℤ)*subdiagramCount (dropFirstCol μ) = _ at hC
+  have hmod : (tailBase τ : ℤ) ≡ n [ZMOD (subdiagramCount τ : ℤ)] :=
+    Int.natCast_modEq_iff.mpr h
+  obtain ⟨s,hs⟩ := Int.modEq_iff_dvd.mp hmod
+  refine ⟨(subdiagramCount (dropFirstCol τ):ℤ)*s + subdiagramCount (dropFirstCol μ), ?_⟩
+  linear_combination (subdiagramCount (dropFirstCol τ):ℤ)*hs + hC
+
+/-- Simultaneous matches constrain the two covariance shifts modulo the
+common part of their periods. -/
+theorem gcd_tail_periods_dvd_covariance_difference {τ σ : YoungDiagram} {n : ℕ}
+    (hτ : tailMatches τ n) (hσ : tailMatches σ n) :
+    let u := subdiagramCount (dropFirstCol τ)
+    let v := subdiagramCount (dropFirstCol σ)
+    let x := rowColumnCovarianceNumerator (dropFirstCol τ).transpose
+    let y := rowColumnCovarianceNumerator (dropFirstCol σ).transpose
+    ((subdiagramCount τ).gcd (subdiagramCount σ) : ℤ) ∣ (v:ℤ)*x - (u:ℤ)*y := by
+  intro u v x y
+  let g := (subdiagramCount τ).gcd (subdiagramCount σ)
+  have hleft : (g:ℤ) ∣ (u:ℤ)*n-x :=
+    (Int.natCast_dvd_natCast.mpr (Nat.gcd_dvd_left _ _)).trans
+      (tail_period_dvd_covariance_discrepancy hτ)
+  have hright : (g:ℤ) ∣ (v:ℤ)*n-y :=
+    (Int.natCast_dvd_natCast.mpr (Nat.gcd_dvd_right _ _)).trans
+      (tail_period_dvd_covariance_discrepancy hσ)
+  have he : (u:ℤ)*((v:ℤ)*n-y)-(v:ℤ)*((u:ℤ)*n-x) = (v:ℤ)*x-(u:ℤ)*y := by ring
+  exact he ▸ dvd_sub (hright.mul_left (u:ℤ)) (hleft.mul_left (v:ℤ))
+
+/-- For two fixed interiors with different covariance shifts, the common part
+of the periods of any matching tails is bounded. -/
+theorem covariance_shifts_equal_of_large_common_tail_period {τ σ : YoungDiagram} {n : ℕ}
+    (hτ : tailMatches τ n) (hσ : tailMatches σ n) :
+    let u := subdiagramCount (dropFirstCol τ)
+    let v := subdiagramCount (dropFirstCol σ)
+    let x := rowColumnCovarianceNumerator (dropFirstCol τ).transpose
+    let y := rowColumnCovarianceNumerator (dropFirstCol σ).transpose
+    ((v:ℤ)*x - (u:ℤ)*y).natAbs < (subdiagramCount τ).gcd (subdiagramCount σ) →
+      (v:ℤ)*x = (u:ℤ)*y := by
+  intro u v x y hlarge
+  have hd := gcd_tail_periods_dvd_covariance_difference hτ hσ
+  have hdN : (subdiagramCount τ).gcd (subdiagramCount σ) ∣ ((v:ℤ)*x-(u:ℤ)*y).natAbs := by
+    exact_mod_cast Int.natAbs_dvd_natAbs.mpr hd
+  have hzero : ((v:ℤ)*x-(u:ℤ)*y).natAbs = 0 :=
+    Nat.eq_zero_of_not_pos (fun hpos => (not_le_of_gt hlarge) (Nat.le_of_dvd hpos hdN))
+  exact sub_eq_zero.mp (Int.natAbs_eq_zero.mp hzero)
+
+/-- At an integer greater than the shift bound, only finitely many row tails
+with bounded normalized covariance can match its residue. -/
+theorem finite_tail_matches_of_bounded_covariance {B n : ℕ} (hn : B < n) :
+    {τ : YoungDiagram | rowColumnCovarianceNumerator (dropFirstCol τ).transpose ≤
+      (B:ℤ)*subdiagramCount (dropFirstCol τ) ∧ tailMatches τ n}.Finite := by
+  let S : Set YoungDiagram := {δ | rowColumnCovarianceNumerator δ ≤ (B:ℤ)*subdiagramCount δ}
+  have hS : S.Finite := finite_interiors_of_bounded_covariance_shift B
+  obtain ⟨W,hW⟩ := (hS.image subdiagramCount).bddAbove
+  apply (Set.Finite.biUnion (Finset.range (W*n+1)).finite_toSet
+    (fun m _ => subdiagramCount_fiber_finite m)).subset
+  rintro τ ⟨hshift, hmatch⟩
+  let δ := (dropFirstCol τ).transpose
+  let w := subdiagramCount (dropFirstCol τ)
+  let K := rowColumnCovarianceNumerator δ
+  have hmem : δ ∈ S := by
+    change K ≤ (B:ℤ)*subdiagramCount (dropFirstCol τ).transpose
+    simpa only [subdiagramCount_transpose] using hshift
+  have hw : 0 < (w:ℤ) := by exact_mod_cast count_pos (dropFirstCol τ)
+  have hwW : (w:ℤ) ≤ W := by
+    exact_mod_cast (subdiagramCount_transpose (dropFirstCol τ)).symm.le.trans
+      (hW (Set.mem_image_of_mem _ hmem))
+  have hK : 0 ≤ K := by
+    have h := count_le_rowColumnCovarianceNumerator (dropFirstCol τ).transpose
+    rw [subdiagramCount_transpose] at h
+    exact hw.le.trans h
+  have hdiff : 0 < (w:ℤ)*n-K := sub_pos.mpr (calc
+    K ≤ (B:ℤ)*w := hshift
+    _ < (n:ℤ)*w := mul_lt_mul_of_pos_right (by exact_mod_cast hn) hw
+    _ = (w:ℤ)*n := mul_comm _ _)
+  have hper : (subdiagramCount τ:ℤ) ≤ (w:ℤ)*n-K :=
+    Int.le_of_dvd hdiff (tail_period_dvd_covariance_discrepancy hmatch)
+  have hle : subdiagramCount τ ≤ W*n := by
+    exact_mod_cast hper.trans ((sub_le_self _ hK).trans (mul_le_mul_of_nonneg_right hwW (by positivity)))
+  exact Set.mem_iUnion₂.mpr ⟨_, Finset.mem_range.mpr (by omega), rfl⟩
+
 end CovarianceSize
 
 section ClippedExactRefinements
@@ -15018,37 +15112,35 @@ theorem profile_residue_lift (R : ResidueProfile) {m p : ℕ} (hm : 0 < m) (hp :
   refine ⟨⟨i,hi⟩,?_⟩
   exact (Nat.mod_add_div (R.value (m*p)) m).symm.trans (by rw [hres])
 
-/-- Iterating complete refinements gives infinitely many matched tails. A new tail's period
-may be any divisor of the larger modulus that did not divide the old one. -/
-theorem infinite_matches_of_iterable_complete_refinements (D : ℕ → ℕ → Prop)
-    (hinit : ∀ R : ResidueProfile, ∃ m : ℕ, 0 < m ∧ D m (R.value m))
+private theorem infinite_restricted_matches_of_iterable_complete_refinements
+    (D : ℕ → ℕ → Prop) (P : YoungDiagram → Prop) (R : ResidueProfile)
+    (hinit : ∃ m : ℕ, 0 < m ∧ D m (R.value m))
     (hstep : ∀ m r : ℕ, 0 < m → r < m → D m r →
       ∃ p : ℕ, 1 < p ∧ ∀ i : Fin p, D (m*p) (r+m*i.val) ∧
-        ∃ τ : YoungDiagram, subdiagramCount τ ∣ m*p ∧ ¬ subdiagramCount τ ∣ m ∧
+        ∃ τ : YoungDiagram, P τ ∧ subdiagramCount τ ∣ m*p ∧ ¬ subdiagramCount τ ∣ m ∧
           tailMatches τ (r+m*i.val)) :
-    ∀ R : ResidueProfile, {τ : YoungDiagram | profileMatches R τ}.Infinite := by
+    {τ : YoungDiagram | P τ ∧ profileMatches R τ}.Infinite := by
   classical
-  intro R
   by_contra! hf
   have hbuild (k : ℕ) : ∃ m : ℕ, 0 < m ∧ D m (R.value m) ∧
       ∃ T : Finset YoungDiagram, T.card = k ∧ ∀ τ ∈ T,
-        subdiagramCount τ ∣ m ∧ profileMatches R τ := by
+        subdiagramCount τ ∣ m ∧ P τ ∧ profileMatches R τ := by
     induction k with
     | zero =>
-      obtain ⟨m,hm,hD⟩ := hinit R
+      obtain ⟨m,hm,hD⟩ := hinit
       exact ⟨m,hm,hD,∅,by simp,by simp⟩
     | succ k ih =>
       obtain ⟨m,hm,hD,T,hT,hseed⟩ := ih
       obtain ⟨p,hp,hlifts⟩ := hstep m (R.value m) hm (R.value_lt _ hm) hD
       have hp₀ := Nat.zero_lt_of_lt hp
       obtain ⟨i,hi⟩ := profile_residue_lift R hm hp₀
-      obtain ⟨hDi,τ,hτ,hnew,hmatch⟩ := hlifts i
+      obtain ⟨hDi,τ,hP,hτ,hnew,hmatch⟩ := hlifts i
       have hnot : τ ∉ T := fun he => hnew (hseed τ he).1
       have hm' : 0 < m*p := Nat.mul_pos hm hp₀
       refine ⟨m*p,hm',hi.symm ▸ hDi,insert τ T,by rw [Finset.card_insert_of_notMem hnot,hT],?_⟩
       intro σ hσ
       rcases Finset.mem_insert.mp hσ with rfl | hσ
-      · refine ⟨hτ,?_⟩
+      · refine ⟨hτ,hP,?_⟩
         change tailBase σ % subdiagramCount σ = R.value (subdiagramCount σ)
         have hr := R.compatible hm' (count_pos σ) hτ
         rw [hi] at hr
@@ -15059,6 +15151,53 @@ theorem infinite_matches_of_iterable_complete_refinements (D : ℕ → ℕ → P
   have hsub : T ⊆ hf.toFinset := fun τ hτ => (Set.Finite.mem_toFinset hf).mpr (hseed τ hτ).2
   have hh := Finset.card_le_card hsub
   omega
+
+/-- Iterating complete refinements gives infinitely many matched tails. A new tail's period
+may be any divisor of the larger modulus that did not divide the old one. -/
+theorem infinite_matches_of_iterable_complete_refinements (D : ℕ → ℕ → Prop)
+    (hinit : ∀ R : ResidueProfile, ∃ m : ℕ, 0 < m ∧ D m (R.value m))
+    (hstep : ∀ m r : ℕ, 0 < m → r < m → D m r →
+      ∃ p : ℕ, 1 < p ∧ ∀ i : Fin p, D (m*p) (r+m*i.val) ∧
+        ∃ τ : YoungDiagram, subdiagramCount τ ∣ m*p ∧ ¬ subdiagramCount τ ∣ m ∧
+          tailMatches τ (r+m*i.val)) :
+    ∀ R : ResidueProfile, {τ : YoungDiagram | profileMatches R τ}.Infinite := by
+  intro R
+  simpa only [true_and] using infinite_restricted_matches_of_iterable_complete_refinements
+    D (fun _ => True) R (hinit R) (fun m r hm hr hD => by
+      obtain ⟨p,hp,hlifts⟩ := hstep m r hm hr hD
+      refine ⟨p,hp,fun i => ?_⟩
+      obtain ⟨hDi,τ,hτ,hnew,hmatch⟩ := hlifts i
+      exact ⟨hDi,τ,trivial,hτ,hnew,hmatch⟩)
+
+/-- Every nonempty family of cylinders closed under complete refinements
+requires arbitrarily large normalized covariance shifts among the new tails. -/
+theorem no_iterable_complete_refinements_of_bounded_covariance
+    (B : ℕ) (D : ℕ → ℕ → Prop) {m r : ℕ} (hm : 0 < m) (hr : r < m) (hD : D m r) :
+    ¬ (∀ M s : ℕ, 0 < M → s < M → D M s →
+      ∃ p : ℕ, 1 < p ∧ ∀ i : Fin p, D (M*p) (s+M*i.val) ∧
+        ∃ τ : YoungDiagram, rowColumnCovarianceNumerator (dropFirstCol τ).transpose ≤
+          (B:ℤ)*subdiagramCount (dropFirstCol τ) ∧ subdiagramCount τ ∣ M*p ∧
+          ¬ subdiagramCount τ ∣ M ∧ tailMatches τ (s+M*i.val)) := by
+  intro hstep
+  let n := r+m*(B+1)
+  have hn : B < n := by
+    have h := Nat.le_mul_of_pos_left (B+1) hm
+    dsimp only [n]
+    omega
+  let R := integerResidueProfile n
+  have hres : R.value m = r := by
+    change ((n:ℤ) % (m:ℤ)).toNat = r
+    rw [← Int.natCast_mod, Int.toNat_natCast]
+    have hmod : n ≡ r [MOD m] := by
+      simpa only [n,mul_comm m (B+1)] using modEq_add_mul_right r (B+1) m
+    exact (show n % m = r % m from hmod).trans (Nat.mod_eq_of_lt hr)
+  let P (τ : YoungDiagram) : Prop := rowColumnCovarianceNumerator (dropFirstCol τ).transpose ≤
+    (B:ℤ)*subdiagramCount (dropFirstCol τ)
+  have hInf := infinite_restricted_matches_of_iterable_complete_refinements
+    D P R ⟨m,hm,hres.symm ▸ hD⟩ hstep
+  apply hInf (finite_tail_matches_of_bounded_covariance hn |>.subset ?_)
+  intro τ hτ
+  exact ⟨hτ.1, Int.natCast_modEq_iff.mp ((profileMatches_integer_iff _ _).mp hτ.2)⟩
 
 /-- A finite cover above any desired multiplicity supplies complete local
 refinements of every old cylinder. The new periods may be proper divisors of
