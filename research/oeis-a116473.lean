@@ -6693,6 +6693,330 @@ theorem twice_ncard_cubic_arm_representations_le_dyadic {n : ℕ} (hn : 0 < n) :
 
 end CubicFibers
 
+section CubicPowerCofactors
+
+private theorem cubicArmRepresentations_finite (n : ℕ) : (cubicArmRepresentations n).Finite := by
+  let S := {a : ℕ | a ≤ 2*n}
+  have hS : S.Finite := Set.finite_le_nat _
+  apply (hS.prod (hS.prod hS)).subset
+  rintro ⟨u,v,L⟩ ⟨hu,huv,hpar,hL,h⟩
+  have hv : 0 < v := hu.trans huv
+  have hprod : L ≤ u*v*L := Nat.le_mul_of_pos_left _ (Nat.mul_pos hu hv)
+  change 2*n = 1+u+v+u*v*L at h
+  show u ≤ 2*n ∧ v ≤ 2*n ∧ L ≤ 2*n
+  omega
+
+private theorem exists_cubicArmRepresentation_of_power_cofactor
+    {n A e D m : ℕ} (hA : Odd A) (hA3 : 3 ≤ A) (hD : 0 < D)
+    (hn : 2*n = D*A^e+1) (hm : 0 < m) (he : 2*m < e) (hco : A^m-1 ∣ D-1) :
+    ∃ j L : ℕ, (A^j,A^j*(A^m-1),L) ∈ cubicArmRepresentations n := by
+  let j := (e-1)%m+1
+  let k := m+j
+  have hj : j ≤ m := Nat.succ_le_of_lt (Nat.mod_lt _ hm)
+  have hk : k < e := by dsimp only [k]; omega
+  have hke : m ∣ e-k := by
+    have hsplit := Nat.mod_add_div (e-1) m
+    refine ⟨(e-1)/m-1,?_⟩
+    have hs : 0 < (e-1)/m := Nat.div_pos (by omega) hm
+    have hmul : m*((e-1)/m-1)+m = m*((e-1)/m) := by
+      rw [← Nat.mul_succ]
+      congr 1
+      omega
+    dsimp only [k,j]
+    omega
+  let P := A^m
+  have hAp : 0 < A := by omega
+  have hP : 3 ≤ P := by
+    have hle := Nat.pow_le_pow_right hAp (show 1 ≤ m from hm)
+    rw [pow_one] at hle
+    exact hA3.trans hle
+  have hPm : 0 < P-1 := by omega
+  have hPmod : P ≡ 1 [MOD P-1] :=
+    ((Nat.modEq_iff_dvd' (by omega : 1 ≤ P)).mpr dvd_rfl).symm
+  have hpmod : A^(e-k) ≡ 1 [MOD P-1] := by
+    obtain ⟨q,hq⟩ := hke
+    rw [hq,pow_mul]
+    simpa only [P,one_pow] using hPmod.pow q
+  have hDmod : D ≡ 1 [MOD P-1] :=
+    ((Nat.modEq_iff_dvd' hD).mpr hco).symm
+  have hmod : D*A^(e-k) ≡ 1 [MOD P-1] := by
+    simpa only [one_mul] using hDmod.mul hpmod
+  have hbig : 1 < D*A^(e-k) := by
+    have ha := Nat.pow_le_pow_right hAp (show 1 ≤ e-k by omega)
+    rw [pow_one] at ha
+    exact lt_of_lt_of_le (by omega : 1 < A) (ha.trans (Nat.le_mul_of_pos_left _ hD))
+  obtain ⟨Y,hY⟩ := (Nat.modEq_iff_dvd' hbig.le).mp hmod.symm
+  have hYp : 0 < Y := by
+    by_contra! hbad
+    rw [Nat.eq_zero_of_le_zero hbad,mul_zero] at hY
+    omega
+  let B := A^j
+  let L := A^(m-j)*Y
+  have hBp : 0 < B := pow_pos hAp _
+  have hBC : B < B*(P-1) := by
+    simpa only [mul_one] using Nat.mul_lt_mul_of_pos_left (by omega : 1 < P-1) hBp
+  have hLP : 0 < L := Nat.mul_pos (pow_pos hAp _) hYp
+  have hPodd : Odd P := hA.pow
+  have hBodd : Odd B := hA.pow
+  have hCeven : Even (B*(P-1)) := by
+    have h2 : 2 ∣ P-1 := by
+      obtain ⟨s,hs⟩ := hPodd
+      exact ⟨s,by omega⟩
+    exact even_iff_two_dvd.mpr (dvd_mul_of_dvd_right h2 _)
+  have hsum : B+B*(P-1)=A^k := by
+    calc
+      _ = B*((P-1)+1) := by ring
+      _ = _ := by
+        rw [Nat.sub_add_cancel (by omega : 1 ≤ P)]
+        dsimp only [B,P,k]
+        rw [← pow_add,add_comm j m]
+  have hterm : B*(B*(P-1))*L = A^k*((P-1)*Y) := by
+    have hPP : B*A^(m-j)=P := by dsimp only [B,P]; rw [← pow_add, Nat.add_sub_of_le hj]
+    have hBP : B*P=A^k := by dsimp only [B,P,k]; rw [← pow_add, add_comm j m]
+    calc
+      _ = (B*(B*A^(m-j)))*((P-1)*Y) := by dsimp only [L]; ring
+      _ = _ := by rw [hPP,hBP]
+  have hsumterm : A^k+A^k*((P-1)*Y) = D*A^e := by
+    rw [← hY,← mul_one_add]
+    have hs : 1+(D*A^(e-k)-1) = D*A^(e-k) := by omega
+    rw [hs,← mul_left_comm D,← pow_add,Nat.add_sub_of_le hk.le]
+  refine ⟨j,L,hBp,hBC,Nat.odd_iff.mp (hBodd.add_even hCeven),hLP,?_⟩
+  change 2*n = 1+B+B*(P-1)+B*(B*(P-1))*L
+  rw [add_assoc 1 B,hsum,hterm,add_assoc,hsumterm,hn,add_comm]
+
+/-- Each qualifying exponent supplies a distinct cubic representation. The
+cofactor may vary with the input as long as it is one modulo the selected
+base-power shifts. -/
+theorem cubicArmRepresentations_ge_of_power_cofactor {n A e D : ℕ}
+    (hA : Odd A) (hA3 : 3 ≤ A) (hD : 0 < D) (hn : 2*n = D*A^e+1)
+    (S : Finset ℕ) (hS : ∀ m ∈ S, 0 < m ∧ 2*m < e ∧ A^m-1 ∣ D-1) :
+    S.card ≤ (cubicArmRepresentations n).ncard := by
+  classical
+  have hex (m : (S : Set ℕ)) : ∃ j L, (A^j,A^j*(A^m.val-1),L) ∈ cubicArmRepresentations n := by
+    obtain ⟨hm,he,hco⟩ := hS m.val m.property
+    exact exists_cubicArmRepresentation_of_power_cofactor hA hA3 hD hn hm he hco
+  choose j L h using hex
+  let f (m : (S : Set ℕ)) : cubicArmRepresentations n :=
+    ⟨(A^(j m),A^(j m)*(A^m.val-1),L m),h m⟩
+  have hf : Function.Injective f := by
+    intro a b he
+    have hpair := congrArg Subtype.val he
+    have hu : A^(j a)=A^(j b) := congrArg Prod.fst hpair
+    have hv : A^(j a)*(A^a.val-1)=A^(j b)*(A^b.val-1) := congrArg (fun z => z.2.1) hpair
+    rw [← hu] at hv
+    have hv' := Nat.eq_of_mul_eq_mul_left (pow_pos (show 0 < A by omega) _) hv
+    have ha : 0 < A^a.val := pow_pos (by omega) _
+    have hb : 0 < A^b.val := pow_pos (by omega) _
+    have heq : A^a.val = A^b.val := by omega
+    exact Subtype.ext (Nat.pow_right_injective (by omega : 1 < A) heq)
+  let : Finite (cubicArmRepresentations n) := (cubicArmRepresentations_finite n).to_subtype
+  simpa only [Nat.card_coe_set_eq,Set.ncard_coe_finset] using Nat.card_le_card_of_injective f hf
+
+/-- All exponents of an odd base give a linear lower bound for the exact cubic
+representations at the corresponding half-shifted power. -/
+theorem cubicArmRepresentations_ge_of_odd_power {n A e : ℕ}
+    (hA : Odd A) (hA3 : 3 ≤ A) (hn : 2*n = A^e+1) :
+    (e-1)/2 ≤ (cubicArmRepresentations n).ncard := by
+  let S := Finset.Icc 1 ((e-1)/2)
+  have he := cubicArmRepresentations_ge_of_power_cofactor hA hA3
+    (D := 1) (by decide) (by simpa only [one_mul] using hn) S
+    (by intro m hm; obtain ⟨hm1,hm2⟩ := Finset.mem_Icc.mp hm; exact ⟨hm1,by omega,by simp⟩)
+  simpa [S,Nat.card_Icc] using he
+
+
+private theorem odd_power_half_predecessor_modEq_neg_one {M m : ℕ}
+    (hM : 0 < M) (hm : Odd m) :
+    ((((4*M-1)^m-1)/2:ℕ):ℤ) ≡ -1 [ZMOD (M:ℤ)] := by
+  let A := 4*M-1
+  have hA : (A:ℤ) ≡ -1 [ZMOD ((4*M:ℕ):ℤ)] := by
+    apply Int.modEq_iff_dvd.mpr
+    refine ⟨-1,?_⟩
+    have he : A+1=4*M := Nat.sub_add_cancel (by omega)
+    push_cast at he ⊢
+    linarith
+  have hpow : (A:ℤ)^m ≡ -1 [ZMOD ((4*M:ℕ):ℤ)] := by
+    rw [← hm.neg_one_pow (α := ℤ)]
+    exact hA.pow m
+  have hdiv : 4*M ∣ A^m+1 := by
+    have h := Int.modEq_iff_dvd.mp hpow.symm
+    rw [show (A:ℤ)^m - -1 = ((A^m+1:ℕ):ℤ) by push_cast; ring] at h
+    exact Int.natCast_dvd_natCast.mp h
+  have hodd : Odd (A^m) := (show Odd A by exact ⟨2*M-1,by dsimp only [A]; omega⟩).pow
+  have hp : 0 < A^m := by have := Nat.odd_iff.mp hodd; omega
+  have hq : 2*((A^m-1)/2+1)=A^m+1 := by
+    have := Nat.odd_iff.mp hodd
+    omega
+  obtain ⟨z,hz⟩ := hdiv
+  have hprod : 2*((A^m-1)/2+1) = 2*(M*(2*z)) := by rw [hq,hz]; ring
+  have hd : M ∣ (A^m-1)/2+1 := ⟨2*z, Nat.eq_of_mul_eq_mul_left (by decide : 0 < 2) hprod⟩
+  apply Int.ModEq.symm
+  apply Int.modEq_iff_dvd.mpr
+  rw [← Int.natCast_one, sub_neg_eq_add, ← Int.natCast_add]
+  exact Int.natCast_dvd_natCast.mpr hd
+
+private theorem even_power_half_successor_modEq_one {M e : ℕ}
+    (hM : 0 < M) (he : Even e) :
+    (4*M-1)^e ≡ 1 [MOD M] ∧ ((4*M-1)^e+1)/2 ≡ 1 [MOD M] := by
+  let A := 4*M-1
+  have hA : (A:ℤ) ≡ -1 [ZMOD ((4*M:ℕ):ℤ)] := by
+    apply Int.modEq_iff_dvd.mpr
+    refine ⟨-1,?_⟩
+    have heq : A+1=4*M := Nat.sub_add_cancel (by omega)
+    push_cast at heq ⊢
+    linarith
+  have hpow : A^e ≡ 1 [MOD 4*M] := by
+    apply Int.natCast_modEq_iff.mp
+    simpa only [Nat.cast_pow,Nat.cast_one,he.neg_one_pow (α := ℤ)] using hA.pow e
+  refine ⟨hpow.of_dvd (dvd_mul_left _ _),?_⟩
+  have hp : 1 ≤ A^e := Nat.one_le_pow _ _ (by dsimp only [A]; omega)
+  obtain ⟨z,hz⟩ := (Nat.modEq_iff_dvd' hp).mp hpow.symm
+  have heq : A^e+1 = 2*(1+2*M*z) := by
+    calc
+      _ = 1+(4*M)*z+1 := by omega
+      _ = _ := by ring
+  have hf : (A^e+1)/2=1+2*M*z := by omega
+  rw [hf]
+  exact (Nat.modEq_iff_dvd' (by omega : 1 ≤ 1+2*M*z)).mpr (by
+    rw [add_comm,Nat.add_sub_cancel]
+    exact ⟨2*z,by ring⟩) |>.symm
+
+/-- Every congruence class contains an explicit half-shifted cofactor family
+with any prescribed number of distinct cubic representations. -/
+theorem exists_cubic_half_power_cofactor_in_class {M : ℕ} (hM : 0 < M) (r K : ℕ) :
+    ∃ A D E : ℕ, 3 ≤ A ∧ Odd A ∧ Odd D ∧ ∀ e ≥ E, Even e →
+      let n := (D*A^e+1)/2
+      n ≡ r [MOD M] ∧ K ≤ (cubicArmRepresentations n).ncard := by
+  classical
+  let A := 4*M-1
+  have hA : Odd A := ⟨2*M-1,by dsimp only [A]; omega⟩
+  have hA3 : 3 ≤ A := by dsimp only [A]; omega
+  let S := (Finset.range K).image (fun j => 2*j+1)
+  have hcard : S.card=K := by
+    rw [Finset.card_image_of_injective,Finset.card_range]
+    exact fun _ _ h => by omega
+  let F (m : ℕ) := (A^m-1)/2
+  let P := ∏ m ∈ S, F m ^ 2
+  let D := 1+2*P*(r+M-1)
+  have hD : Odd D := ⟨P*(r+M-1),by dsimp only [D]; ring⟩
+  have hDpos : 0 < D := by dsimp only [D]; omega
+  have hP : P ≡ 1 [MOD M] := by
+    dsimp only [P]
+    apply Nat.ModEq.prod_one
+    intro m hm
+    obtain ⟨j,_,rfl⟩ := Finset.mem_image.mp hm
+    have h := odd_power_half_predecessor_modEq_neg_one hM (show Odd (2*j+1) from ⟨j,rfl⟩)
+    apply Int.natCast_modEq_iff.mp
+    push_cast
+    simpa only [neg_sq,one_pow] using h.pow 2
+  refine ⟨A,D,4*K,hA3,hA,hD,?_⟩
+  intro e he heven
+  dsimp only
+  let n := (D*A^e+1)/2
+  have hodd := hD.mul (hA.pow (n := e))
+  have hn : 2*n = D*A^e+1 := by have := Nat.odd_iff.mp hodd; dsimp only [n]; omega
+  have hbound := cubicArmRepresentations_ge_of_power_cofactor hA hA3 hDpos hn S (by
+    intro m hm
+    have hFm : 2*F m = A^m-1 := by
+      have h := Nat.odd_iff.mp (hA.pow (n := m))
+      dsimp only [F]
+      omega
+    have hFd : F m ∣ P :=
+      (dvd_pow_self _ (by decide : (2:ℕ) ≠ 0)).trans (Finset.dvd_prod_of_mem _ hm)
+    have hDsub : D-1=2*P*(r+M-1) := by dsimp only [D]; omega
+    obtain ⟨j,hj,rfl⟩ := Finset.mem_image.mp hm
+    have hjK := Finset.mem_range.mp hj
+    refine ⟨by omega,by omega,?_⟩
+    rw [← hFm,hDsub]
+    exact dvd_mul_of_dvd_left (mul_dvd_mul_left 2 hFd) _)
+  rw [hcard] at hbound
+  refine ⟨?_,hbound⟩
+  have hAn : 2*((A^e+1)/2)=A^e+1 := by have := Nat.odd_iff.mp (hA.pow (n := e)); omega
+  have heq : n = (A^e+1)/2 + A^e*P*(r+M-1) := by
+    apply Nat.eq_of_mul_eq_mul_left (by decide : 0 < 2)
+    rw [hn,Nat.mul_add,hAn]
+    dsimp only [D]
+    ring
+  obtain ⟨ha,haf⟩ := even_power_half_successor_modEq_one hM heven
+  change A^e ≡ 1 [MOD M] at ha
+  change (A^e+1)/2 ≡ 1 [MOD M] at haf
+  change n ≡ r [MOD M]
+  rw [heq]
+  have h := haf.add ((ha.mul hP).mul_right (r+M-1))
+  simp only [mul_one,one_mul,show 1+(r+M-1)=r+M by omega] at h
+  exact h.trans (by
+    exact ((Nat.modEq_iff_dvd' (Nat.le_add_right _ _)).mpr (by simp)).symm)
+
+open Filter in
+/-- The half-shifted powers of any odd base have linearly many cubic witnesses
+as the exponent increases. -/
+theorem tendsto_cubicArmRepresentations_along_half_odd_powers {A : ℕ}
+    (hA : Odd A) (hA3 : 3 ≤ A) :
+    Tendsto (fun e : ℕ => (cubicArmRepresentations ((A^e+1)/2)).ncard) atTop atTop := by
+  apply tendsto_atTop_atTop.mpr
+  intro K
+  refine ⟨2*K+1,fun e he => (show K ≤ (e-1)/2 by omega).trans ?_⟩
+  apply cubicArmRepresentations_ge_of_odd_power hA hA3
+  have h := Nat.odd_iff.mp (hA.pow (n := e))
+  omega
+
+private theorem exists_large_cubic_fiber_in_class {M : ℕ} (hM : 0 < M) (r K B : ℕ) :
+    ∃ n ≥ B, n ≡ r [MOD M] ∧ K ≤ (cubicArmRepresentations n).ncard := by
+  obtain ⟨A,D,E,hA3,hA,hD,h⟩ := exists_cubic_half_power_cofactor_in_class hM r K
+  let e := 2*(max (2*B) E)
+  have heE : E ≤ e := by dsimp only [e]; omega
+  let n := (D*A^e+1)/2
+  have hn : B ≤ n := by
+    have hB : 2*B ≤ e := by dsimp only [e]; omega
+    have hpow : e < A^e := Nat.lt_pow_self (by omega)
+    have hD' : 0 < D := by have := Nat.odd_iff.mp hD; omega
+    have hle : A^e ≤ D*A^e := Nat.le_mul_of_pos_left _ hD'
+    dsimp only [n]
+    omega
+  exact ⟨n,hn,h e heE ⟨max (2*B) E,by dsimp only [e]; ring⟩⟩
+
+open Filter in
+/-- Even the cubic family alone grows on a sequence approaching minus one for
+which every bounded-period witness eventually has period at most five. -/
+theorem exists_growing_cubic_fibers_with_moving_periods :
+    ∃ f : ℕ → ℕ, Tendsto f atTop atTop ∧
+      Tendsto (fun B => (cubicArmRepresentations (f B)).ncard) atTop atTop ∧
+      ∀ B b c L : ℕ, (b,c,L) ∈ cubicArmRepresentations (f B) →
+        b*L+1 ≤ B → b*L+1 ≤ 5 := by
+  choose f hf hmod hg using fun B =>
+    exists_large_cubic_fiber_in_class (Nat.factorial_pos B) (B.factorial-1) B B
+  refine ⟨f,?_,?_,?_⟩
+  · exact tendsto_atTop_atTop.mpr fun k => ⟨k,fun B hB => hB.trans (hf B)⟩
+  · exact tendsto_atTop_atTop.mpr fun k => ⟨k,fun B hB => hB.trans (hg B)⟩
+  · intro B b c L h hB
+    obtain ⟨hb,_,_,hL,he⟩ := h
+    change 0 < L at hL
+    change 2*f B=1+b+c+b*c*L at he
+    let q := b*L+1
+    have hq : q ∣ B.factorial := Nat.dvd_factorial (Nat.succ_pos _) hB
+    have hmod' : f B+1 ≡ B.factorial [MOD B.factorial] := by
+      have heq : B.factorial-1+1=B.factorial := Nat.sub_add_cancel (Nat.factorial_pos _)
+      simpa only [heq] using (hmod B).add_right 1
+    have hdiv : q ∣ f B+1 := hq.trans (Nat.modEq_zero_iff_dvd.mp (hmod'.trans (by simp)))
+    have hsum : 2*(f B+1)=c*q+(b+3) := by dsimp only [q]; linear_combination he
+    have hshift : q ∣ b+3 := by
+      have hd := dvd_mul_of_dvd_right hdiv 2
+      rw [hsum] at hd
+      simpa only [Nat.add_sub_cancel_left] using Nat.dvd_sub hd (dvd_mul_left q c)
+    have hqle : b*L+1 ≤ b+3 := Nat.le_of_dvd (by omega) hshift
+    by_cases h1 : L=1
+    · have h2 : b+1 ∣ 2 := by
+        rw [show q = b+1 by dsimp only [q]; rw [h1,mul_one]] at hshift
+        have hh := Nat.dvd_sub hshift (dvd_refl (b+1))
+        rwa [show b+3-(b+1)=2 by omega] at hh
+      have hb2 := Nat.le_of_dvd (by decide) h2
+      rw [h1,mul_one]
+      omega
+    · have hbL : 2*b ≤ b*L := by
+        simpa only [mul_comm 2 b] using Nat.mul_le_mul_left b (show 2 ≤ L by omega)
+      omega
+
+end CubicPowerCofactors
+
 section CubicPeriodObstruction
 
 open scoped Nat
