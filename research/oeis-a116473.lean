@@ -19413,4 +19413,152 @@ theorem exists_profile_finitely_many_columnExtended_clippedSquare_matches
 
 end ClippedSquareSmoothObstruction
 
+
+private theorem hook_parameter_period_le_of_nonexceptional_rational
+    (d : ℕ) (z : ℤ) (hd : 0 < d)
+    (hhalf : ∀ b : ℕ, 0 < b → (d:ℤ)*((b:ℤ)+1) ≠ 2*z)
+    (hfrac : ∀ t : ℕ, 0 < t → 2*z*(t:ℤ) ≠ (d:ℤ)*((t:ℤ)-1))
+    {b t : ℕ} (hb : 0 < b) (ht : 0 < t)
+    (he : (2*z) ≡ (d:ℤ)*((b:ℤ)+1) [ZMOD ((t*b+1:ℕ):ℤ)]) :
+    t*b+1 ≤ d*(d+2*z.natAbs+1)+2*z.natAbs+1 := by
+  let A := 2*z.natAbs
+  let Q := t*b+1
+  let C := d+A
+  by_contra! hlarge
+  change d*(C+1)+A+1 < Q at hlarge
+  have hA : A < Q := by omega
+  have hdC : d ≤ C := Nat.le_add_right _ _
+  have hbQ : b+1 ≤ Q := Nat.succ_le_succ (Nat.le_mul_of_pos_left _ ht)
+  obtain ⟨k,hk⟩ := Int.modEq_iff_dvd.mp he
+  change (d:ℤ)*((b:ℤ)+1)-2*z = (Q:ℤ)*k at hk
+  have hA' : -(A:ℤ) ≤ 2*z ∧ 2*z ≤ (A:ℤ) := by dsimp only [A]; omega
+  have hbQ' : (b:ℤ)+1 ≤ (Q:ℤ) := by exact_mod_cast hbQ
+  have hAQ' : (A:ℤ) < (Q:ℤ) := by exact_mod_cast hA
+  have hQpos : 0 < (Q:ℤ) := by exact_mod_cast (show 0 < Q by omega)
+  have hk0 : 0 ≤ k := by
+    by_contra! hh
+    have h1 := mul_le_mul_of_nonneg_left (show k ≤ -1 by omega) hQpos.le
+    have h2 : 0 ≤ (d:ℤ)*((b:ℤ)+1) := by positivity
+    linarith only [h1,h2,hk,hA'.2,hAQ']
+  have hkd : k ≤ (d:ℤ) := by
+    by_contra! hh
+    have h1 := mul_le_mul_of_nonneg_left (show (d:ℤ)+1 ≤ k by omega) hQpos.le
+    have h2 := mul_le_mul_of_nonneg_left hbQ' (show 0 ≤ (d:ℤ) by positivity)
+    nlinarith only [h1,h2,hk,hA'.1,hAQ']
+  by_cases hbig : C < b
+  · have heq : (b:ℤ)*((d:ℤ)-k*(t:ℤ)) = k+2*z-d := by
+      have hs : (Q:ℤ) = (t:ℤ)*(b:ℤ)+1 := by exact_mod_cast (show Q=t*b+1 from rfl)
+      rw [hs] at hk
+      linear_combination hk
+    have habs : (k+2*z-(d:ℤ)).natAbs ≤ C := by dsimp only [C]; omega
+    have hdvd : b ∣ (k+2*z-(d:ℤ)).natAbs := by
+      rw [← heq,Int.natAbs_mul,Int.natAbs_natCast]
+      exact dvd_mul_right _ _
+    have hzero : k+2*z-(d:ℤ) = 0 := by
+      by_contra hne
+      have hn : 0 < (k+2*z-(d:ℤ)).natAbs := Int.natAbs_pos.mpr hne
+      exact (not_le_of_gt hbig) ((Nat.le_of_dvd hn hdvd).trans habs)
+    have hkt : (d:ℤ)-k*(t:ℤ) = 0 := by
+      rw [hzero] at heq
+      exact (mul_eq_zero.mp heq).resolve_left (by exact_mod_cast hb.ne')
+    apply hfrac t ht
+    linear_combination (t:ℤ)*hzero + hkt
+  · have hsmall : (d:ℤ)*((b:ℤ)+1) ≤ (d:ℤ)*((C:ℤ)+1) :=
+      mul_le_mul_of_nonneg_left (by exact_mod_cast Nat.succ_le_succ (le_of_not_gt hbig)) (by positivity)
+    have hQ : (d:ℤ)*((C:ℤ)+1)+(A:ℤ)+1 < (Q:ℤ) := by exact_mod_cast hlarge
+    have hkz : k = 0 := by
+      by_contra hh
+      have he := mul_le_mul_of_nonneg_left (show 1 ≤ k by omega) hQpos.le
+      linarith only [hsmall,hQ,he,hk,hA'.1]
+    apply hhalf b hb
+    rw [hkz,mul_zero] at hk
+    exact sub_eq_zero.mp hk
+
+private theorem hook_tailBase_double_modEq (b t : ℕ) (hb : 0 < b) (ht : 0 < t) :
+    let μ := hookDiagram b (t-1) hb
+    2*(tailBase μ:ℤ) ≡ (b:ℤ)+1 [ZMOD (subdiagramCount μ:ℤ)] := by
+  dsimp only
+  let μ := hookDiagram b (t-1) hb
+  obtain ⟨hC,hS⟩ := hookDiagram_moments b (t-1) hb
+  rw [Nat.sub_add_cancel ht] at hC hS
+  have hC' : (subdiagramCount μ:ℤ) = 1+(b:ℤ)*t := by exact_mod_cast hC
+  have hS' : 2*(firstRowSum μ:ℤ) = (t:ℤ)*b*(b+1) := by exact_mod_cast hS
+  have hdiv : (subdiagramCount μ:ℤ) ∣ 2*(firstRowSum μ:ℤ) - -((b:ℤ)+1) := by
+    exact ⟨(b:ℤ)+1, by rw [hC',hS']; ring⟩
+  simpa only [neg_neg] using tailBase_scaled_modEq μ hdiv
+
+/-- The rational residues attained by infinitely many full hook periods are
+exactly the half-integers at least one and the values `(t-1)/(2*t)`. -/
+theorem infinite_hook_tails_agree_scaled_iff (d : ℕ) (hd : 0 < d) (z : ℤ) :
+    {μ | (∃ (b h : ℕ) (hb : 0 < b), μ = hookDiagram b h hb) ∧
+      (d:ℤ)*tailBase μ ≡ z [ZMOD (subdiagramCount μ:ℤ)]}.Infinite ↔
+      (∃ b : ℕ, 0 < b ∧ (d:ℤ)*(b+1) = 2*z) ∨
+      (∃ t : ℕ, 0 < t ∧ 2*z*(t:ℤ) = (d:ℤ)*(t-1)) := by
+  let T : Set YoungDiagram := {μ | (∃ (b h : ℕ) (hb : 0 < b), μ = hookDiagram b h hb) ∧
+    (d:ℤ)*tailBase μ ≡ z [ZMOD (subdiagramCount μ:ℤ)]}
+  constructor
+  · intro hT
+    by_contra! hexcluded
+    let B := d*(d+2*z.natAbs+1)+2*z.natAbs+1
+    obtain ⟨μ,hμ,hB⟩ := exists_large_count_of_infinite_tails hT B
+    obtain ⟨⟨b,h,hb,rfl⟩,hcov⟩ := hμ
+    let t := h+1
+    have ht : 0 < t := Nat.succ_pos h
+    have ht' : t-1 = h := Nat.add_sub_cancel h 1
+    have hC : subdiagramCount (hookDiagram b h hb) = t*b+1 := by
+      rw [(hookDiagram_moments b h hb).1,add_comm,mul_comm b]
+    have hD := hook_tailBase_double_modEq b t hb ht
+    rw [ht'] at hD
+    dsimp only at hD
+    rw [hC] at hD hcov
+    have he : 2*z ≡ (d:ℤ)*(b+1) [ZMOD ((t*b+1:ℕ):ℤ)] := by
+      have h₁ := hcov.mul_left 2
+      have h₂ := hD.mul_left (d:ℤ)
+      rw [mul_left_comm (d:ℤ) 2] at h₂
+      exact h₁.symm.trans h₂
+    rw [hC] at hB
+    exact hB.not_ge (hook_parameter_period_le_of_nonexceptional_rational d z hd hexcluded.1 hexcluded.2 hb ht he)
+  · intro h
+    have hex (B : ℕ) : ∃ b t : ℕ, 0 < b ∧ 0 < t ∧ B < t*b+1 ∧ (t*b+1).Coprime 2 ∧
+        (d:ℤ)*(b+1) ≡ 2*z [ZMOD ((t*b+1:ℕ):ℤ)] := by
+      rcases h with ⟨b,hb,he⟩ | ⟨t,ht,he⟩
+      · let t := 2*(B+1)
+        have ht : 0 < t := by dsimp only [t]; omega
+        have hle : t ≤ t*b := Nat.le_mul_of_pos_right _ hb
+        refine ⟨b,t,hb,ht,by dsimp only [t] at *; omega,?_,he.symm ▸ Int.ModEq.refl _⟩
+        apply (Nat.prime_two.coprime_iff_not_dvd.mpr ?_).symm
+        obtain ⟨y,hy⟩ := show 2 ∣ t*b from dvd_mul_of_dvd_left (dvd_mul_right _ _) _
+        rw [hy]
+        omega
+      · let b := 2*(B+1)
+        have hb : 0 < b := by dsimp only [b]; omega
+        have hle : b ≤ t*b := Nat.le_mul_of_pos_left _ ht
+        refine ⟨b,t,hb,ht,by dsimp only [b] at *; omega,?_,?_⟩
+        · apply (Nat.prime_two.coprime_iff_not_dvd.mpr ?_).symm
+          obtain ⟨y,hy⟩ := show 2 ∣ t*b from dvd_mul_of_dvd_right (dvd_mul_right _ _) _
+          rw [hy]
+          omega
+        · apply Int.modEq_iff_dvd.mpr
+          refine ⟨2*z-d,?_⟩
+          push_cast
+          linear_combination -(b:ℤ)*he
+    intro hf
+    obtain ⟨B,hB⟩ := (hf.image subdiagramCount).bddAbove
+    obtain ⟨b,t,hb,ht,hlarge,hodd,hmod⟩ := hex B
+    let μ := hookDiagram b (t-1) hb
+    have hC : subdiagramCount μ = t*b+1 := by
+      rw [(hookDiagram_moments b (t-1) hb).1,Nat.sub_add_cancel ht,add_comm,mul_comm b]
+    have hD := hook_tailBase_double_modEq b t hb ht
+    change 2*(tailBase μ:ℤ) ≡ (b:ℤ)+1 [ZMOD (subdiagramCount μ:ℤ)] at hD
+    have hscaled := hD.mul_left (d:ℤ)
+    rw [mul_left_comm (d:ℤ) 2,hC] at hscaled
+    have hcancel := Int.ModEq.cancel_left_div_gcd (by positivity : 0 < ((t*b+1:ℕ):ℤ))
+      (hscaled.trans hmod)
+    have hG : Int.gcd ((t*b+1:ℕ):ℤ) 2 = 1 := by
+      rw [Int.gcd_eq_natAbs,Int.natAbs_natCast]
+      exact hodd.gcd_eq_one
+    rw [hG,Int.ofNat_one,Int.ediv_one,← hC] at hcancel
+    have hμ : μ ∈ T := ⟨⟨b,t-1,hb,rfl⟩,hcancel⟩
+    exact hlarge.not_ge (hC ▸ hB (Set.mem_image_of_mem _ hμ))
+
 end A116473FirstRow
