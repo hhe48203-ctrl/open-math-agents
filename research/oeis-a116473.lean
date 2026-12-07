@@ -3,6 +3,7 @@ import Mathlib.Combinatorics.Pigeonhole
 import Mathlib.Combinatorics.Young.YoungDiagram
 import Mathlib.Data.Set.Card
 import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Algebra.BigOperators.ModEq
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Algebra.BigOperators.GroupWithZero.Finset
 import Mathlib.Combinatorics.SetFamily.FourFunctions
@@ -27,6 +28,7 @@ import Mathlib.Algebra.GCDMonoid.Finset
 import Mathlib.Data.Nat.Choose.Dvd
 import Mathlib.Data.Nat.Choose.Lucas
 import Mathlib.Data.Nat.Choose.Sum
+import Mathlib.Data.Nat.Factorial.BigOperators
 import Mathlib.NumberTheory.SumPrimeReciprocals
 import Mathlib.NumberTheory.LSeries.PrimesInAP
 import Mathlib.Data.Nat.Squarefree
@@ -15185,109 +15187,445 @@ theorem exists_rectangular_complete_prime_refinement {p : ℕ} (hp : p.Prime) (h
     exists_rectangular_complete_prime_refinement_of_width (a := p-2) (c := 1) hp
       (by omega) (by decide) (by omega) M B hM hMp
 
-private theorem choose_mul_pow_add_pred_modEq_one {ℓ : ℕ} (hℓ : ℓ.Prime) (c e : ℕ) :
-    (c*ℓ^e+(ℓ^e-1)).choose (ℓ^e-1) ≡ 1 [MOD ℓ] := by
-  let : Fact ℓ.Prime := ⟨hℓ⟩
-  induction e with
-  | zero => simp [Nat.ModEq]
-  | succ e ih =>
-    let n := c*ℓ^e+(ℓ^e-1)
-    let k := ℓ^e-1
-    have hpow : 0 < ℓ^e := pow_pos hℓ.pos _
-    have hpred : ℓ^(e+1)-1 = (ℓ-1)+k*ℓ := by
-      have he : k+1 = ℓ^e := Nat.sub_add_cancel hpow
-      have hm : k*ℓ+ℓ = ℓ^(e+1) := calc
-        _ = (k+1)*ℓ := by ring
-        _ = _ := by rw [he,pow_succ]
-      have hℓpos := hℓ.pos
-      omega
-    have htop : c*ℓ^(e+1)+(ℓ^(e+1)-1) = (ℓ-1)+n*ℓ := by
-      rw [hpred,pow_succ]
-      dsimp only [n,k]
-      ring
-    rw [htop,hpred]
-    have h := Choose.choose_modEq_choose_mod_mul_choose_div_nat
-      (n := (ℓ-1)+n*ℓ) (k := (ℓ-1)+k*ℓ) (p := ℓ)
-    have hlt : ℓ-1 < ℓ := Nat.sub_lt hℓ.pos (by decide)
-    rw [Nat.add_mul_mod_self_right,Nat.add_mul_mod_self_right,
-      Nat.add_mul_div_right _ _ hℓ.pos,Nat.add_mul_div_right _ _ hℓ.pos,
-      Nat.mod_eq_of_lt hlt,Nat.div_eq_of_lt hlt,Nat.choose_self,one_mul,zero_add] at h
-    exact h.trans (by simpa only [n,k,zero_add] using ih)
+private def nonmultipleIndices (ℓ e D : ℕ) : Finset ℕ :=
+  (Finset.range (D * ℓ^e)).filter (fun i => ¬ ℓ^e ∣ i)
 
-/-- Every residue class modulo a prime contains a seeded complete refinement.
-The parent modulus and the prime arity can both be made arbitrarily large. -/
+private def nonmultipleFactorProduct (ℓ e D y : ℕ) : ℕ :=
+  ∏ i ∈ nonmultipleIndices ℓ e D,
+    ((D * ℓ^e - i) / ℓ^(i.factorization ℓ) + y * (ℓ^e / ℓ^(i.factorization ℓ)))
+
+private theorem nonmultipleIndex_data {ℓ e D i : ℕ} (hℓ : ℓ.Prime) (hi : i ∈ nonmultipleIndices ℓ e D) :
+    let P := ℓ^e
+    let s := ℓ^(i.factorization ℓ)
+    i < D*P ∧ s ∣ i ∧ s ∣ P ∧ ℓ ∣ P/s ∧ ((D*P-i)/s).Coprime ℓ := by
+  dsimp only
+  obtain ⟨hiRange, hiNot⟩ := Finset.mem_filter.mp hi
+  have hiLt := Finset.mem_range.mp hiRange
+  have hi0 : i ≠ 0 := fun hz => hiNot (hz ▸ dvd_zero _)
+  have he : i.factorization ℓ < e :=
+    lt_of_not_ge (fun h => hiNot ((hℓ.pow_dvd_iff_le_factorization hi0).mpr h))
+  let s := ℓ^(i.factorization ℓ)
+  let P := ℓ^e
+  have hs : 0 < s := pow_pos hℓ.pos _
+  have hsi : s ∣ i := Nat.ordProj_dvd i ℓ
+  have hsP : s ∣ P := Nat.pow_dvd_pow ℓ he.le
+  have hℓq : ℓ ∣ P/s := by
+    rw [show P = s*ℓ^(e-i.factorization ℓ) by dsimp [P,s]; rw [← pow_add, Nat.add_sub_of_le he.le],
+      Nat.mul_div_cancel_left _ hs]
+    exact dvd_pow_self _ (by omega)
+  have hdiv : s ∣ D*P-i := Nat.dvd_sub (hsP.trans (dvd_mul_left _ _)) hsi
+  have heq : D*(P/s) = (D*P-i)/s+i/s := by
+    apply Nat.eq_of_mul_eq_mul_left hs
+    calc
+      s*(D*(P/s)) = D*(s*(P/s)) := by ring
+      _ = D*P := by rw [Nat.mul_div_cancel' hsP]
+      _ = (D*P-i)+i := (Nat.sub_add_cancel hiLt.le).symm
+      _ = s*((D*P-i)/s+i/s) := by rw [Nat.mul_add, Nat.mul_div_cancel' hdiv, Nat.mul_div_cancel' hsi]
+  have hunit : ¬ ℓ ∣ (D*P-i)/s := by
+    intro hn
+    have his : ℓ ∣ i/s := by
+      have h : ℓ ∣ (D*P-i)/s+i/s := by
+        rw [← heq]
+        exact hℓq.trans (dvd_mul_left _ _)
+      simpa only [Nat.add_sub_cancel_left] using Nat.dvd_sub h hn
+    exact Nat.not_dvd_ordCompl hℓ hi0 his
+  exact ⟨hiLt,hsi,hsP,hℓq,(hℓ.coprime_iff_not_dvd.mpr hunit).symm⟩
+
+-- Separate the multiples of the selected prime power before cancelling
+-- that power from the remaining factors.
+private theorem descFactorial_split_at_multiples {ℓ : ℕ} (hℓ : ℓ.Prime) (e D y : ℕ) :
+    ((D+y)*ℓ^e).descFactorial (D*ℓ^e) =
+      (ℓ^e)^D * (D+y).descFactorial D *
+        (∏ i ∈ nonmultipleIndices ℓ e D, ℓ^(i.factorization ℓ)) * nonmultipleFactorProduct ℓ e D y := by
+  let P := ℓ^e
+  have hP : 0 < P := pow_pos hℓ.pos _
+  let ns := (Finset.range (D*P)).filter (fun i => P ∣ i)
+  have hn :
+      (∏ i ∈ ns, ((D+y)*P-i)) = P^D * (D+y).descFactorial D := by
+    rw [Nat.descFactorial_eq_prod_range, ← show (∏ _ ∈ Finset.range D, P) = P^D by simp,
+      ← Finset.prod_mul_distrib]
+    symm
+    refine Finset.prod_bij (fun i _ => i*P) ?_ ?_ ?_ ?_
+    · intro i hi
+      exact Finset.mem_filter.mpr ⟨Finset.mem_range.mpr
+        (Nat.mul_lt_mul_of_pos_right (Finset.mem_range.mp hi) hP),dvd_mul_left _ _⟩
+    · intro a ha b hb hab
+      exact Nat.eq_of_mul_eq_mul_right hP hab
+    · intro i hi
+      obtain ⟨hiRange, k, hk⟩ := Finset.mem_filter.mp hi
+      have hlt : P*k < D*P := hk ▸ Finset.mem_range.mp hiRange
+      rw [mul_comm P k] at hlt
+      exact ⟨k,Finset.mem_range.mpr (Nat.lt_of_mul_lt_mul_right hlt),by rw [mul_comm k P, ← hk]⟩
+    · intro i hi
+      rw [mul_comm P (D+y-i), Nat.mul_sub_right_distrib]
+  have hu :
+      (∏ i ∈ nonmultipleIndices ℓ e D, ((D+y)*P-i)) =
+        (∏ i ∈ nonmultipleIndices ℓ e D, ℓ^(i.factorization ℓ)) * nonmultipleFactorProduct ℓ e D y := by
+    rw [nonmultipleFactorProduct, ← Finset.prod_mul_distrib]
+    apply Finset.prod_congr rfl
+    intro i hi
+    obtain ⟨hiLt, hsi, hsP, _, _⟩ := nonmultipleIndex_data hℓ hi
+    change i < D*P at hiLt
+    let s := ℓ^(i.factorization ℓ)
+    have hdiv : s ∣ D*P-i := Nat.dvd_sub (hsP.trans (dvd_mul_left _ _)) hsi
+    change (D+y)*P-i = s*((D*P-i)/s+y*(P/s))
+    calc
+      _ = (D*P-i)+y*P := by rw [Nat.add_mul]; omega
+      _ = _ := by
+        rw [Nat.mul_add, Nat.mul_div_cancel' hdiv, ← mul_assoc, mul_comm s y,
+          mul_assoc, Nat.mul_div_cancel' hsP]
+  change ((D+y)*P).descFactorial (D*P) = _
+  rw [Nat.descFactorial_eq_prod_range, ← Finset.prod_filter_mul_prod_filter_not
+    (Finset.range (D*P)) (fun i => P ∣ i) (fun i => (D+y)*P-i)]
+  change (∏ i ∈ ns, ((D+y)*P-i)) * (∏ i ∈ nonmultipleIndices ℓ e D, ((D+y)*P-i)) = _
+  rw [hn, hu]
+  ring
+
+private theorem choose_split_at_multiples {ℓ : ℕ} (hℓ : ℓ.Prime) (e D y : ℕ) :
+    ((D+y)*ℓ^e).choose (D*ℓ^e) * nonmultipleFactorProduct ℓ e D 0 =
+      (D+y).choose D * nonmultipleFactorProduct ℓ e D y := by
+  let P := ℓ^e
+  let S := ∏ i ∈ nonmultipleIndices ℓ e D, ℓ^(i.factorization ℓ)
+  let K := P^D * D.factorial * S
+  have hP : 0 < P := pow_pos hℓ.pos _
+  have hS : 0 < S := Finset.prod_pos fun i hi => pow_pos hℓ.pos _
+  have hK : 0 < K := Nat.mul_pos (Nat.mul_pos (pow_pos hP _) D.factorial_pos) hS
+  have h0 := descFactorial_split_at_multiples hℓ e D 0
+  have hy := descFactorial_split_at_multiples hℓ e D y
+  simp only [add_zero, Nat.descFactorial_eq_factorial_mul_choose, Nat.choose_self, mul_one] at h0
+  rw [Nat.descFactorial_eq_factorial_mul_choose, h0, Nat.descFactorial_eq_factorial_mul_choose] at hy
+  exact Nat.eq_of_mul_eq_mul_left hK (by simpa only [K,P,S,mul_assoc,mul_left_comm,mul_comm] using hy)
+
+private theorem nonmultipleFactorProduct_coprime {ℓ : ℕ} (hℓ : ℓ.Prime) (e D : ℕ) :
+    (nonmultipleFactorProduct ℓ e D 0).Coprime ℓ := by
+  simpa only [nonmultipleFactorProduct, zero_mul, add_zero] using
+    (Nat.coprime_prod_left_iff.mpr fun i hi => (nonmultipleIndex_data hℓ hi).2.2.2.2)
+
+private theorem nonmultipleFactorProduct_modEq {ℓ e D x y m : ℕ} (hℓ : ℓ.Prime)
+    (h : x ≡ y [MOD m]) :
+    nonmultipleFactorProduct ℓ e D x ≡ nonmultipleFactorProduct ℓ e D y [MOD ℓ*m] := by
+  unfold nonmultipleFactorProduct
+  apply Nat.ModEq.prod
+  intro i hi
+  obtain ⟨t, ht⟩ := (nonmultipleIndex_data hℓ hi).2.2.2.1
+  rw [ht, ← mul_assoc, ← mul_assoc, mul_comm ℓ m]
+  simpa only [mul_assoc, mul_comm t ℓ] using ((h.mul_right t).mul_right' ℓ).add_left ((D*ℓ^e-i)/ℓ^(i.factorization ℓ))
+
+private theorem cancel_factorization_congruence {ℓ f a b C : ℕ}
+    (hℓ : ℓ.Prime) (hC : C ≠ 0)
+    (h : a*C ≡ b*C [MOD ℓ^(f+C.factorization ℓ)]) : a ≡ b [MOD ℓ^f] := by
+  let s := ℓ^(C.factorization ℓ)
+  let u := C/s
+  have hs : 0 < s := pow_pos hℓ.pos _
+  have hsu : s*u = C := Nat.mul_div_cancel' (Nat.ordProj_dvd C ℓ)
+  have hu : ℓ.Coprime u := Nat.coprime_ordCompl hℓ hC
+  have hh : a*(u*s) ≡ b*(u*s) [MOD ℓ^f*s] := by
+    rw [mul_comm u s, hsu, show ℓ^f*s = ℓ^(f+C.factorization ℓ) by dsimp [s]; rw [pow_add]]
+    exact h
+  rw [← mul_assoc, ← mul_assoc] at hh
+  exact Nat.ModEq.cancel_right_of_coprime (hu.pow_left f)
+    (hh.mul_right_cancel' hs.ne')
+
+private theorem choose_of_high_congruence {ℓ f A B D : ℕ}
+    (hℓ : ℓ.Prime) (hA : D ≤ A) (hB : D ≤ B)
+    (h : A ≡ B [MOD ℓ^(f+D.factorial.factorization ℓ)]) :
+    A.choose D ≡ B.choose D [MOD ℓ^f] := by
+  apply cancel_factorization_congruence hℓ D.factorial_ne_zero
+  rw [mul_comm (A.choose D), mul_comm (B.choose D),
+    ← Nat.descFactorial_eq_factorial_mul_choose, ← Nat.descFactorial_eq_factorial_mul_choose,
+    Nat.descFactorial_eq_prod_range, Nat.descFactorial_eq_prod_range]
+  apply Nat.ModEq.prod
+  intro i hi
+  exact h.sub_right ((Finset.mem_range.mp hi).le.trans hA) ((Finset.mem_range.mp hi).le.trans hB)
+
+private theorem choose_near_one {ℓ f D y K : ℕ}
+    (hℓ : ℓ.Prime) (hK : f+y.factorial.factorization ℓ ≤ K)
+    (hD : D ≡ 1 [MOD ℓ^K]) :
+    (D+y).choose D ≡ y+1 [MOD ℓ^f] := by
+  rw [Nat.choose_symm_add]
+  apply cancel_factorization_congruence hℓ y.factorial_ne_zero
+  rw [mul_comm ((D+y).choose y), ← Nat.ascFactorial_eq_factorial_mul_choose D]
+  have he : (2:ℕ).ascFactorial y = (y+1)*y.factorial := by
+    rw [show (2:ℕ) = 1+1 by decide, Nat.ascFactorial_eq_factorial_mul_choose,
+      add_comm 1 y, Nat.choose_succ_self_right, mul_comm]
+  rw [← he, Nat.ascFactorial_eq_prod_range, Nat.ascFactorial_eq_prod_range]
+  apply Nat.ModEq.prod
+  intro i hi
+  exact (((hD.of_dvd (Nat.pow_dvd_pow ℓ hK)).add_right 1).add_right i)
+
+private theorem exists_bounded_modEq_of_unit_digit_step (ℓ d : ℕ) (hℓ : 0 < ℓ)
+    (hcop : d.Coprime ℓ) (F G : ℕ → ℕ)
+    (hF : ∀ c t k : ℕ, F (c+t*ℓ^k) ≡ F c+(d*t)*ℓ^k [MOD ℓ^(k+1)])
+    (hG : ∀ c t k : ℕ, G (c+t*ℓ^k) ≡ G c [MOD ℓ^(k+1)]) :
+    ∀ k : ℕ, ∃ c < ℓ^k, F c ≡ G c [MOD ℓ^k] := by
+  have hsol (k : ℕ) : ∃ c : ℕ, F c ≡ G c [MOD ℓ^k] := by
+    induction k with
+    | zero => exact ⟨0, by simp [Nat.ModEq, Nat.mod_one]⟩
+    | succ k ih =>
+      obtain ⟨c,hc⟩ := ih
+      let N := ℓ^(k+1)
+      let u := G c+F c*N
+      have hN : 0 < N := pow_pos hℓ _
+      have hu : F c ≤ u := (Nat.le_mul_of_pos_right _ hN).trans (Nat.le_add_left _ _)
+      have hbig : u ≡ G c [MOD N] := modEq_add_mul_right _ _ _
+      have hsmall : F c ≡ u [MOD ℓ^k] :=
+        hc.trans (hbig.of_dvd (Nat.pow_dvd_pow ℓ (Nat.le_succ _))).symm
+      obtain ⟨e,he⟩ := (Nat.modEq_iff_dvd' hu).mp hsmall
+      have huo : u = F c+e*ℓ^k := by rw [mul_comm e]; omega
+      obtain ⟨t,ht⟩ := exists_linear_modEq 0 d e ℓ hℓ hcop
+      have ht' : d*t ≡ e [MOD ℓ] := by simpa only [zero_add,mul_comm t d] using ht
+      have hc' : (d*t)*ℓ^k ≡ e*ℓ^k [MOD ℓ^(k+1)] := by
+        simpa only [pow_succ,mul_comm ℓ (ℓ^k)] using ht'.mul_right' (ℓ^k)
+      rw [huo] at hbig
+      exact ⟨c+t*ℓ^k,(hF c t k).trans ((hc'.add_left (F c)).trans (hbig.trans (hG c t k).symm))⟩
+  intro k
+  obtain ⟨c,hc⟩ := hsol k
+  let a := c % ℓ^k
+  let b := c / ℓ^k
+  have hab : c = a+b*ℓ^k := by
+    rw [mul_comm b]
+    exact (Nat.mod_add_div c (ℓ^k)).symm
+  have hdvd : ℓ^k ∣ ℓ^(k+1) := Nat.pow_dvd_pow _ (Nat.le_succ _)
+  have hf : F c ≡ F a [MOD ℓ^k] := by
+    rw [hab]
+    exact ((hF a b k).of_dvd hdvd).trans (modEq_add_mul_right _ _ _)
+  have hg : G c ≡ G a [MOD ℓ^k] := by rw [hab]; exact (hG a b k).of_dvd hdvd
+  exact ⟨a,Nat.mod_lt _ (pow_pos hℓ _),hf.symm.trans (hc.trans hg)⟩
+
+private theorem exists_matching_nonmultiple_product {ℓ : ℕ} (hℓ : ℓ.Prime)
+    {e : ℕ} (he : 0 < e) (D z f : ℕ) :
+    ∃ y < ℓ^f, (y+1)*nonmultipleFactorProduct ℓ e D y ≡
+      z*(1+y*ℓ^e)*nonmultipleFactorProduct ℓ e D 0 [MOD ℓ^f] := by
+  let U := nonmultipleFactorProduct ℓ e D
+  let P := ℓ^e
+  let F := fun y => (y+1)*U y
+  let G := fun y => z*(1+y*P)*U 0
+  have hU₁ (y : ℕ) : U y ≡ U 0 [MOD ℓ] := by
+    simpa only [mul_one] using nonmultipleFactorProduct_modEq (e := e) (D := D) hℓ
+      (show y ≡ 0 [MOD 1] by simp [Nat.ModEq,Nat.mod_one])
+  apply exists_bounded_modEq_of_unit_digit_step ℓ (U 0) hℓ.pos
+    (nonmultipleFactorProduct_coprime hℓ e D) F G _ _ f
+  · intro c t k
+    have hu : U (c+t*ℓ^k) ≡ U c [MOD ℓ^(k+1)] := by
+      simpa only [pow_succ,mul_comm ℓ (ℓ^k)] using
+        nonmultipleFactorProduct_modEq (e := e) (D := D) hℓ (modEq_add_mul_right c t (ℓ^k))
+    have hh : (t*ℓ^k)*U c ≡ (U 0*t)*ℓ^k [MOD ℓ^(k+1)] := by
+      have ht := ((hU₁ c).mul_left' (ℓ^k)).mul_left t
+      rw [← pow_succ] at ht
+      calc
+        _ = t*(ℓ^k*U c) := by ring
+        _ ≡ t*(ℓ^k*U 0) [MOD ℓ^(k+1)] := ht
+        _ = _ := by ring
+    calc
+      F (c+t*ℓ^k) ≡ (c+t*ℓ^k+1)*U c [MOD ℓ^(k+1)] := hu.mul_left _
+      _ = F c+(t*ℓ^k)*U c := by dsimp [F]; ring
+      _ ≡ F c+(U 0*t)*ℓ^k [MOD ℓ^(k+1)] := hh.add_left _
+  · intro c t k
+    obtain ⟨a,ha⟩ : ℓ ∣ P := dvd_pow_self _ he.ne'
+    have hh : (c+t*ℓ^k)*P ≡ c*P [MOD ℓ^(k+1)] := by
+      rw [show (c+t*ℓ^k)*P = c*P+(t*a)*ℓ^(k+1) by rw [ha,pow_succ]; ring]
+      exact modEq_add_mul_right _ _ _
+    exact ((hh.add_left 1).mul_left z).mul_right _
+
+private theorem exists_parameter_for_rectangular_shift_local {ℓ e D f K : ℕ}
+    (hℓ : ℓ.Prime) (he : 0 < e) (hD₀ : D.Coprime ℓ)
+    (hK : f+(ℓ^f).factorial.factorization ℓ ≤ K) (hD : D ≡ 1 [MOD ℓ^K]) (z : ℕ) :
+    ∃ c₀ : ℕ, ∀ c : ℕ, c ≡ c₀ [MOD ℓ^(f+D.factorial.factorization ℓ)] →
+      ((c+1)*(D*ℓ^e)).choose (D*ℓ^e) ≡ z*(c*(D*ℓ^e)+1) [MOD ℓ^f] := by
+  let P := ℓ^e
+  let L := f+D.factorial.factorization ℓ
+  let U := nonmultipleFactorProduct ℓ e D
+  obtain ⟨y, hy, hphase⟩ := exists_matching_nonmultiple_product hℓ he D z f
+  have hK' : f+y.factorial.factorization ℓ ≤ K := by
+    apply le_trans _ hK
+    exact Nat.add_le_add_left
+      ((Nat.factorization_le_iff_dvd (Nat.factorial_ne_zero _) (Nat.factorial_ne_zero _)).mpr
+        (Nat.factorial_dvd_factorial hy.le) ℓ) f
+  have hchoose : (D+y).choose D ≡ y+1 [MOD ℓ^f] :=
+    choose_near_one hℓ hK' hD
+  obtain ⟨c₀,hc₀⟩ := exists_linear_modEq 0 D y (ℓ^L) (pow_pos hℓ.pos _) (hD₀.pow_right _)
+  refine ⟨c₀, fun c hc => ?_⟩
+  let v := c*D
+  have hv : v ≡ y [MOD ℓ^L] := (hc.mul_right D).trans (by simpa only [zero_add] using hc₀)
+  have hbin : (D+v).choose D ≡ y+1 [MOD ℓ^f] :=
+    (choose_of_high_congruence hℓ (Nat.le_add_right _ _) (Nat.le_add_right _ _) (hv.add_left D)).trans hchoose
+  have hv' : v ≡ y [MOD ℓ^f] := hv.of_dvd (Nat.pow_dvd_pow _ (Nat.le_add_right _ _))
+  have hU : U v ≡ U y [MOD ℓ^f] := (nonmultipleFactorProduct_modEq hℓ hv').of_dvd (dvd_mul_left _ _)
+  have hright : z*(1+y*P)*U 0 ≡ z*(1+v*P)*U 0 [MOD ℓ^f] :=
+    (((hv'.symm.mul_right P).add_left 1).mul_left z).mul_right _
+  have h := ((hbin.mul hU).trans hphase).trans hright
+  rw [← choose_split_at_multiples hℓ e D v] at h
+  have h' := h.cancel_right_of_coprime ((nonmultipleFactorProduct_coprime hℓ e D).symm.pow_left f)
+  have htop : (D+v)*P = (c+1)*(D*P) := by dsimp only [v]; ring
+  have hright' : 1+v*P = c*(D*P)+1 := by dsimp only [v]; ring
+  rw [htop,hright'] at h'
+  exact h'
+
+private theorem modEq_of_pairwise_coprime_product {ι : Type*} (S : Finset ι)
+    (m : ι → ℕ) (a b : ℕ) (hcop : Set.Pairwise (↑S : Set ι) (fun p q => (m p).Coprime (m q)))
+    (h : ∀ i ∈ S, a ≡ b [MOD m i]) : a ≡ b [MOD ∏ i ∈ S, m i] := by
+  classical
+  induction S using Finset.induction_on with
+  | empty => simp only [Finset.prod_empty, Nat.modEq_one]
+  | @insert p S hp ih =>
+    rw [Finset.prod_insert hp]
+    have hcop' : (m p).Coprime (∏ q ∈ S, m q) :=
+      Nat.coprime_prod_right_iff.mpr (fun q hq => hcop (Finset.mem_insert_self _ _)
+        (Finset.mem_insert_of_mem hq) (fun h => hp (h ▸ hq)))
+    exact (Nat.modEq_and_modEq_iff_modEq_mul hcop').mp
+      ⟨h p (Finset.mem_insert_self _ _), ih
+        (fun _ hx _ hy hn => hcop (Finset.mem_insert_of_mem hx) (Finset.mem_insert_of_mem hy) hn)
+        (fun q hq => h q (Finset.mem_insert_of_mem hq))⟩
+
+-- The additional factor 2 supplies a prime divisor even when M = 1.
+private theorem exists_rectangular_shift_controlling_modulus
+    (M z B : ℕ) (hM : 0 < M) :
+    ∃ N c : ℕ, 3 ≤ N ∧ 0 < c ∧
+      let p := c*N+1
+      p.Prime ∧ B < p ∧ M.Coprime p ∧
+        ((c+1)*N).choose N ≡ z*p [MOD M] := by
+  classical
+  let T := 2*M
+  have hT : 0 < T := by dsimp [T]; positivity
+  let S := T.primeFactors
+  let f := T.factorization
+  let K (ℓ : ℕ) := f ℓ+(ℓ^(f ℓ)).factorial.factorization ℓ
+  let E := 2*(∏ ℓ ∈ S, (ℓ^(K ℓ)).totient)
+  let N := ∏ ℓ ∈ S, ℓ^E
+  let D (ℓ : ℕ) := ∏ q ∈ S.erase ℓ, q^E
+  have hprime (ℓ : ℕ) (h : ℓ ∈ S) : ℓ.Prime := Nat.prime_of_mem_primeFactors h
+  have hpair (ℓ q : ℕ) (hℓ : ℓ ∈ S) (hq : q ∈ S) (hne : ℓ ≠ q) : ℓ.Coprime q :=
+    (hprime ℓ hℓ).coprime_iff_not_dvd.mpr (fun h =>
+      ((Nat.dvd_prime (hprime q hq)).mp h).elim (hprime ℓ hℓ).ne_one hne)
+  have hE : 2 ≤ E := by
+    have he : 0 < ∏ ℓ ∈ S, (ℓ^(K ℓ)).totient :=
+      Finset.prod_pos (fun ℓ hℓ => Nat.totient_pos.mpr (pow_pos (hprime ℓ hℓ).pos _))
+    exact Nat.le_mul_of_pos_right _ he
+  have hN : 0 < N := Finset.prod_pos (fun ℓ hℓ => pow_pos (hprime ℓ hℓ).pos _)
+  have hNdecomp (ℓ : ℕ) (hℓ : ℓ ∈ S) : N = D ℓ * ℓ^E :=
+    (Finset.prod_erase_mul S (fun q => q^E) hℓ).symm
+  have hℓN (ℓ : ℕ) (hℓ : ℓ ∈ S) : ℓ ∣ N :=
+    (dvd_pow_self _ (by omega : E ≠ 0)).trans (Finset.dvd_prod_of_mem (fun q => q^E) hℓ)
+  have h2S : 2 ∈ S := Nat.prime_two.mem_primeFactors (dvd_mul_right _ _) hT.ne'
+  have hN₄ : 4 ≤ N :=
+    (show 4 ≤ 2^E from Nat.pow_le_pow_right (by decide : 0 < (2:ℕ)) hE).trans
+      (Nat.le_of_dvd hN (Finset.dvd_prod_of_mem (fun q => q^E) h2S))
+  have hDunit (ℓ : ℕ) (hℓ : ℓ ∈ S) : (D ℓ).Coprime ℓ :=
+    Nat.coprime_prod_left_iff.mpr fun q hq =>
+      ((hpair ℓ q hℓ (Finset.mem_of_mem_erase hq) (Finset.ne_of_mem_erase hq).symm).symm).pow_left E
+  have hDmod (ℓ : ℕ) (hℓ : ℓ ∈ S) : D ℓ ≡ 1 [MOD ℓ^(K ℓ)] := by
+    apply Nat.ModEq.prod_one
+    intro q hq
+    have h := Nat.ModEq.pow_totient (((hpair ℓ q hℓ (Finset.mem_of_mem_erase hq)
+      (Finset.ne_of_mem_erase hq).symm).pow_left (K ℓ)).symm)
+    have hdvd : (ℓ^(K ℓ)).totient ∣ E :=
+      (Finset.dvd_prod_of_mem (fun q => (q^(K q)).totient) hℓ).trans (dvd_mul_left _ _)
+    obtain ⟨k,hk⟩ := hdvd
+    rw [hk,pow_mul]
+    exact (h.pow k).trans (by rw [one_pow])
+  let L (ℓ : ℕ) := ℓ^(f ℓ+(D ℓ).factorial.factorization ℓ)
+  have hlocal : ∀ ℓ ∈ S, ∃ a : ℕ, ∀ c : ℕ, c ≡ a [MOD L ℓ] →
+      ((c+1)*N).choose N ≡ z*(c*N+1) [MOD ℓ^(f ℓ)] := by
+    intro ℓ hℓ
+    rw [hNdecomp ℓ hℓ]
+    exact exists_parameter_for_rectangular_shift_local (hprime ℓ hℓ)
+      (by omega : 0 < E) (hDunit ℓ hℓ) le_rfl (hDmod ℓ hℓ) z
+  choose a ha using hlocal
+  let a₀ (ℓ : ℕ) := if h : ℓ ∈ S then a ℓ h else 0
+  have hL (ℓ : ℕ) (hℓ : ℓ ∈ S) : 0 < L ℓ := pow_pos (hprime ℓ hℓ).pos _
+  have hLpair : Set.Pairwise (↑S : Set ℕ) (fun ℓ q => (L ℓ).Coprime (L q)) :=
+    fun ℓ hℓ q hq hn => ((hpair ℓ q hℓ hq hn).pow_left _).pow_right _
+  let crt := Nat.chineseRemainderOfFinset a₀ L S (fun ℓ hℓ => (hL ℓ hℓ).ne') hLpair
+  let Q := ∏ ℓ ∈ S, L ℓ
+  have hQ : 0 < Q := Finset.prod_pos (fun ℓ hℓ => hL ℓ hℓ)
+  let b := crt.val*N+1
+  have hbN : b.Coprime N := by dsimp [b]; rw [add_comm]; exact (Nat.coprime_add_mul_right_left _ _ _).mpr (Nat.coprime_one_left _)
+  have hbQ : b.Coprime Q :=
+    Nat.coprime_prod_right_iff.mpr (fun ℓ hℓ => (hbN.coprime_dvd_right (hℓN ℓ hℓ)).pow_right _)
+  obtain ⟨p,hpbig,hp,hpmod⟩ := Nat.forall_exists_prime_gt_and_modEq
+    (max (max B M) b) (Nat.mul_pos hN hQ).ne' (Nat.coprime_mul_iff_right.mpr ⟨hbN,hbQ⟩)
+  have hpB : B < p := (le_max_left _ _).trans_lt ((le_max_left _ _).trans_lt hpbig)
+  have hpM : M < p := (le_max_right _ _).trans_lt ((le_max_left _ _).trans_lt hpbig)
+  have hbp : b < p := (le_max_right _ _).trans_lt hpbig
+  obtain ⟨t,ht⟩ := (Nat.modEq_iff_dvd' hbp.le).mp hpmod.symm
+  have htpos : 0 < t := by
+    apply Nat.pos_of_ne_zero
+    intro hz
+    rw [hz,mul_zero] at ht
+    omega
+  let c := crt.val+t*Q
+  have hc : 0 < c := Nat.add_pos_right _ (Nat.mul_pos htpos hQ)
+  have hpEq : p = c*N+1 := by
+    have he : p = b+(N*Q)*t := by omega
+    rw [he]
+    dsimp only [b,c]
+    ring
+  have hMp : M.Coprime p :=
+    (hp.coprime_iff_not_dvd.mpr (fun h => (not_le_of_gt hpM) (Nat.le_of_dvd hM h))).symm
+  have hh : ((c+1)*N).choose N ≡ z*(c*N+1) [MOD T] := by
+    rw [Nat.prod_primeFactors_pow_factorization hT.ne']
+    apply modEq_of_pairwise_coprime_product S (fun ℓ => ℓ^(f ℓ)) _ _
+    · exact fun ℓ hℓ q hq hn => ((hpair ℓ q hℓ hq hn).pow_left _).pow_right _
+    · intro ℓ hℓ
+      have he : c ≡ crt.val [MOD L ℓ] :=
+        (modEq_add_mul_right _ _ _).of_dvd (Finset.dvd_prod_of_mem L hℓ)
+      have hh := he.trans (crt.property ℓ hℓ)
+      rw [show a₀ ℓ = a ℓ hℓ by simp only [a₀,dif_pos hℓ]] at hh
+      exact ha ℓ hℓ c hh
+  refine ⟨N,c,by omega,hc,?_,?_,?_,?_⟩
+  · rwa [← hpEq]
+  · rwa [← hpEq]
+  · rwa [← hpEq]
+  · exact hh.of_dvd (dvd_mul_left _ _)
+
+/-- Every residue class contains a seeded complete refinement. The parent
+modulus and the prime arity can both be made arbitrarily large. -/
+theorem exists_seeded_prime_refinement_in_class {M : ℕ} (hM : 0 < M) (z P B : ℕ) :
+    ∃ p > P, p.Prime ∧ ∃ m > B, M ∣ m ∧ ∃ r : ℕ, r ≡ z [MOD M] ∧
+      ∃ μ : YoungDiagram, RowProgressionSeed μ m r ∧
+        ∀ i : Fin p, ∃ ν : YoungDiagram, ∃ q : ℕ, q ∣ p*m ∧ ¬q ∣ m ∧
+          RowProgressionSeed ν q (r+m*i.val) := by
+  obtain ⟨N,c,hN,hc,hp,hpP,hMp,hclass⟩ := exists_rectangular_shift_controlling_modulus M z P hM
+  let p := c*N+1
+  let a := N-1
+  let W := (a+(p-1)).choose (p-1)
+  let d := W/p
+  let r := (c+1)*d
+  have ha : a+1 = N := Nat.sub_add_cancel (by omega)
+  have hpc : p = c*(a+1)+1 := by rw [ha]
+  have hpa : a < p := by
+    have h := Nat.le_mul_of_pos_left N hc
+    dsimp only [p,a]
+    omega
+  have hpW : p ∣ W := hp.dvd_choose (by omega : p-1 < p)
+    (by change a+(p-1)-(p-1) < p; rwa [Nat.add_sub_cancel])
+    (by change p ≤ a+(p-1); dsimp only [a]; omega)
+  have hWd : p*d = W := Nat.mul_div_cancel' hpW
+  have hsum : (c+1)*N-1 = a+(p-1) := by
+    dsimp only [a,p]
+    rw [Nat.add_sub_cancel, Nat.add_mul, one_mul]
+    omega
+  have hbin : ((c+1)*N).choose N = p*r := by
+    rw [Nat.choose_mul_right (by omega : N ≠ 0), hsum, ← show a = N-1 from rfl, Nat.choose_symm_add]
+    change (c+1)*W = p*((c+1)*d)
+    rw [← hWd]
+    ring
+  change ((c+1)*N).choose N ≡ z*p [MOD M] at hclass
+  rw [hbin, mul_comm p r] at hclass
+  have hr : r ≡ z [MOD M] := hclass.cancel_right_of_coprime hMp
+  obtain ⟨m,hm,hmM,bP,hseed,hlifts⟩ :=
+    exists_rectangular_complete_prime_refinement_of_width hp (by dsimp [a]; omega) hc hpc M B hM hMp
+  exact ⟨p,hpP,hp,m,hm,hmM,r,hr,_,hseed,hlifts⟩
+
+/-- In particular, a class modulo a prime contains seeded refinements with
+arbitrarily large parent modulus and prime arity. -/
 theorem exists_seeded_prime_refinement_in_prime_class {ℓ : ℕ} (hℓ : ℓ.Prime)
     (z P B : ℕ) :
     ∃ p > P, p.Prime ∧ ∃ m > B, ℓ ∣ m ∧ ∃ r : ℕ, r ≡ z [MOD ℓ] ∧
       ∃ μ : YoungDiagram, RowProgressionSeed μ m r ∧
         ∀ i : Fin p, ∃ ν : YoungDiagram, ∃ q : ℕ, q ∣ p*m ∧ ¬q ∣ m ∧
-          RowProgressionSeed ν q (r+m*i.val) := by
-  let N := ℓ^2
-  let a := N-1
-  let c₀ := z+ℓ-1
-  let b₀ := c₀*N+1
-  have hN : 0 < N := pow_pos hℓ.pos _
-  have ha : a+1 = N := Nat.sub_add_cancel hN
-  have hN₄ : 4 ≤ N := by
-    simpa only [show (2:ℕ)^2 = 4 by decide] using Nat.pow_le_pow_left hℓ.two_le 2
-  have hc₀ : 0 < c₀ := by dsimp [c₀]; have h := hℓ.two_le; omega
-  have hdvdN : ℓ ∣ N := by dsimp [N]; rw [pow_two]; exact dvd_mul_right _ _
-  have hbmod : b₀ ≡ 1 [MOD ℓ] := by
-    exact (Nat.modEq_iff_dvd' (Nat.le_add_left 1 (c₀*N))).mpr
-      (by dsimp [b₀]; simpa only [Nat.add_sub_cancel] using hdvdN.trans (dvd_mul_left N c₀)) |>.symm
-  have hcop : b₀.Coprime ℓ :=
-    (hℓ.coprime_iff_not_dvd.mpr (fun h => hℓ.not_dvd_one (Nat.modEq_zero_iff_dvd.mp
-      (hbmod.symm.trans (Nat.modEq_zero_iff_dvd.mpr h))))).symm
-  have hcop' : b₀.Coprime (N*ℓ) := Nat.coprime_mul_iff_right.mpr ⟨hcop.pow_right _,hcop⟩
-  obtain ⟨p, hpbig, hp, hpmod⟩ := Nat.forall_exists_prime_gt_and_modEq
-    (max (max P ℓ) b₀) (Nat.mul_pos hN hℓ.pos).ne' hcop'
-  have hpP : P < p := (le_max_left _ _).trans_lt ((le_max_left _ _).trans_lt hpbig)
-  have hpℓ : ℓ < p := (le_max_right _ _).trans_lt ((le_max_left _ _).trans_lt hpbig)
-  have hple : b₀ ≤ p := (le_max_right _ _).trans ((Nat.le_of_lt hpbig))
-  have hℓp : ℓ.Coprime p := hp.coprime_iff_not_dvd.mpr
-    (fun h => (not_le_of_gt hpℓ) (Nat.le_of_dvd hℓ.pos h)) |>.symm
-  obtain ⟨t,ht⟩ := (Nat.modEq_iff_dvd' hple).mp hpmod.symm
-  let c := c₀+ℓ*t
-  have hc : 0 < c := hc₀.trans_le (Nat.le_add_right _ _)
-  have hpEq : p = c*(a+1)+1 := by
-    have he : p = b₀+(N*ℓ)*t := by omega
-    rw [he,ha]
-    dsimp only [b₀,c]
-    ring
-  let d := (a+(p-1)).choose (p-1) / p
-  let r := (c+1)*d
-  have hpa : a < p := by
-    have h := Nat.le_mul_of_pos_left (a+1) hc
-    omega
-  have htop : a+(p-1) = c*N+(N-1) := by
-    rw [hpEq,ha]
-    dsimp [a]
-    omega
-  have hdvd : p ∣ (a+(p-1)).choose (p-1) :=
-    hp.dvd_choose (by omega) (by omega) (by omega)
-  have hWd : p*d = (a+(p-1)).choose (p-1) := Nat.mul_div_cancel' hdvd
-  have hchoose : (a+(p-1)).choose (p-1) ≡ 1 [MOD ℓ] := by
-    rw [← Nat.choose_symm_add, htop]
-    exact choose_mul_pow_add_pred_modEq_one hℓ c 2
-  have hpone : p ≡ 1 [MOD ℓ] := by
-    rw [hpEq,ha,add_comm (c*N) 1]
-    exact (modEq_add_mul_right 1 c N).of_dvd hdvdN
-  have hd : d ≡ 1 [MOD ℓ] := by
-    have he := hpone.mul_right d
-    rw [one_mul,hWd] at he
-    exact he.symm.trans hchoose
-  have hphase : c+1 ≡ z [MOD ℓ] := by
-    have he : c+1 = z+(1+t)*ℓ := by
-      have hh : c₀+1=z+ℓ := by dsimp [c₀]; have := hℓ.two_le; omega
-      dsimp only [c]
-      rw [add_right_comm,hh]
-      ring
-    rw [he]
-    exact modEq_add_mul_right _ _ _
-  have hr : r ≡ z [MOD ℓ] := by simpa only [r,mul_one] using hphase.mul hd
-  obtain ⟨m,hm,hmℓ,bP,hseed,hlifts⟩ := exists_rectangular_complete_prime_refinement_of_width
-    hp (by omega : 2 ≤ a) hc hpEq ℓ B hℓ.pos hℓp
-  exact ⟨p,hpP,hp,m,hm,hmℓ,r,hr,_,hseed,hlifts⟩
+          RowProgressionSeed ν q (r+m*i.val) :=
+  exists_seeded_prime_refinement_in_class hℓ.pos z P B
 
 end CompleteRowRefinement
 
