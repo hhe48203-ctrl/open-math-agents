@@ -13085,6 +13085,99 @@ theorem ncard_interior_fiber_eq_arm_factor_pairs (δ : YoungDiagram) (n : ℕ) :
 
 end ExactArmFibers
 
+section BalancedArmFibers
+
+/-- When both starting arm values are multiples of the interior count, the arm
+congruences disappear after division, leaving only the lower bounds on the factors. -/
+theorem ncard_interior_fiber_eq_unrestricted_factor_pairs (δ : YoungDiagram)
+    (U V z M : ℕ)
+    (hu : subdiagramCount (dropFirstRow (armFrame δ)) = subdiagramCount δ * U)
+    (hv : subdiagramCount (dropFirstCol (armFrame δ)) = subdiagramCount δ * V)
+    (hc : subdiagramCount (armFrame δ) = z + subdiagramCount δ * U * V) :
+    Set.ncard {ν : YoungDiagram | subdiagramCount ν = z + subdiagramCount δ * M ∧
+      0 < ν.colLen 0 ∧ dropFirstCol (dropFirstRow ν) = δ} =
+      Set.ncard {p : ℕ × ℕ | U ≤ p.1 ∧ V ≤ p.2 ∧ p.1*p.2 = M} := by
+  rw [ncard_interior_fiber_eq_arm_factor_pairs]
+  let w := subdiagramCount δ
+  have hw : 0 < w := count_pos _
+  let N := z + w*M
+  let S : Set (ℕ × ℕ) := {p | U ≤ p.1 ∧ V ≤ p.2 ∧ p.1*p.2 = M}
+  have hmod (a : ℕ) : w*a ≡ 0 [MOD w] :=
+    Nat.modEq_zero_iff_dvd.mpr (dvd_mul_right w a)
+  have hscaled (x y : ℕ) :
+      (w*x,w*y) ∈ InteriorArmFactorPairs δ N ↔ (x,y) ∈ S := by
+    change (_ ≤ w*x ∧ _ ≤ w*y ∧ _ ≡ w*x [MOD w] ∧ _ ≡ w*y [MOD w] ∧
+      w*N + _*_ = w*subdiagramCount (armFrame δ)+(w*x)*(w*y)) ↔ _
+    rw [hu, hv, hc]
+    have hleft : w*N+(w*U)*(w*V) = w*(z+w*U*V)+(w*w)*M := by
+      dsimp [N]
+      ring
+    have hright : w*(z+w*U*V)+(w*x)*(w*y) = w*(z+w*U*V)+(w*w)*(x*y) := by ring
+    rw [hleft, hright, Nat.add_left_cancel_iff]
+    constructor
+    · rintro ⟨hx, hy, _, _, he⟩
+      exact ⟨Nat.le_of_mul_le_mul_left hx hw, Nat.le_of_mul_le_mul_left hy hw,
+        (Nat.eq_of_mul_eq_mul_left (Nat.mul_pos hw hw) he).symm⟩
+    · rintro ⟨hx, hy, he⟩
+      exact ⟨Nat.mul_le_mul_left w hx, Nat.mul_le_mul_left w hy, (hmod U).trans (hmod x).symm,
+        (hmod V).trans (hmod y).symm,
+        congrArg ((w*w) * ·) he.symm⟩
+  let f (p : S) : InteriorArmFactorPairs δ N :=
+    ⟨(w*p.val.1,w*p.val.2), (hscaled p.val.1 p.val.2).mpr p.property⟩
+  have hinj : Function.Injective f := by
+    intro p q h
+    have hx := congrArg (fun s : InteriorArmFactorPairs δ N => s.val.1) h
+    have hy := congrArg (fun s : InteriorArmFactorPairs δ N => s.val.2) h
+    exact Subtype.ext (Prod.ext
+      (Nat.eq_of_mul_eq_mul_left hw hx) (Nat.eq_of_mul_eq_mul_left hw hy))
+  have hsurj : Function.Surjective f := by
+    rintro ⟨⟨x,y⟩, hxy⟩
+    have hx : w*U ≡ x [MOD w] := hu ▸ hxy.2.2.1
+    have hy : w*V ≡ y [MOD w] := hv ▸ hxy.2.2.2.1
+    obtain ⟨a,ha⟩ := Nat.modEq_zero_iff_dvd.mp (hx.symm.trans (hmod U))
+    obtain ⟨b,hb⟩ := Nat.modEq_zero_iff_dvd.mp (hy.symm.trans (hmod V))
+    subst x y
+    exact ⟨⟨(a,b), (hscaled a b).mp hxy⟩, rfl⟩
+  simpa only [Nat.card_coe_set_eq] using
+    (Nat.card_congr (Equiv.ofBijective f ⟨hinj, hsurj⟩)).symm
+
+/-- An arbitrary power divisor gives a linearly growing number of distinct
+completions when the arm congruences both reduce to divisibility. -/
+theorem interior_fiber_ge_of_balanced_power_dvd (δ : YoungDiagram) (U V z M q A B k : ℕ)
+    (hu : subdiagramCount (dropFirstRow (armFrame δ)) = subdiagramCount δ * U)
+    (hv : subdiagramCount (dropFirstCol (armFrame δ)) = subdiagramCount δ * V)
+    (hc : subdiagramCount (armFrame δ) = z + subdiagramCount δ * U * V)
+    (hq : 1 < q) (hM : 0 < M) (hA : U ≤ q^A) (hB : V ≤ q^B)
+    (hd : q^(A+k+B) ∣ M) :
+    k+1 ≤ Set.ncard {ν : YoungDiagram | subdiagramCount ν = z + subdiagramCount δ * M ∧
+      0 < ν.colLen 0 ∧ dropFirstCol (dropFirstRow ν) = δ} := by
+  rw [ncard_interior_fiber_eq_unrestricted_factor_pairs δ U V z M hu hv hc]
+  obtain ⟨t, ht⟩ := hd
+  have htpos : 0 < t := Nat.pos_of_ne_zero (fun h => by rw [h, mul_zero] at ht; omega)
+  let S : Set (ℕ × ℕ) := {p | U ≤ p.1 ∧ V ≤ p.2 ∧ p.1*p.2 = M}
+  have hf (i : Fin (k+1)) : (q^(A+i.val), q^(k-i.val+B)*t) ∈ S := by
+    have hi : i.val ≤ k := by omega
+    refine ⟨hA.trans (Nat.pow_le_pow_right (by omega) (by omega)),
+      hB.trans ((Nat.pow_le_pow_right (by omega) (by omega : B ≤ k-i.val+B)).trans
+        (Nat.le_mul_of_pos_right _ htpos)), ?_⟩
+    change q^(A+i.val)*(q^(k-i.val+B)*t) = M
+    rw [← mul_assoc, ← pow_add, show A+i.val+(k-i.val+B) = A+k+B by omega, ← ht]
+  let f (i : Fin (k+1)) : S := ⟨_, hf i⟩
+  have hsub : S ⊆ (Finset.range (M+1) ×ˢ Finset.range (M+1) : Finset (ℕ × ℕ)) := by
+    rintro ⟨a,b⟩ ⟨_,_,he⟩
+    change a*b = M at he
+    have ha : a ≤ M := Nat.le_of_dvd hM ⟨b,he.symm⟩
+    have hb : b ≤ M := Nat.le_of_dvd hM ⟨a,by rw [mul_comm,he]⟩
+    exact Finset.mem_product.mpr ⟨Finset.mem_range.mpr (by omega), Finset.mem_range.mpr (by omega)⟩
+  let : Finite S := (Finset.finite_toSet _ |>.subset hsub).to_subtype
+  have hinj : Function.Injective f := by
+    intro i j e
+    have h : q^(A+i.val) = q^(A+j.val) := congrArg (fun p : S => p.val.1) e
+    exact Fin.ext (Nat.add_left_cancel (Nat.pow_right_injective hq h))
+  simpa only [Nat.card_fin, Nat.card_coe_set_eq] using Nat.card_le_card_of_injective f hinj
+
+end BalancedArmFibers
+
 section ArmCovariance
 
 open scoped FinsetFamily
@@ -14836,6 +14929,81 @@ theorem exact_ternary_refinement_shift_286 (k : ℕ) :
     exact modEq_add_mul_right _ _ _
 
 end TernaryExactSplit
+
+section BalancedArmExamples
+
+private theorem colLen_fromRows_of_positive (rows : List ℕ)
+    (h : ∀ v ∈ rows, 0 < v) : (fromRows rows).colLen 0 = rows.length := by
+  induction rows with
+  | nil =>
+    apply Nat.eq_zero_of_not_pos
+    intro hpos
+    have hm : (0,0) ∈ (⊥ : YoungDiagram) := YoungDiagram.mem_iff_lt_colLen.mpr hpos
+    simp at hm
+  | cons w rows ih =>
+    have hw := h w List.mem_cons_self
+    have hc : (capWidth w (fromRows rows)).colLen 0 = (fromRows rows).colLen 0 := by
+      apply eq_of_lt_iff_lt
+      intro i
+      simp only [← YoungDiagram.mem_iff_lt_colLen, mem_capWidth, and_iff_left hw]
+    rw [fromRows, mixedMoment_colLen_prependRow _ _ hw, hc,
+      ih (fun v hv => h v (List.mem_cons_of_mem _ hv)), List.length_cons]
+
+private theorem armFrame_fromRows_of_positive (rows : List ℕ) (h : ∀ v ∈ rows, 0 < v) :
+    armFrame (fromRows rows) = fromRows ((rows.headD 0+1)::rows.map (·+1)) := by
+  have hrow : (rows.map (·+1)).headD 0 ≤ rows.headD 0+1 := by cases rows <;> simp
+  apply eq_of_interior_and_arm_lengths
+  · rw [rowLen_armFrame, rowLen_fromRows, rowLen_fromRows_cons]
+  · rw [colLen_armFrame, colLen_fromRows_of_positive rows h, colLen_fromRows_of_positive]
+    · simp
+    · intro v hv
+      rcases List.mem_cons.mp hv with he | hm
+      · omega
+      · obtain ⟨u, _, rfl⟩ := List.mem_map.mp hm
+        omega
+  · rw [armFrame_interior, dropFirstRow_fromRows_cons hrow, dropFirstCol_fromRows_map]
+    simp [Function.comp_def]
+
+set_option maxRecDepth 10000 in
+/-- This fixed interior exhibits unbounded multiplicity when the quotient in the
+class 30 modulo 110 is divisible by a growing power of any integer greater than one. -/
+theorem subdiagramCount_fiber_ge_of_power_dvd_shift_thirty {M q k : ℕ}
+    (hM : 0 < M) (hq : 1 < q) (hd : q^(k+3) ∣ M) :
+    k+1 ≤ Set.ncard {ν : YoungDiagram | subdiagramCount ν = 30+110*M} := by
+  let δ := fromRows [4,3,3,1,1,1,1,1]
+  have hframe : armFrame δ = fromRows [5,5,4,4,2,2,2,2,2] :=
+    armFrame_fromRows_of_positive [4,3,3,1,1,1,1,1] (by decide)
+  have hw : subdiagramCount δ = 110 := by
+    dsimp only [δ]
+    rw [subdiagramCount_fromRows, ← fastCount_eq]
+    decide +kernel
+  have hu : subdiagramCount (dropFirstRow (armFrame δ)) = subdiagramCount δ * 4 := by
+    rw [hframe, dropFirstRow_fromRows_cons (by decide), hw, subdiagramCount_fromRows, ← fastCount_eq]
+    decide +kernel
+  have hv : subdiagramCount (dropFirstCol (armFrame δ)) = subdiagramCount δ * 2 := by
+    rw [hframe, dropFirstCol_fromRows_map, hw, subdiagramCount_fromRows, ← fastCount_eq]
+    decide +kernel
+  have hc : subdiagramCount (armFrame δ) = 30 + subdiagramCount δ * 4 * 2 := by
+    rw [hframe, hw, subdiagramCount_fromRows, ← fastCount_eq]
+    decide +kernel
+  have hA : 4 ≤ q^2 := by nlinarith
+  have hB : 2 ≤ q^1 := by rw [pow_one]; omega
+  have he : q^(2+k+1) ∣ M := by simpa only [show 2+k+1 = k+3 by omega] using hd
+  have h := interior_fiber_ge_of_balanced_power_dvd δ 4 2 30 M q 2 1 k hu hv hc hq hM hA hB he
+  rw [hw] at h
+  exact h.trans (Set.ncard_le_ncard (fun _ hν => hν.1) (subdiagramCount_fiber_finite _))
+
+open Filter in
+theorem tendsto_fiber_along_powers_shift_thirty {q : ℕ} (hq : 1 < q) :
+    Tendsto (fun e : ℕ => Set.ncard {ν : YoungDiagram | subdiagramCount ν = 30+110*q^e})
+      atTop atTop := by
+  apply tendsto_atTop_atTop.mpr
+  intro k
+  refine ⟨k+3, fun e he => (Nat.le_succ k).trans ?_⟩
+  exact subdiagramCount_fiber_ge_of_power_dvd_shift_thirty (pow_pos (by omega) _) hq
+    (pow_dvd_pow _ he)
+
+end BalancedArmExamples
 
 section IterableRefinements
 
