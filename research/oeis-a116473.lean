@@ -20615,6 +20615,129 @@ theorem cubic_small_coefficient_of_prime_quotients
   interval_cases b <;> interval_cases t <;> norm_num at hdiv <;> norm_num at he <;> norm_num at hpar <;> norm_num
   omega
 
+/-- At every coefficient at least two, arbitrarily large prime targets in
+every reduced class have as many cubic witnesses as desired with both
+arms above a prescribed bound. -/
+theorem exists_prime_in_class_with_cubic_fiber_at_coefficient {M r t : ℕ}
+    (hM : 0 < M) (hr : r.Coprime M) (ht : 2 ≤ t) (K B X : ℕ) :
+    ∃ n > X, n.Prime ∧ n ≡ r [MOD M] ∧
+      K ≤ {z ∈ cubicArmRepresentations n | z.2.2=t ∧ B<z.1}.ncard := by
+  classical
+  have htpos : 0 < t := by omega
+  let C := max (max M (2*t)) (t*B+1)
+  let P : Set ℕ := {p | p.Prime ∧ C < p ∧ p ≡ 1 [MOD t]}
+  have hP : P.Infinite := by
+    intro hfin
+    obtain ⟨U,hU⟩ := hfin.bddAbove
+    obtain ⟨p,hle,hprime,hmod⟩ :=
+      Nat.forall_exists_prime_gt_and_modEq (max U C) (by omega : t ≠ 0) (Nat.coprime_one_left t)
+    have hmem : p ∈ P := ⟨hprime,(le_max_right U C).trans_lt hle,hmod⟩
+    exact (not_le_of_gt ((le_max_left U C).trans_lt hle)) (hU hmem)
+  obtain ⟨S,hS,hcard⟩ := hP.exists_subset_card_eq K
+  let Q := ∏ p ∈ S, p
+  have hQ : 0 < Q := Finset.prod_pos fun p hp => (hS hp).1.pos
+  have hcop {u : ℕ} (hu : 0 < u) (huC : u ≤ C) : u.Coprime Q :=
+    Nat.coprime_prod_right_iff.mpr fun p hp => by
+      obtain ⟨hprime,hpC,_⟩ := hS hp
+      exact (hprime.coprime_iff_not_dvd.mpr fun hd =>
+        (not_le_of_gt (huC.trans_lt hpC)) (Nat.le_of_dvd hu hd)).symm
+  have h2tC : 2*t ≤ C := (le_max_right M (2*t)).trans (le_max_left _ _)
+  have hMQ : M.Coprime Q := hcop hM ((le_max_left M (2*t)).trans (le_max_left _ _))
+  obtain ⟨v,hv⟩ := exists_linear_modEq 0 (2*t) (t-1) Q hQ (hcop (by omega) h2tC)
+  have hv' : v*(2*t) ≡ t-1 [MOD Q] := by simpa only [zero_add] using hv
+  have hvQ : v.Coprime Q := (Nat.coprime_mul_iff_left.mp
+    (coprime_of_modEq_right hv' (hcop (by omega) ((by omega : t-1 ≤ 2*t).trans h2tC)))).1
+  let a := Nat.chineseRemainder hMQ r v
+  have ha : a.val.Coprime (M*Q) := Nat.coprime_mul_iff_right.mpr
+    ⟨coprime_of_modEq_right a.property.1 hr,coprime_of_modEq_right a.property.2 hvQ⟩
+  obtain ⟨n,hn,hnprime,hnmod⟩ := Nat.forall_exists_prime_gt_and_modEq
+    (max X (Q^2+1)) (Nat.mul_pos hM hQ).ne' ha
+  have hnM : n ≡ r [MOD M] := (hnmod.of_dvd (dvd_mul_right M Q)).trans a.property.1
+  have hnQ : n*(2*t) ≡ t-1 [MOD Q] :=
+    (((hnmod.of_dvd (dvd_mul_left Q M)).trans a.property.2).mul_right (2*t)).trans hv'
+  let Y := t*(2*n-1)+1
+  have hY : Y+(t-1)=n*(2*t) := by
+    dsimp only [Y]
+    rw [Nat.mul_sub, mul_one]
+    have hn1 : 1 ≤ 2*n := by have := hnprime.pos; omega
+    have hh : t ≤ t*(2*n) := by simpa only [mul_one] using Nat.mul_le_mul_left t hn1
+    calc
+      t*(2*n)-t+1+(t-1)=t*(2*n)-t+t := by omega
+      _=n*(2*t) := by rw [Nat.sub_add_cancel hh]; ring
+  have hdQ : Q ∣ Y := by
+    have hle : t-1 ≤ n*(2*t) := by rw [← hY]; omega
+    have hh := (Nat.modEq_iff_dvd' hle).mp hnQ.symm
+    rwa [← hY,Nat.add_sub_cancel] at hh
+  have hYn : n ≤ Y := by
+    dsimp only [Y]
+    have hnpos := hnprime.pos
+    have hnN : n ≤ 2*n-1 := by omega
+    have ht1 : 1 ≤ t := by omega
+    have hh : 2*n-1 ≤ t*(2*n-1) := by simpa only [one_mul] using Nat.mul_le_mul_right (2*n-1) ht1
+    exact hnN.trans (hh.trans (Nat.le_succ _))
+  have hex (p : (S : Set ℕ)) : ∃ b c : ℕ, p.val=t*b+1 ∧ B<b ∧
+      (b,c,t) ∈ cubicArmRepresentations n := by
+    obtain ⟨hprime,hpC,hmod⟩ := hS p.property
+    have hpQ : p.val ∣ Q := Finset.dvd_prod_of_mem id p.property
+    have hpY : p.val ∣ Y := hpQ.trans hdQ
+    have hp1 := hprime.one_lt
+    have hplt : p.val < Y/p.val := by
+      by_contra! h
+      have hpLe := Nat.le_of_dvd hQ hpQ
+      have hP : p.val*p.val ≤ Q^2 := by simpa only [pow_two] using Nat.mul_le_mul hpLe hpLe
+      have hh := (Nat.mul_le_mul_left p.val h).trans hP
+      rw [Nat.mul_div_cancel' hpY] at hh
+      have hlt : Q^2+1 < n := (le_max_right X _).trans_lt hn
+      omega
+    have hd : p.val ∈ cubicCoefficientDivisors n t := by
+      change p.val ∈ Y.divisors.filter _
+      refine Finset.mem_filter.mpr ⟨Nat.mem_divisors.mpr ⟨hpY,Nat.succ_ne_zero _⟩,
+        hp1, ?_, hmod, ?_⟩
+      · change 1 < Y/p.val
+        exact hp1.trans hplt
+      · change if Even t then p.val < Y/p.val else Odd p.val
+        have hp2 : 2 < p.val := ((show 2 ≤ 2*t by omega).trans h2tC).trans_lt hpC
+        by_cases hEven : Even t
+        · simpa only [if_pos hEven] using hplt
+        · simpa only [if_neg hEven] using hprime.odd_of_ne_two hp2.ne'
+    obtain ⟨b,c,hb,_,hpb,hqc,he,hpar⟩ := cubicCoefficient_data_of_divisor hnprime.pos
+      (by omega : 0 < t) hd
+    have hbc : b < c := by
+      change p.val < (t*(2*n-1)+1)/p.val at hplt
+      rw [hqc,hpb] at hplt
+      by_contra! h
+      exact hplt.not_ge (Nat.succ_le_succ (Nat.mul_le_mul_left t h))
+    have hB : B<b := by
+      have hpB := (le_max_right (max M (2*t)) (t*B+1)).trans_lt hpC
+      rw [hpb] at hpB
+      by_contra! h
+      exact hpB.not_ge (Nat.succ_le_succ (Nat.mul_le_mul_left t h))
+    exact ⟨b,c,hpb,hB,hb,hbc,hpar,htpos,he⟩
+  let F : Set (ℕ × ℕ × ℕ) := {z ∈ cubicArmRepresentations n | z.2.2=t ∧ B<z.1}
+  let : Finite F := ((cubicArmRepresentations_finite n).subset fun _ hz => hz.1).to_subtype
+  choose b c he using hex
+  let f (p : (S : Set ℕ)) : F := ⟨(b p,c p,t),(he p).2.2,rfl,(he p).2.1⟩
+  have hf : Function.Injective f := by
+    intro p q heq
+    have hh : b p=b q := congrArg (fun z : F => z.val.1) heq
+    exact Subtype.ext ((he p).1.trans (hh ▸ (he q).1.symm))
+  refine ⟨n,(le_max_left _ _).trans_lt hn,hnprime,hnM,?_⟩
+  simpa only [Nat.card_coe_set_eq,Set.ncard_coe_finset,hcard,F] using Nat.card_le_card_of_injective f hf
+
+/-- A sequence of prime targets tending profinitely to minus one supports
+linearly many witnesses with both arms and the coefficient tending to infinity. -/
+theorem exists_prime_sequence_with_growing_cubic_arms_and_coefficients :
+    ∃ f : ℕ → ℕ, ∀ i, i < f i ∧ (f i).Prime ∧
+      f i ≡ i.factorial-1 [MOD i.factorial] ∧
+      i ≤ {z ∈ cubicArmRepresentations (f i) | z.2.2=i+2 ∧ i<z.1}.ncard := by
+  have hcop (i : ℕ) : (i.factorial-1).Coprime i.factorial := by
+    rw [← Nat.sub_add_cancel (Nat.factorial_pos i)]
+    exact Nat.coprime_self_add_right.mpr (Nat.coprime_one_right _)
+  choose f hf hp hm hg using fun i =>
+    exists_prime_in_class_with_cubic_fiber_at_coefficient (Nat.factorial_pos i) (hcop i)
+      (show 2 ≤ i+2 by omega) i i i
+  exact ⟨f,fun i => ⟨hf i,hp i,hm i,hg i⟩⟩
+
 end CubicDivisorFormula
 
 end A116473FirstRow
