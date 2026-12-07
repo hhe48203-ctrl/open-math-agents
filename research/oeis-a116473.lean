@@ -20282,4 +20282,339 @@ theorem even_linear_form_factor_count_lt_of_small_fiber {n t K : ℕ}
 
 end CubicFactorLoads
 
+section CubicDivisorFormula
+
+/-- Canonical divisors for the cubic coefficient `t`. For even `t`, use
+the smaller factor. For odd `t`, use the unique odd factor. -/
+def cubicCoefficientDivisors (n t : ℕ) : Finset ℕ :=
+  let Y := t*(2*n-1)+1
+  Y.divisors.filter fun d =>
+    1 < d ∧ 1 < Y/d ∧ d ≡ 1 [MOD t] ∧
+      (if Even t then d < Y/d else Odd d)
+
+private theorem cubicCoefficient_data_of_divisor
+    {n t d : ℕ} (hn : 0 < n) (ht : 0 < t) (hd : d ∈ cubicCoefficientDivisors n t) :
+    ∃ b c : ℕ, 0 < b ∧ 0 < c ∧ d=t*b+1 ∧ (t*(2*n-1)+1)/d=t*c+1 ∧
+      2*n=1+b+c+b*c*t ∧ (b+c)%2=1 := by
+  let Y := t*(2*n-1)+1
+  change d ∈ (Y.divisors.filter _) at hd
+  obtain ⟨hdiv, hd1, hy1, hdm, hor⟩ := Finset.mem_filter.mp hd
+  have hdvd := (Nat.mem_divisors.mp hdiv).1
+  let y := Y/d
+  have hdy : d*y=Y := Nat.mul_div_cancel' hdvd
+  have hYm : Y ≡ 1 [MOD t] := by
+    dsimp only [Y]
+    simpa only [add_comm,mul_comm] using modEq_add_mul_right 1 (2*n-1) t
+  have hym : y ≡ 1 [MOD t] := by
+    have hz : d*y ≡ 1 [MOD t] := hdy ▸ hYm
+    simpa only [one_mul] using (hdm.mul_right y).symm.trans hz
+  obtain ⟨b,hb⟩ := (Nat.modEq_iff_dvd' hd1.le).mp hdm.symm
+  obtain ⟨c,hc⟩ := (Nat.modEq_iff_dvd' hy1.le).mp hym.symm
+  have hbd : d=t*b+1 := by omega
+  change 1 < y at hy1
+  change y - 1 = t*c at hc
+  have hcy : y=t*c+1 := by omega
+  have hbpos : 0 < b := by by_contra! h; simp [Nat.eq_zero_of_le_zero h] at hbd; omega
+  have hcpos : 0 < c := by by_contra! h; simp [Nat.eq_zero_of_le_zero h] at hcy; omega
+  have he : 2*n=1+b+c+b*c*t := by
+    have hN : Y=t*(b+c+b*c*t)+1 := by rw [← hdy,hbd,hcy]; ring
+    have hcancel := Nat.eq_of_mul_eq_mul_left ht (Nat.add_right_cancel hN)
+    omega
+  have hEvenProd : Even (b*c*t) := by
+    by_cases h : Even t
+    · exact Nat.even_mul.mpr (Or.inr h)
+    · have hodd : Odd d := by simpa only [if_neg h] using hor
+      rw [hbd,Nat.odd_add_one,Nat.not_odd_iff_even,Nat.even_mul,or_iff_right h] at hodd
+      exact Nat.even_mul.mpr (Or.inl (Nat.even_mul.mpr (Or.inl hodd)))
+  obtain ⟨z,hz⟩ := hEvenProd
+  exact ⟨b,c,hbpos,hcpos,hbd,hcy,he,by omega⟩
+
+/-- The exact contribution of every positive coefficient to the cubic fiber
+is a divisor count in one specified residue class. -/
+theorem ncard_cubicArmRepresentations_coefficient_eq_divisors {n t : ℕ}
+    (hn : 0 < n) (ht : 0 < t) :
+    {z ∈ cubicArmRepresentations n | z.2.2=t}.ncard = (cubicCoefficientDivisors n t).card := by
+  classical
+  let T := {z ∈ cubicArmRepresentations n | z.2.2=t}
+  let D := cubicCoefficientDivisors n t
+  let Y := t*(2*n-1)+1
+  let f (z : T) : ℕ :=
+    if Even t ∨ Even z.val.1 then t*z.val.1+1 else t*z.val.2.1+1
+  have hconstruct {b c : ℕ} (hb : 0 < b) (hc : 0 < c)
+      (h : 2*n=1+b+c+b*c*t)
+      (ho : if Even t then t*b+1 < t*c+1 else Odd (t*b+1)) :
+      t*b+1 ∈ D := by
+    have hbc : Y=(t*b+1)*(t*c+1) := by
+      dsimp only [Y]
+      rw [show 2*n-1=b+c+b*c*t by omega]
+      ring
+    have hb1 : 1 < t*b+1 := by have := Nat.mul_pos ht hb; omega
+    have hc1 : 1 < t*c+1 := by have := Nat.mul_pos ht hc; omega
+    have hquot : Y/(t*b+1)=t*c+1 := by rw [hbc,Nat.mul_div_cancel_left _ (by omega)]
+    have hmod : t*b+1 ≡ 1 [MOD t] := by
+      simpa only [add_comm,mul_comm] using modEq_add_mul_right 1 b t
+    change t*b+1 ∈ (Y.divisors.filter _)
+    apply Finset.mem_filter.mpr
+    refine ⟨Nat.mem_divisors.mpr ⟨⟨_,hbc⟩,by dsimp [Y]; omega⟩, hb1, ?_, hmod, ?_⟩
+    · change 1 < Y/(t*b+1)
+      rwa [hquot]
+    · change if Even t then t*b+1 < Y/(t*b+1) else Odd (t*b+1)
+      rwa [hquot]
+  have hf (z : T) : f z ∈ D := by
+    rcases z with ⟨⟨b,c,L⟩,hz⟩
+    obtain ⟨⟨hb,hbc,hodd,_,he⟩,hLt⟩ := hz
+    change L=t at hLt
+    subst L
+    change (if Even t ∨ Even b then t*b+1 else t*c+1) ∈ D
+    have hc := hb.trans hbc
+    change (b+c)%2=1 at hodd
+    by_cases h : Even t
+    · rw [if_pos (Or.inl h)]
+      apply hconstruct hb hc he
+      rw [if_pos h]
+      exact Nat.succ_lt_succ (Nat.mul_lt_mul_of_pos_left hbc ht)
+    · by_cases hbEven : Even b
+      · rw [if_pos (Or.inr hbEven)]
+        exact hconstruct hb hc he (by
+          rw [if_neg h,Nat.odd_add_one,Nat.not_odd_iff_even]
+          exact Nat.even_mul.mpr (Or.inr hbEven))
+      · rw [if_neg (not_or.mpr ⟨h,hbEven⟩)]
+        have hcEven : Even c := by
+          rw [Nat.even_iff] at hbEven ⊢
+          omega
+        exact hconstruct hc hb (by rw [he]; ring) (by
+          rw [if_neg h,Nat.odd_add_one,Nat.not_odd_iff_even]
+          exact Nat.even_mul.mpr (Or.inr hcEven))
+  let F (z : T) : (D : Set ℕ) := ⟨f z,hf z⟩
+  have hsort (z : T) :
+      (min (f z) (Y/f z),max (f z) (Y/f z))=(t*z.val.1+1,t*z.val.2.1+1) := by
+    rcases z with ⟨⟨b,c,L⟩,hz⟩
+    obtain ⟨⟨hb,hbc,_,_,he⟩,hLt⟩ := hz
+    change L=t at hLt
+    subst L
+    change (min (if Even t ∨ Even b then t*b+1 else t*c+1)
+        (Y/(if Even t ∨ Even b then t*b+1 else t*c+1)),
+      max (if Even t ∨ Even b then t*b+1 else t*c+1)
+        (Y/(if Even t ∨ Even b then t*b+1 else t*c+1)))=_
+    change 2*n=1+b+c+b*c*t at he
+    have hbc' : t*b+1 ≤ t*c+1 := Nat.succ_le_succ (Nat.mul_le_mul_left t hbc.le)
+    have hY : Y=(t*b+1)*(t*c+1) := by
+      dsimp only [Y]
+      rw [show 2*n-1=b+c+b*c*t by omega]
+      ring
+    split
+    · rw [hY,Nat.mul_div_cancel_left _ (by omega),min_eq_left hbc',max_eq_right hbc']
+    · rw [hY,Nat.mul_div_cancel _ (by omega),min_eq_right hbc',max_eq_left hbc']
+  have hinj : Function.Injective F := by
+    intro u v huv
+    have hd : f u=f v := congrArg Subtype.val huv
+    have hp := (hsort u).symm.trans (hd ▸ hsort v)
+    have hb := Nat.eq_of_mul_eq_mul_left ht (Nat.add_right_cancel (congrArg Prod.fst hp))
+    have hc := Nat.eq_of_mul_eq_mul_left ht (Nat.add_right_cancel (congrArg Prod.snd hp))
+    exact Subtype.ext (Prod.ext hb (Prod.ext hc (u.property.2.trans v.property.2.symm)))
+  have hsurj : Function.Surjective F := by
+    intro ⟨d,hd⟩
+    obtain ⟨b,c,hb,hc,hbd,hcy,he,ho⟩ := cubicCoefficient_data_of_divisor hn ht hd
+    obtain ⟨_, _, _, _, hor⟩ := Finset.mem_filter.mp hd
+    have hor' : if Even t then t*b+1<t*c+1 else Odd (t*b+1) := by
+      rw [← hcy,← hbd]
+      exact hor
+    have hne : b ≠ c := by intro h; subst c; omega
+    rcases lt_or_gt_of_ne hne with h | h
+    · refine ⟨⟨(b,c,t),⟨hb,h,ho,ht,he⟩,rfl⟩,Subtype.ext ?_⟩
+      change (if Even t ∨ Even b then t*b+1 else t*c+1)=d
+      rw [if_pos ?_,hbd]
+      by_cases hEven : Even t
+      · exact Or.inl hEven
+      · rw [if_neg hEven,Nat.odd_add_one,Nat.not_odd_iff_even,Nat.even_mul,or_iff_right hEven] at hor'
+        exact Or.inr hor'
+    · refine ⟨⟨(c,b,t),⟨hc,h,by simpa only [add_comm] using ho,ht,by rw [he]; ring⟩,rfl⟩,Subtype.ext ?_⟩
+      change (if Even t ∨ Even c then t*c+1 else t*b+1)=d
+      rw [if_neg ?_,hbd]
+      have hEven : ¬ Even t := by
+        intro htEven
+        rw [if_pos htEven] at hor'
+        exact hor'.not_ge (Nat.succ_le_succ (Nat.mul_le_mul_left t h.le))
+      rw [if_neg hEven,Nat.odd_add_one,Nat.not_odd_iff_even,Nat.even_mul,or_iff_right hEven] at hor'
+      refine not_or.mpr ⟨hEven, ?_⟩
+      rw [Nat.even_iff] at hor' ⊢
+      omega
+  simpa only [Nat.card_coe_set_eq,Set.ncard_coe_finset,T,D] using
+    Nat.card_congr (Equiv.ofBijective F ⟨hinj,hsurj⟩)
+
+
+/-- The entire cubic fiber is a finite sum of the individual divisor counts. -/
+theorem ncard_cubicArmRepresentations_eq_divisor_sum (n : ℕ) :
+    (cubicArmRepresentations n).ncard =
+      ∑ t ∈ Finset.range n, (cubicCoefficientDivisors n t).card := by
+  classical
+  let T := cubicArmRepresentations n
+  let F (t : Fin n) := {z ∈ T | z.2.2=t.val}
+  let (t : Fin n) : Finite (F t) :=
+    ((cubicArmRepresentations_finite n).subset fun _ hz => hz.1).to_subtype
+  have ht (z : T) : z.val.2.2 < n := by
+    obtain ⟨hb,hbc,_,hL,he⟩ := z.property
+    have hc : 2 ≤ z.val.2.1 := by omega
+    have hbc' : 2 ≤ z.val.1*z.val.2.1 :=
+      hc.trans (by simpa only [one_mul] using Nat.mul_le_mul_right z.val.2.1 (show 1 ≤ z.val.1 from hb))
+    have hle := Nat.mul_le_mul_right z.val.2.2 hbc'
+    omega
+  let g (p : Σ t, F t) : T := ⟨p.2.val,p.2.property.1⟩
+  have hg : Function.Bijective g := by
+    refine ⟨?_,fun z => ⟨⟨⟨z.val.2.2,ht z⟩,z.val,z.property,rfl⟩,rfl⟩⟩
+    rintro ⟨i,z⟩ ⟨j,w⟩ h
+    have hval : z.val=w.val := congrArg Subtype.val h
+    have ht' := z.property.2.symm.trans ((congrArg (fun x : ℕ × ℕ × ℕ => x.2.2) hval).trans w.property.2)
+    refine Sigma.ext (Fin.ext ht') ((Subtype.heq_iff_coe_eq (fun x => ?_)).2 hval)
+    change (x ∈ T ∧ x.2.2=i.val) ↔ (x ∈ T ∧ x.2.2=j.val)
+    rw [ht']
+  change Nat.card T = _
+  rw [Nat.card_congr (Equiv.ofBijective g hg).symm, Nat.card_sigma,
+    ← Fin.sum_univ_eq_sum_range (fun t => (cubicCoefficientDivisors n t).card)]
+  apply Finset.sum_congr rfl
+  intro t _
+  rcases Nat.eq_zero_or_pos t.val with he | hp
+  · have hzero : IsEmpty (F t) := ⟨fun z => (Nat.ne_of_gt z.property.1.2.2.2.1)
+      (z.property.2.trans he)⟩
+    rw [Nat.card_of_isEmpty, he, eq_comm, Finset.card_eq_zero]
+    apply Finset.eq_empty_iff_forall_notMem.mpr
+    intro d hd
+    obtain ⟨hY,hd1,_,_,_⟩ := Finset.mem_filter.mp hd
+    have hdvd : d ∣ 1 := by simpa using (Nat.mem_divisors.mp hY).1
+    exact hd1.ne' (Nat.dvd_one.mp hdvd)
+  · have hn : 0 < n := Nat.zero_lt_of_lt t.isLt
+    exact ncard_cubicArmRepresentations_coefficient_eq_divisors hn hp
+
+/-- For an odd coefficient only the odd prime factors enter the budget,
+and the even complementary factor keeps the orientation unique. -/
+theorem cubic_fiber_ge_of_odd_linear_form_odd_factor_count {n t K : ℕ}
+    (hn : 0 < n) (ht : 0 < t) (htOdd : Odd t)
+    (h : t.totient*K ≤ (ordCompl[2] (t*(2*n-1)+1)).primeFactorsList.length) :
+    K ≤ {z ∈ cubicArmRepresentations n | z.2.2=t}.ncard := by
+  classical
+  let Y := t*(2*n-1)+1
+  let P := ordProj[2] Y
+  let M := ordCompl[2] Y
+  have hY : 0 < Y := Nat.succ_pos _
+  have hM : 0 < M := Nat.ordCompl_pos 2 hY.ne'
+  have hMY : M ∣ Y := Nat.ordCompl_dvd Y 2
+  have hMt : M.Coprime t := by
+    have hYm : Y ≡ 1 [MOD t] := by
+      dsimp only [Y]
+      simpa only [add_comm,mul_comm] using modEq_add_mul_right 1 (2*n-1) t
+    exact (coprime_of_modEq_right hYm (Nat.coprime_one_left _)).coprime_dvd_left hMY
+  have hYP : P*M=Y := Nat.ordProj_mul_ordCompl_eq_self Y 2
+  have hP : 2 ≤ P := by
+    have hN : Odd (2*n-1) := ⟨n-1,by omega⟩
+    have hYEven : Even Y := Nat.even_add_one.mpr (Nat.not_even_iff_odd.mpr (htOdd.mul hN))
+    have hdvd : 2^1 ∣ Y := by simpa only [pow_one] using even_iff_two_dvd.mp hYEven
+    have hp := (Nat.prime_two.pow_dvd_iff_dvd_ordProj hY.ne').mp hdvd
+    exact Nat.le_of_dvd (Nat.ordProj_pos _ _) (by simpa only [pow_one] using hp)
+  have hfilter : (M.primeFactorsList.filter (fun p => decide (p.Coprime t))) = M.primeFactorsList :=
+    List.filter_eq_self.mpr (fun p hp => decide_eq_true
+      (hMt.coprime_dvd_left (Nat.dvd_of_mem_primeFactorsList hp)))
+  obtain ⟨U,hU,hu⟩ := exists_many_unit_divisors_with_large_quotient M t 1 K 0
+    hM ht (by decide) (by simpa only [zero_add,add_zero,hfilter] using h)
+  have hsub : U.erase 1 ⊆ cubicCoefficientDivisors n t := by
+    intro d hd
+    obtain ⟨hne,hm⟩ := Finset.mem_erase.mp hd
+    obtain ⟨hpos,hdiv,hmod,_⟩ := hu d hm
+    have hdy := hdiv.trans hMY
+    have hodd : Odd d := Nat.not_even_iff_odd.mp (fun he =>
+      Nat.not_dvd_ordCompl Nat.prime_two hY.ne' ((even_iff_two_dvd.mp he).trans hdiv))
+    have hquot : P ≤ Y/d := (Nat.le_div_iff_mul_le hpos).mpr (by
+      rw [← hYP]
+      exact Nat.mul_le_mul_left P (Nat.le_of_dvd hM hdiv))
+    change d ∈ Y.divisors.filter _
+    have hquot' : 1 < (t*(2*n-1)+1)/d := by change 1 < Y/d; omega
+    exact Finset.mem_filter.mpr ⟨Nat.mem_divisors.mpr ⟨hdy,hY.ne'⟩,by omega,hquot',hmod,
+      by simpa only [if_neg (Nat.not_even_iff_odd.mpr htOdd)] using hodd⟩
+  have hbound := Finset.card_le_card hsub
+  have herase := Finset.pred_card_le_card_erase (s := U) (a := 1)
+  rw [ncard_cubicArmRepresentations_coefficient_eq_divisors hn ht]
+  omega
+
+/-- A small full fiber limits the odd factor count for every odd coefficient. -/
+theorem odd_linear_form_odd_factor_count_lt_of_small_fiber {n t K : ℕ}
+    (hn : 0 < n) (ht : 0 < t) (htOdd : Odd t)
+    (h : Set.ncard {μ : YoungDiagram | subdiagramCount μ = n} < K) :
+    (ordCompl[2] (t*(2*n-1)+1)).primeFactorsList.length < t.totient*K := by
+  by_contra! hlarge
+  have hsub : {z ∈ cubicArmRepresentations n | z.2.2=t} ⊆ cubicArmRepresentations n :=
+    fun _ hz => hz.1
+  have hcount := (Set.ncard_le_ncard hsub (cubicArmRepresentations_finite n)).trans
+    (ncard_cubic_arm_representations_le n)
+  exact h.not_ge ((cubic_fiber_ge_of_odd_linear_form_odd_factor_count hn ht htOdd hlarge).trans hcount)
+
+/-- Prime quotients of the small-coefficient forms near minus one force the
+first factor of a cubic representation to come from the fixed part. -/
+theorem cubic_small_coefficient_of_prime_quotients
+    {n T b c t : ℕ} (hn : 0 < n) (h4 : 4 ∣ n+1) (htT : t ≤ T)
+    (hprime : ∀ s : ℕ, 0 < s → s ≤ T → ∃ p : ℕ,
+      p.Prime ∧ 3*s-1 < p ∧ s*(2*n-1)+1=(3*s-1)*p)
+    (h : (b,c,t) ∈ cubicArmRepresentations n) :
+    (b=1 ∧ t=1) ∨ (b=2 ∧ t=2) := by
+  obtain ⟨hb,hbc,hpar,ht,he⟩ := h
+  change 0 < b at hb
+  change b < c at hbc
+  change (b+c)%2=1 at hpar
+  change 0 < t at ht
+  change 2*n=1+b+c+b*c*t at he
+  obtain ⟨p,hp,hmp,hY⟩ := hprime t ht htT
+  let q := t*b+1
+  let r := t*c+1
+  let m := 3*t-1
+  change m < p at hmp
+  have hm : 0 < m := by dsimp [m]; omega
+  have hq : 0 < q := Nat.succ_pos _
+  have hqr : q < r := Nat.succ_lt_succ (Nat.mul_lt_mul_of_pos_left hbc ht)
+  have hf : q*r=m*p := by
+    change (t*b+1)*(t*c+1)=(3*t-1)*p
+    rw [← hY,show 2*n-1=b+c+b*c*t by omega]
+    ring
+  have hpqr : p ∣ q*r := by rw [hf]; exact dvd_mul_left p m
+  have hqm : q ∣ m := by
+    rcases hp.dvd_mul.mp hpqr with hpq | hpr
+    · obtain ⟨v,hv⟩ := hpq
+      have hh : p*(v*r)=p*m := by rw [← mul_assoc,← hv,hf,mul_comm m p]
+      have hvr := Nat.eq_of_mul_eq_mul_left hp.pos hh
+      have hle : r ≤ m := Nat.le_of_dvd hm ⟨v,by simpa only [mul_comm r v] using hvr.symm⟩
+      have hge : p ≤ q := Nat.le_of_dvd hq ⟨v,hv⟩
+      omega
+    · obtain ⟨v,hv⟩ := hpr
+      have hh : p*(q*v)=p*m := by
+        calc
+          p*(q*v)=q*(p*v) := by ring
+          _=m*p := by rw [← hv,hf]
+          _=p*m := mul_comm _ _
+      exact ⟨v,(Nat.eq_of_mul_eq_mul_left hp.pos hh).symm⟩
+  have hqle := Nat.le_of_dvd hm hqm
+  have hb2 : b ≤ 2 := by
+    by_contra! h
+    have hprod : t*3 ≤ t*b := Nat.mul_le_mul_left _ h
+    change t*b+1 ≤ 3*t-1 at hqle
+    omega
+  have eqsum : b*m+(b+3)=3*q := by
+    dsimp only [m,q]
+    rw [Nat.mul_sub, Nat.mul_one]
+    have hh : b ≤ b*(3*t) := by
+      simpa only [mul_one] using Nat.mul_le_mul_left b (show 1 ≤ 3*t by omega)
+    rw [← add_assoc, Nat.sub_add_cancel hh]
+    ring
+  have hdiv : q ∣ b+3 := by
+    have hh := Nat.dvd_sub (dvd_mul_left q 3) (hqm.mul_left b)
+    rwa [← eqsum,Nat.add_sub_cancel_left] at hh
+  have hle := Nat.le_of_dvd (show 0 < b+3 by omega) hdiv
+  have ht4 : t ≤ 4 := by
+    have htb : t ≤ t*b := by simpa only [mul_one] using Nat.mul_le_mul_left t (show 1 ≤ b from hb)
+    change t*b+1 ≤ b+3 at hle
+    omega
+  obtain ⟨j,hj⟩ := h4
+  change t*b+1 ∣ b+3 at hdiv
+  clear * - hb hb2 ht ht4 he hpar hdiv hj
+  interval_cases b <;> interval_cases t <;> norm_num at hdiv <;> norm_num at he <;> norm_num at hpar <;> norm_num
+  omega
+
+end CubicDivisorFormula
+
 end A116473FirstRow
