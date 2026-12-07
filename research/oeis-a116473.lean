@@ -28,6 +28,7 @@ import Mathlib.Algebra.GCDMonoid.Finset
 import Mathlib.Data.Nat.Choose.Dvd
 import Mathlib.Data.Nat.Choose.Lucas
 import Mathlib.Data.Nat.Choose.Sum
+import Mathlib.Data.Nat.Choose.Vandermonde
 import Mathlib.Data.Nat.Factorial.BigOperators
 import Mathlib.NumberTheory.SumPrimeReciprocals
 import Mathlib.NumberTheory.LSeries.PrimesInAP
@@ -14516,6 +14517,22 @@ theorem finite_clipped_negative_period_parameters (k : ℕ) :
     ⟨Finset.mem_range.mpr (Nat.lt_succ_of_le hwB), Finset.mem_range.mpr (Nat.lt_succ_of_le hhB)⟩,
     Finset.mem_range.mpr (Nat.lt_succ_of_le hbB)⟩
 
+private theorem count_modEq_dropFirstRow_tailBase (μ : YoungDiagram) :
+    subdiagramCount μ ≡ tailBase (dropFirstRow μ) [MOD subdiagramCount (dropFirstRow μ)] := by
+  let τ := dropFirstRow μ
+  let q := subdiagramCount τ
+  have hbase : tailBase τ + firstRowSum τ = (tailWidth τ+1)*q :=
+    subdiagramCount_prependRow_add_firstRowSum τ (tailWidth_le τ)
+  have hcount : subdiagramCount μ+firstRowSum τ = (μ.rowLen 0+1)*q := by
+    have h := subdiagramCount_prependRow_add_firstRowSum (dropFirstRow μ) (dropFirstRow_fits μ)
+    rw [prepend_dropFirstRow rfl (dropFirstRow_fits μ)] at h
+    exact h
+  change subdiagramCount μ ≡ tailBase τ [MOD q]
+  apply Nat.ModEq.add_right_cancel' (firstRowSum τ)
+  rw [hcount,hbase]
+  exact (Nat.modEq_zero_iff_dvd.mpr (dvd_mul_left _ _)).trans
+    (Nat.modEq_zero_iff_dvd.mpr (dvd_mul_left _ _)).symm
+
 /-- The clipped family supplies only finitely many distinct complete tail
 matches to a negative integer profile, even with unbounded dimensions. -/
 theorem finite_clipped_tails_matching_negative (k : ℕ) :
@@ -14529,17 +14546,7 @@ theorem finite_clipped_tails_matching_negative (k : ℕ) :
   let τ := dropFirstRow μ
   let q := subdiagramCount τ
   change profileMatches (integerResidueProfile (-(k:ℤ))) τ at hm
-  have hbase : tailBase τ + firstRowSum τ = (tailWidth τ+1)*q :=
-    subdiagramCount_prependRow_add_firstRowSum τ (tailWidth_le τ)
-  have hcount : subdiagramCount μ+firstRowSum τ = (μ.rowLen 0+1)*q := by
-    have h := subdiagramCount_prependRow_add_firstRowSum (dropFirstRow μ) (dropFirstRow_fits μ)
-    rw [prepend_dropFirstRow rfl (dropFirstRow_fits μ)] at h
-    exact h
-  have hmod : subdiagramCount μ ≡ tailBase τ [MOD q] := by
-    apply Nat.ModEq.add_right_cancel' (firstRowSum τ)
-    rw [hcount,hbase]
-    exact (Nat.modEq_zero_iff_dvd.mpr (dvd_mul_left _ _)).trans
-      (Nat.modEq_zero_iff_dvd.mpr (dvd_mul_left _ _)).symm
+  have hmod := count_modEq_dropFirstRow_tailBase μ
   have hmodZ := (Int.natCast_modEq_iff.mpr hmod).trans ((profileMatches_integer_iff _ _).mp hm)
   have hd : q ∣ subdiagramCount μ+k := by
     apply Nat.modEq_zero_iff_dvd.mp
@@ -15662,12 +15669,13 @@ private theorem coprime_of_modEq_right {a b m : ℕ} (h : a ≡ b [MOD m])
 
 private theorem exists_unit_transposed_arm_split_parameters {p X U v C : ℕ}
     (hp : p.Prime) (hX : 0 < X) (hpX : p ∣ X) (hU : U.Coprime (p*X))
-    (hv : 0 < v) (hpv : p.Coprime v) (hC : (p*U)*v < (p*X)*C) (B : ℕ) :
+    (hv : 0 < v) (hpv : p.Coprime v) (hC : (p*U)*v < (p*X)*C) (M B : ℕ) (hM : 0 < M)
+    (havoid : ∀ q : ℕ, q.Prime → q ∣ p*X → q ∣ M → ¬q ∣ v) :
     let W := p*X
     let u := p*U
     ∃ t : ℕ, let m := v+W*t
       let r := C+u*t
-      B < m ∧ r.Coprime m ∧ ∀ i : Fin p, ∃ b : ℕ, let q := u+W*b
+      B < m ∧ r.Coprime m ∧ m.Coprime M ∧ ∀ i : Fin p, ∃ b : ℕ, let q := u+W*b
         q ∣ p*m ∧ ¬q ∣ m ∧ C+v*b ≡ r+m*i.val [MOD q] := by
   classical
   dsimp only
@@ -15716,7 +15724,8 @@ private theorem exists_unit_transposed_arm_split_parameters {p X U v C : ℕ}
       rw [mul_comm W t₀]
       exact (modEq_add_mul_right _ _ _).of_dvd hpW
     exact hp.coprime_iff_not_dvd.mp hpv (Nat.modEq_zero_iff_dvd.mp (hbase.symm.trans hzero))
-  let A := ∏ q ∈ K.primeFactors.filter (fun q => ¬q ∣ W), q
+  have hKM : 0 < K*M := Nat.mul_pos hK hM
+  let A := ∏ q ∈ (K*M).primeFactors.filter (fun q => ¬q ∣ W), q
   have hA : 0 < A := Finset.prod_pos (fun q hq => (Nat.prime_of_mem_primeFactors
     (Finset.mem_filter.mp hq).1).pos)
   have hAW : A.Coprime W := Nat.coprime_prod_left_iff.mpr (fun q hq =>
@@ -15774,6 +15783,22 @@ private theorem exists_unit_transposed_arm_split_parameters {p X U v C : ℕ}
       _ = (v+W*t₀)+d*(W*k) := by ring
       _ = _ := by rw [hm₀]; ring
   have hmB : B < m := (by omega : B < m₁).trans_le (hm ▸ Nat.le_mul_of_pos_left _ hd)
+  have hdiv_v {q : ℕ} (hqW : q ∣ W) (hqm : q ∣ m) : q ∣ v := by
+    have he := Nat.dvd_sub hqm (hqW.trans (dvd_mul_right W t))
+    simpa only [m,Nat.add_sub_cancel] using he
+  have hnot_m {q : ℕ} (hq : q.Prime) (hqW : ¬q ∣ W) (hqKM : q ∣ K*M) : ¬q ∣ m := by
+    intro hqm
+    have hqA : q ∣ A := Finset.dvd_prod_of_mem id
+      (Finset.mem_filter.mpr ⟨hq.mem_primeFactors hqKM hKM.ne',hqW⟩)
+    have hqd := (hq.dvd_mul.mp (hm ▸ hqm)).resolve_left (fun hh => hqW (hdq q hq hh))
+    exact hq.not_dvd_one (Nat.modEq_zero_iff_dvd.mp
+      (((hm₁A.of_dvd hqA).symm).trans (Nat.modEq_zero_iff_dvd.mpr hqd)))
+  have hmM : m.Coprime M := by
+    by_contra hn
+    obtain ⟨q,hq,hqm,hqM⟩ := Nat.Prime.not_coprime_iff_dvd.mp hn
+    by_cases hqW : q ∣ W
+    · exact havoid q hq hqW hqM (hdiv_v hqW hqm)
+    · exact hnot_m hq hqW (hqM.trans (dvd_mul_left _ _)) hqm
   have hrcop : r.Coprime m := by
     by_contra hn
     obtain ⟨q,hq,hqr,hqm⟩ := Nat.Prime.not_coprime_iff_dvd.mp hn
@@ -15783,9 +15808,7 @@ private theorem exists_unit_transposed_arm_split_parameters {p X U v C : ℕ}
       omega
     have hqK : q ∣ K := heq ▸ Nat.dvd_sub (hqr.trans (dvd_mul_left _ _)) (hqm.trans (dvd_mul_left _ _))
     by_cases hqW : q ∣ W
-    · have hqv : q ∣ v := by
-        have he := Nat.dvd_sub hqm (hqW.trans (dvd_mul_right W t))
-        simpa only [m,Nat.add_sub_cancel] using he
+    · have hqv : q ∣ v := hdiv_v hqW hqm
       have hqS : q ∈ S := Finset.mem_filter.mpr ⟨hq.mem_primeFactors hqW hW.ne',hqv⟩
       have hqd : q ∣ d := by
         have he : q ∣ d*m₀ := hm₀ ▸ Nat.dvd_add hqv (hqW.trans (dvd_mul_right W t₀))
@@ -15796,12 +15819,8 @@ private theorem exists_unit_transposed_arm_split_parameters {p X U v C : ℕ}
         exact ((modEq_add_mul_right (C+u*t₀) (u*k) d).of_dvd hqd).trans (ht₀ q hqS)
       exact hq.not_dvd_one (Nat.modEq_zero_iff_dvd.mp
         (he.symm.trans (Nat.modEq_zero_iff_dvd.mpr hqr)))
-    · have hqA : q ∣ A := Finset.dvd_prod_of_mem id
-        (Finset.mem_filter.mpr ⟨hq.mem_primeFactors hqK hK.ne',hqW⟩)
-      have hqd := (hq.dvd_mul.mp (hm ▸ hqm)).resolve_left (fun hh => hqW (hdq q hq hh))
-      exact hq.not_dvd_one (Nat.modEq_zero_iff_dvd.mp
-        (((hm₁A.of_dvd hqA).symm).trans (Nat.modEq_zero_iff_dvd.mpr hqd)))
-  refine ⟨t,hmB,hrcop,?_⟩
+    · exact hnot_m hq hqW (hqK.trans (dvd_mul_right _ _)) hqm
+  refine ⟨t,hmB,hrcop,hmM,?_⟩
   intro i
   let g' := d*g i
   have hdiv : g i ∣ m₁ := (Finset.dvd_prod_of_mem g (Finset.mem_univ i)).trans hm₁G
@@ -15904,17 +15923,164 @@ private theorem choose_add_prime_power_modEq_one {p : ℕ} (hp : p.Prime) (w k e
   have hh : D*(w+H).choose w ≡ D*1 [MOD p^(e+1)] := by rwa [mul_one]
   exact Nat.ModEq.cancel_left_of_coprime (hD.pow_left _) hh
 
+
+private theorem square_dvd_choose_of_not_dvd {p e n j : ℕ} (hp : p.Prime)
+    (hn : p^(e+1) ∣ n) (hj : ¬p^e ∣ j) : p^2 ∣ n.choose j := by
+  by_cases hc : n.choose j = 0
+  · simp [hc]
+  have hj0 : j ≠ 0 := by rintro rfl; exact hj (dvd_zero _)
+  have hjn : j ≤ n := Nat.le_of_not_gt fun h => hc (Nat.choose_eq_zero_of_lt h)
+  have hn0 : n ≠ 0 := by omega
+  have h := Nat.add_one_mul_choose_eq (n-1) (j-1)
+  rw [Nat.sub_add_cancel (by omega : 1 ≤ n), Nat.sub_add_cancel (by omega : 1 ≤ j)] at h
+  have hdiv : p^(e+1) ∣ n.choose j*j := h ▸ hn.mul_right _
+  have hf := (hp.pow_dvd_iff_le_factorization (mul_ne_zero hc hj0)).mp hdiv
+  rw [Nat.factorization_mul hc hj0, Finsupp.add_apply] at hf
+  have hj' : j.factorization p < e := Nat.lt_of_not_ge fun h' =>
+    hj ((hp.pow_dvd_iff_le_factorization hj0).mpr h')
+  exact (hp.pow_dvd_iff_le_factorization hc).mpr (by omega)
+
+private theorem choose_mul_prime_pow_mod_square {p : ℕ} (hp : p.Prime) (b c e : ℕ)
+    (hc : c ≤ b) :
+    (b*p^(e+1)).choose (c*p^(e+1)) ≡ (b*p).choose (c*p) [MOD p^2] := by
+  let D := c*p
+  let y := (b-c)*p
+  have hy : y ≡ 0 [MOD p] := Nat.modEq_zero_iff_dvd.mpr (dvd_mul_left _ _)
+  have hU := nonmultipleFactorProduct_modEq (e := e) (D := D) hp hy
+  rw [← pow_two] at hU
+  have h := choose_split_at_multiples hp e D y
+  have hDy : D+y = b*p := by dsimp [D,y]; rw [← Nat.add_mul, Nat.add_sub_of_le hc]
+  rw [hDy] at h
+  simp only [pow_succ' p e, ← mul_assoc]
+  apply Nat.ModEq.cancel_right_of_coprime ((nonmultipleFactorProduct_coprime hp e D).symm.pow_left 2)
+  change _ * _ ≡ (b*p).choose D * _ [MOD p^2]
+  rw [h]
+  exact hU.mul_left _
+
+private theorem choose_sparse_block_mod_square {p : ℕ} (hp : p.Prime)
+    {n k b c e : ℕ} (hkn : k ≤ n) (hn : n < p^e) (hc : c ≤ b) :
+    (n+b*p^(e+1)).choose (k+c*p^(e+1)) ≡ n.choose k * (b*p).choose (c*p) [MOD p^2] := by
+  refine Nat.ModEq.trans ?_ ((choose_mul_prime_pow_mod_square hp b c e hc).mul_left (n.choose k))
+  rw [Nat.add_choose_eq, Finset.Nat.sum_antidiagonal_eq_sum_range_succ_mk]
+  have hk : k ∈ Finset.range ((k+c*p^(e+1)).succ) := by simp
+  let F (i : ℕ) := n.choose i * (b*p^(e+1)).choose (k+c*p^(e+1)-i)
+  change (∑ i ∈ Finset.range ((k+c*p^(e+1)).succ), F i) ≡ _ [MOD p^2]
+  have hF : F k = n.choose k * (b*p^(e+1)).choose (c*p^(e+1)) := by simp [F]
+  rw [← hF]
+  apply Nat.sum_modEq_single (fun h => False.elim (h hk))
+  intro i hi hik
+  dsimp only [F]
+  by_cases hin : n < i
+  · rw [Nat.choose_eq_zero_of_lt hin, zero_mul]
+  let j := k+c*p^(e+1)-i
+  have hi' : i ≤ k+c*p^(e+1) := Nat.lt_succ_iff.mp (Finset.mem_range.mp hi)
+  have hij : i+j = k+c*p^(e+1) := by dsimp [j]; omega
+  have hj : ¬p^e ∣ j := by
+    intro hd
+    have hj0 := Nat.modEq_zero_iff_dvd.mpr hd
+    have hc0 : c*p^(e+1) ≡ 0 [MOD p^e] := Nat.modEq_zero_iff_dvd.mpr
+      ((pow_dvd_pow p (by omega : e ≤ e+1)).trans (dvd_mul_left _ _))
+    have he : i ≡ k [MOD p^e] := by
+      calc
+        i ≡ i+j [MOD p^e] := by simpa using (hj0.add_left i).symm
+        _ = k+c*p^(e+1) := hij
+        _ ≡ k [MOD p^e] := by simpa using hc0.add_left k
+    rw [Nat.ModEq, Nat.mod_eq_of_lt (by omega : i < p^e),
+      Nat.mod_eq_of_lt (by omega : k < p^e)] at he
+    exact hik he
+  exact Nat.modEq_zero_iff_dvd.mpr
+    ((square_dvd_choose_of_not_dvd hp (by exact dvd_mul_left _ _) hj).trans (dvd_mul_left _ _))
+
+private theorem choose_prime_step_mod_square {p : ℕ} (hp : p.Prime) :
+    ((p+1)*p).choose p ≡ p+1 [MOD p^2] := by
+  have h := choose_add_prime_power_modEq_one hp (p-1) 1 1 (by simpa using hp.pos)
+  change ((p-1)+p^(1+1)).choose (p-1) ≡ 1 [MOD p^(1+1)] at h
+  rw [Nat.choose_mul_right hp.ne_zero, show (p+1)*p-1 = (p-1)+p^(1+1) by
+    rw [show 1+1=2 by decide,pow_two,Nat.add_mul,one_mul,add_comm (p*p) p,
+      Nat.sub_add_comm hp.pos]]
+  simpa only [mul_one] using h.mul_left (p+1)
+
+private theorem one_add_pow_mod_square (p n : ℕ) :
+    (p+1)^n ≡ 1+n*p [MOD p^2] := by
+  induction n with
+  | zero => simp only [pow_zero, zero_mul, add_zero, Nat.ModEq.refl]
+  | succ n ih =>
+    rw [pow_succ]
+    have he : (1+n*p)*(p+1) = (1+(n+1)*p)+n*p^2 := by ring
+    exact (ih.mul_right _).trans (he ▸ modEq_add_mul_right _ _ _)
+
+private theorem exists_sparse_choose_in_zero_class {p M : ℕ} (hp : p.Prime)
+    (hM : 0 < M) (hpM : p.Coprime M) (B : ℕ) :
+    ∃ N > B, 2 ≤ N ∧ M ∣ N ∧ p ∣ N ∧
+      ((p+1)*N-1).choose (N-1) ≡ 1 [MOD p^2] := by
+  have ht : 0 < M.totient := Nat.totient_pos.mpr hM
+  have hpow (s : ℕ) : p^(M.totient*s) ≡ 1 [MOD M] := by
+    rw [pow_mul]
+    simpa only [one_pow] using (Nat.ModEq.pow_totient hpM).pow s
+  have hfamily (l : ℕ) : ∃ N > B, 2 ≤ N ∧ p ∣ N ∧ N ≡ l+1 [MOD M] ∧
+      ((p+1)*N-1).choose (N-1) ≡ (p+1)^l [MOD p^2] := by
+    induction l with
+    | zero =>
+      let e := M.totient*(B+1)
+      have he : B+1 ≤ e := Nat.le_mul_of_pos_left _ ht
+      have hepos : 0 < e := by omega
+      have hN : 2 ≤ p^e := hp.two_le.trans (by
+        simpa only [pow_one] using Nat.pow_le_pow_right hp.pos hepos)
+      refine ⟨p^e, (by omega : B < e).trans (Nat.lt_pow_self hp.one_lt), hN,
+        dvd_pow_self _ hepos.ne', hpow (B+1), ?_⟩
+      rw [pow_zero, show (p+1)*p^e-1 = (p^e-1)+p^(e+1) by
+        rw [Nat.add_mul, one_mul, pow_succ, mul_comm p]
+        omega]
+      exact choose_add_prime_power_modEq_one hp _ e 1 (by omega)
+    | succ l ih =>
+      obtain ⟨N,hNB,hN,hpN,hNM,hchoose⟩ := ih
+      let s := (p+1)*N+2
+      let e := M.totient*s
+      have he : s ≤ e := Nat.le_mul_of_pos_left _ ht
+      have hepos : 0 < e := by dsimp [s] at he; omega
+      let e₀ := e-1
+      have he₀ : e₀+1 = e := Nat.sub_add_cancel hepos
+      have hsmall : (p+1)*N-1 < p^e₀ := by
+        have hpowlt : e₀ < p^e₀ := Nat.lt_pow_self hp.one_lt
+        dsimp only [s] at he
+        dsimp only [e₀] at hpowlt ⊢
+        omega
+      let N' := N+p^e
+      refine ⟨N', hNB.trans_le (Nat.le_add_right _ _), hN.trans (Nat.le_add_right _ _),
+        Nat.dvd_add hpN (dvd_pow_self _ hepos.ne'), ?_, ?_⟩
+      · simpa only [N',e,Nat.succ_eq_add_one,Nat.add_assoc] using hNM.add (hpow s)
+      have h₀ := choose_sparse_block_mod_square hp
+        (n := (p+1)*N-1) (k := N-1) (b := p+1) (c := 1) (e := e₀)
+        (Nat.sub_le_sub_right (Nat.le_mul_of_pos_left N (by omega)) 1) hsmall (by omega)
+      rw [he₀, one_mul, one_mul] at h₀
+      have ht₁ : (p+1)*N'-1 = ((p+1)*N-1)+(p+1)*p^e := by
+        dsimp [N']
+        rw [Nat.mul_add]
+        have h := Nat.le_mul_of_pos_left N (show 0 < p+1 by omega)
+        omega
+      have ht₂ : N'-1 = (N-1)+p^e := by dsimp [N']; omega
+      rw [ht₁, ht₂, pow_succ]
+      exact h₀.trans (hchoose.mul (choose_prime_step_mod_square hp))
+  obtain ⟨t,htM⟩ := exists_linear_modEq 1 p 0 M hM hpM
+  obtain ⟨N,hNB,hN,hpN,hNM,hchoose⟩ := hfamily (t*p)
+  refine ⟨N,hNB,hN,Nat.modEq_zero_iff_dvd.mp (hNM.trans (by rwa [add_comm])),hpN,?_⟩
+  exact hchoose.trans ((one_add_pow_mod_square p (t*p)).trans (by
+    rw [mul_assoc, ← pow_two]
+    exact modEq_add_mul_right _ _ _))
+
 /-- When the interior count has two powers of the splitting prime and the
 two arm coefficients have valuations one and zero, respectively, the transpose supplies
 the parent and the original frame supplies every child. The parent residue
-can be chosen coprime to its modulus. -/
-theorem exists_unit_prime_refinement_using_transpose {p : ℕ} (hp : p.Prime)
+can be chosen coprime to its modulus, and the modulus can avoid prescribed prime factors. -/
+theorem exists_unit_prime_refinement_using_transpose_avoiding {p : ℕ} (hp : p.Prime)
     (μ : YoungDiagram) (hμ : 0 < μ.colLen 0) (X U : ℕ)
     (hX : 0 < X) (hpX : p ∣ X) (hU : U.Coprime (p*X))
     (hW : subdiagramCount (dropFirstCol (dropFirstRow μ)) = p*X)
     (hu : subdiagramCount (dropFirstRow μ) = p*U)
-    (hv : p.Coprime (subdiagramCount (dropFirstCol μ))) (B : ℕ) :
-    ∃ m > B, ∃ r t : ℕ, r.Coprime m ∧ RowProgressionSeed (extendCol μ.transpose t) m r ∧
+    (hv : p.Coprime (subdiagramCount (dropFirstCol μ))) (M B : ℕ) (hM : 0 < M)
+    (havoid : ∀ q : ℕ, q.Prime → q ∣ p*X → q ∣ M →
+      ¬q ∣ subdiagramCount (dropFirstCol μ)) :
+    ∃ m > B, m.Coprime M ∧ ∃ r t : ℕ, r.Coprime m ∧ RowProgressionSeed (extendCol μ.transpose t) m r ∧
       ∀ i : Fin p, ∃ b q : ℕ, q ∣ p*m ∧ ¬q ∣ m ∧
         RowProgressionSeed (extendCol μ b) q (r+m*i.val) := by
   let v := subdiagramCount (dropFirstCol μ)
@@ -15928,9 +16094,9 @@ theorem exists_unit_prime_refinement_using_transpose {p : ℕ} (hp : p.Prime)
     have hpos : 0 < ((p*X:ℕ):ℤ) := by exact_mod_cast Nat.mul_pos hp.pos hX
     have he : (0:ℤ) < ((p*X:ℕ):ℤ)*C-((p*U:ℕ):ℤ)*v := hpos.trans_le (h ▸ hw)
     exact_mod_cast (sub_pos.mp he)
-  obtain ⟨t,hm,hr,hchildren⟩ :=
-    exists_unit_transposed_arm_split_parameters hp hX hpX hU (count_pos _) hv hC B
-  refine ⟨_,hm,_,t,hr,?_,?_⟩
+  obtain ⟨t,hm,hr,hmM,hchildren⟩ :=
+    exists_unit_transposed_arm_split_parameters hp hX hpX hU (count_pos _) hv hC M B hM havoid
+  refine ⟨_,hm,hmM,_,t,hr,?_,?_⟩
   · simpa only [hW,hu] using rowProgressionSeed_extendCol_transpose μ hμ t
   · intro i
     obtain ⟨b,hq,hnew,hmatch⟩ := hchildren i
@@ -15939,28 +16105,41 @@ theorem exists_unit_prime_refinement_using_transpose {p : ℕ} (hp : p.Prime)
     · rw [subdiagramCount_extendCol,mul_comm b]
       exact hmatch
 
-/-- Clipped rectangles with growing side lengths give complete prime
-refinements in residue classes coprime to their parent periods. -/
-theorem exists_unit_prime_refinement_clipped_rectangle {p : ℕ} (hp : p.Prime)
-    (k B : ℕ) (hk : 0 < k) :
-    let μ := clippedRectangle (p^k-1) (p^(k+1))
+/-- When the interior count has two powers of the splitting prime and the
+two arm coefficients have valuations one and zero, respectively, the transpose supplies
+the parent and the original frame supplies every child. The parent residue
+can be chosen coprime to its modulus. -/
+theorem exists_unit_prime_refinement_using_transpose {p : ℕ} (hp : p.Prime)
+    (μ : YoungDiagram) (hμ : 0 < μ.colLen 0) (X U : ℕ)
+    (hX : 0 < X) (hpX : p ∣ X) (hU : U.Coprime (p*X))
+    (hW : subdiagramCount (dropFirstCol (dropFirstRow μ)) = p*X)
+    (hu : subdiagramCount (dropFirstRow μ) = p*U)
+    (hv : p.Coprime (subdiagramCount (dropFirstCol μ))) (B : ℕ) :
     ∃ m > B, ∃ r t : ℕ, r.Coprime m ∧ RowProgressionSeed (extendCol μ.transpose t) m r ∧
       ∀ i : Fin p, ∃ b q : ℕ, q ∣ p*m ∧ ¬q ∣ m ∧
         RowProgressionSeed (extendCol μ b) q (r+m*i.val) := by
+  obtain ⟨m,hm,_,hr⟩ := exists_unit_prime_refinement_using_transpose_avoiding hp μ hμ X U
+    hX hpX hU hW hu hv 1 B Nat.one_pos (fun q hq _ hq₁ => False.elim (hq.not_dvd_one hq₁))
+  exact ⟨m,hm,hr⟩
+
+private theorem exists_unit_prime_refinement_clipped_rectangle_avoiding {p N M : ℕ}
+    (hp : p.Prime) (hN : 2 ≤ N) (hpN : p ∣ N) (hM : 0 < M) (hMN : M ∣ N)
+    (hchoose : ((p+1)*N-1).choose (N-1) ≡ 1 [MOD p^2]) (B : ℕ) :
+    let μ := clippedRectangle (N-1) (p*N)
+    ∃ m > B, m.Coprime M ∧ ∃ r t : ℕ, r.Coprime m ∧ RowProgressionSeed (extendCol μ.transpose t) m r ∧
+      ∀ i : Fin p, ∃ b q : ℕ, q ∣ p*m ∧ ¬q ∣ m ∧
+        RowProgressionSeed (extendCol μ b) q (r+m*i.val) := by
   intro μ
-  let w := p^k-1
-  let h := p^(k+1)
+  let w := N-1
+  let h := p*N
   let W := subdiagramCount (dropFirstCol (dropFirstRow μ))
   let u := subdiagramCount (dropFirstRow μ)
   let v := subdiagramCount (dropFirstCol μ)
-  have hw₂ : 2 ≤ p^k := hp.two_le.trans (by
-    simpa only [pow_one] using Nat.pow_le_pow_right hp.pos hk)
   have hw : 0 < w := by dsimp [w]; omega
-  have hh : 0 < h := pow_pos hp.pos _
+  have hNw : w+1 = N := Nat.sub_add_cancel (by omega)
+  have hh : 0 < h := Nat.mul_pos hp.pos (by omega)
   have hμ : 0 < μ.colLen 0 := clippedRectangle_pos _ _ hw
-  have hhe : h = p*(w+1) := by
-    dsimp [h,w]
-    rw [Nat.sub_add_cancel (by omega : 1 ≤ p^k),pow_succ,mul_comm]
+  have hhe : h = p*(w+1) := by rw [hNw]
   have hrow : dropFirstRow μ = clippedRectangle w (h-1) := by
     change dropFirstRow (clippedRectangle w h) = _
     conv_lhs => rw [← Nat.sub_add_cancel hh]
@@ -15985,7 +16164,8 @@ theorem exists_unit_prime_refinement_clipped_rectangle {p : ℕ} (hp : p.Prime)
   have hWp : p^2 ∣ W := by
     have he : (w+h).choose h ≡ 1 [MOD p^2] := by
       rw [← Nat.choose_symm_add]
-      exact choose_add_prime_power_modEq_one hp w k 1 (by dsimp [w]; omega)
+      have ht : w+h = (p+1)*N-1 := by dsimp [w,h]; rw [Nat.add_mul,one_mul]; omega
+      rwa [ht]
     rw [← hW, add_comm W 1] at he
     have hh := (Nat.modEq_iff_dvd' (Nat.le_add_right 1 W)).mp he.symm
     simpa only [Nat.add_sub_cancel_left] using hh
@@ -16001,10 +16181,7 @@ theorem exists_unit_prime_refinement_clipped_rectangle {p : ℕ} (hp : p.Prime)
     nlinarith only [h]
   have hvunit : p.Coprime v := hp.coprime_iff_not_dvd.mpr (fun he => by
     let : Fact p.Prime := ⟨hp⟩
-    have hwdiv : p ∣ w+1 := by
-      dsimp [w]
-      rw [Nat.sub_add_cancel (by omega : 1 ≤ p^k)]
-      exact dvd_pow_self _ hk.ne'
+    have hwdiv : p ∣ w+1 := hNw ▸ hpN
     have hhdiv : p ∣ h := by rw [hhe]; exact dvd_mul_right _ _
     have hn : (w+(h+1)) % p = 0 := by
       rw [show w+(h+1)=(w+1)+h by ring]
@@ -16028,8 +16205,145 @@ theorem exists_unit_prime_refinement_clipped_rectangle {p : ℕ} (hp : p.Prime)
     Nat.coprime_mul_iff_right.mpr ⟨hUp,Nat.coprime_mul_iff_right.mpr ⟨hUp,hUj⟩⟩
   have hWe : W = p*(p*j) := by rw [hj,pow_two,mul_assoc]
   have hue' : u = p*U := by rw [hue,hWe]; dsimp [U]; ring
-  exact exists_unit_prime_refinement_using_transpose hp μ hμ (p*j) U
-    (Nat.mul_pos hp.pos hju) (dvd_mul_right _ _) hUc hWe hue' hvunit B
+  have havoid (q : ℕ) (hq : q.Prime) (hqW : q ∣ p*(p*j)) (hqM : q ∣ M) : ¬q ∣ v := by
+    intro hqv
+    have he := rectangle_count_choose_succ_height w h
+    rw [← hv,← hW, Nat.mul_add, Nat.mul_add, mul_one, mul_one] at he
+    have hqW' : q ∣ W := hWe ▸ hqW
+    have hdiff : (h+1)*v-(w+h+1)*W = w := by omega
+    have hqw : q ∣ w := hdiff ▸ Nat.dvd_sub
+      (hqv.trans (dvd_mul_left _ _)) (hqW'.trans (dvd_mul_left _ _))
+    have hq₁ := Nat.dvd_sub (hNw ▸ hqM.trans hMN) hqw
+    rw [show w+1-w = 1 by omega] at hq₁
+    exact hq.not_dvd_one hq₁
+  exact exists_unit_prime_refinement_using_transpose_avoiding hp μ hμ (p*j) U
+    (Nat.mul_pos hp.pos hju) (dvd_mul_right _ _) hUc hWe hue' hvunit M B hM havoid
+
+/-- Clipped rectangles with growing side lengths give complete prime
+refinements in residue classes coprime to their parent periods. -/
+theorem exists_unit_prime_refinement_clipped_rectangle {p : ℕ} (hp : p.Prime)
+    (k B : ℕ) (hk : 0 < k) :
+    let μ := clippedRectangle (p^k-1) (p^(k+1))
+    ∃ m > B, ∃ r t : ℕ, r.Coprime m ∧ RowProgressionSeed (extendCol μ.transpose t) m r ∧
+      ∀ i : Fin p, ∃ b q : ℕ, q ∣ p*m ∧ ¬q ∣ m ∧
+        RowProgressionSeed (extendCol μ b) q (r+m*i.val) := by
+  intro μ
+  have hN : 2 ≤ p^k := hp.two_le.trans (by
+    simpa only [pow_one] using Nat.pow_le_pow_right hp.pos hk)
+  have hpN : p ∣ p^k := dvd_pow_self _ hk.ne'
+  have he : ((p+1)*p^k-1).choose (p^k-1) ≡ 1 [MOD p^2] := by
+    rw [show (p+1)*p^k-1 = (p^k-1)+p^(k+1) by
+      rw [Nat.add_mul, one_mul,pow_succ,mul_comm p]; omega]
+    exact choose_add_prime_power_modEq_one hp _ k 1 (by omega)
+  obtain ⟨m,hm,_,hr⟩ := exists_unit_prime_refinement_clipped_rectangle_avoiding hp hN hpN
+    Nat.one_pos (one_dvd _) he B
+  exact ⟨m,hm,by simpa only [pow_succ, mul_comm (p^k) p, μ] using hr⟩
+
+/-- Every reduced residue class contains a reduced class with a complete
+refinement of any prime arity coprime to the given modulus. The parent
+shape still has a genuine period, which is coprime to the given modulus. -/
+theorem exists_unit_prime_refinement_in_class {p M z : ℕ} (hp : p.Prime)
+    (hM : 0 < M) (hpM : p.Coprime M) (hz : z.Coprime M) (B : ℕ) :
+    ∃ m > B, m.Coprime M ∧ ∃ r : ℕ, r.Coprime (m*M) ∧ r ≡ z [MOD M] ∧
+      ∃ μ : YoungDiagram, RowProgressionSeed μ m r ∧
+        ∀ i : Fin p, ∃ ν : YoungDiagram, ∃ q : ℕ, q ∣ p*(m*M) ∧ ¬q ∣ m*M ∧
+          RowProgressionSeed ν q (r+(m*M)*i.val) := by
+  obtain ⟨N,_,hN,hMN,hpN,hchoose⟩ := exists_sparse_choose_in_zero_class hp hM hpM 0
+  obtain ⟨m,hm,hmM,r,t,hr,hseed,hchildren⟩ :=
+    exists_unit_prime_refinement_clipped_rectangle_avoiding hp hN hpN hM hMN hchoose B
+  let S := m*M
+  have hS : 0 < S := Nat.mul_pos (by omega) hM
+  let R := Nat.chineseRemainder hmM r z
+  let s := R.val+r*S
+  have hR : s ≡ R.val [MOD S] := modEq_add_mul_right _ _ _
+  have hsm : s ≡ r [MOD m] := (hR.of_mul_right _).trans R.property.1
+  have hsM : s ≡ z [MOD M] := (hR.of_mul_left _).trans R.property.2
+  have hs : s.Coprime S := Nat.coprime_mul_iff_right.mpr
+    ⟨coprime_of_modEq_right hsm hr,coprime_of_modEq_right hsM hz⟩
+  refine ⟨m,hm,hmM,s,hs,hsM,_,⟨hseed.1,hseed.2.trans hsm.symm⟩,?_⟩
+  intro i
+  have hSi : s+S*i.val ≡ r [MOD m] := by
+    rw [mul_comm S]
+    exact ((modEq_add_mul_right _ _ _).of_mul_right M).trans hsm
+  have hrs : r ≤ s+S*i.val := by
+    have h := Nat.le_mul_of_pos_right r hS
+    dsimp [s]
+    omega
+  obtain ⟨k,hk⟩ := (Nat.modEq_iff_dvd' hrs).mp hSi.symm
+  have hei : s+S*i.val = r+m*k := by omega
+  let j : Fin p := ⟨k%p,Nat.mod_lt _ hp.pos⟩
+  have hij : s+S*i.val ≡ r+m*j.val [MOD p*m] := by
+    rw [hei,mul_comm p m]
+    exact (((Nat.mod_modEq k p).symm.mul_left' m).add_left r)
+  obtain ⟨b,q,hq,hnew,hqseed⟩ := hchildren j
+  have hnew' : ¬q ∣ S := by
+    intro hdiv
+    have hg := Nat.dvd_gcd hq hdiv
+    change q ∣ (p*m).gcd (m*M) at hg
+    rw [mul_comm m M,Nat.gcd_mul_right,hpM.gcd_eq_one,one_mul] at hg
+    exact hnew hg
+  refine ⟨_,q,hq.trans ?_,hnew',⟨hqseed.1,hqseed.2.trans (hij.of_dvd hq).symm⟩⟩
+  rw [← mul_assoc]
+  exact dvd_mul_right _ _
+
+
+private theorem exists_unit_class_with_matching_tails {M z : ℕ} (hM : 0 < M)
+    (hz : z.Coprime M) (k : ℕ) :
+    ∃ S s : ℕ, 0 < S ∧ M ∣ S ∧ s ≡ z [MOD M] ∧ s.Coprime S ∧
+      ∃ T : Finset YoungDiagram, T.card = k ∧ ∀ τ ∈ T,
+        subdiagramCount τ ∣ S ∧ tailMatches τ s := by
+  classical
+  induction k with
+  | zero => exact ⟨M,z,hM,dvd_rfl,.refl _,hz,∅,rfl,by simp⟩
+  | succ k ih =>
+    obtain ⟨S,s,hS,hMS,hs,hsS,T,hT,hmatch⟩ := ih
+    obtain ⟨p,hpS,hp⟩ := Nat.exists_infinite_primes (S+1)
+    have hpS' : p.Coprime S :=
+      hp.coprime_iff_not_dvd.mpr (fun h => by have := Nat.le_of_dvd hS h; omega)
+    obtain ⟨m,hm,_,r,hr,hrs,μ,hseed,_⟩ := exists_unit_prime_refinement_in_class
+      hp hS hpS' hsS S
+    let τ := dropFirstRow μ
+    have hτm : subdiagramCount τ = m := hseed.1
+    have hτnot : τ ∉ T := by
+      intro hmem
+      have h := Nat.le_of_dvd hS ((hmatch τ hmem).1)
+      omega
+    have hS' : 0 < m*S := Nat.mul_pos (by omega) hS
+    refine ⟨m*S,r,hS',hMS.trans (dvd_mul_left _ _),(hrs.of_dvd hMS).trans hs,hr,
+      insert τ T,by rw [Finset.card_insert_of_notMem hτnot,hT],?_⟩
+    intro σ hσ
+    rcases Finset.mem_insert.mp hσ with rfl | hmem
+    · refine ⟨hτm ▸ dvd_mul_right _ _,?_⟩
+      exact (count_modEq_dropFirstRow_tailBase μ).symm.trans (hτm.symm ▸ hseed.2)
+    · obtain ⟨hd,ht⟩ := hmatch σ hmem
+      exact ⟨hd.trans (dvd_mul_left _ _),ht.trans (hrs.of_dvd hd).symm⟩
+
+/-- Every reduced class contains a reduced subclass on which the number of
+diagrams is eventually at least any prescribed bound. -/
+theorem exists_unit_class_with_many_diagrams {M z : ℕ} (hM : 0 < M)
+    (hz : z.Coprime M) (k : ℕ) :
+    ∃ S s N : ℕ, 0 < S ∧ M ∣ S ∧ s ≡ z [MOD M] ∧ s.Coprime S ∧
+      ∀ n ≥ N, n ≡ s [MOD S] →
+        2*k ≤ Set.ncard {ν : YoungDiagram | subdiagramCount ν = n} := by
+  obtain ⟨S,s,hS,hMS,hs,hsc,T,hT,hmatch⟩ := exists_unit_class_with_matching_tails hM hz k
+  refine ⟨S,s,T.sup tailBase,hS,hMS,hs,hsc,?_⟩
+  intro n hn hmod
+  have hset : {τ | τ ∈ T ∧ tailMatches τ n} = (T : Set YoungDiagram) := by
+    ext τ
+    exact ⟨And.left,fun h => ⟨h,(hmatch τ h).2.trans (hmod.of_dvd (hmatch τ h).1).symm⟩⟩
+  have hle := twice_ncard_matching_tails_le T hn
+  rwa [hset,Set.ncard_coe_finset,hT] at hle
+
+/-- There are arbitrarily large primes in every reduced class with at least
+any prescribed number of Young diagrams having that many subdiagrams. -/
+theorem exists_large_prime_with_many_diagrams_in_class {M z : ℕ} (hM : 0 < M)
+    (hz : z.Coprime M) (B k : ℕ) :
+    ∃ n > B, n.Prime ∧ n ≡ z [MOD M] ∧
+      2*k ≤ Set.ncard {ν : YoungDiagram | subdiagramCount ν = n} := by
+  obtain ⟨S,s,N,hS,hMS,hs,hsc,hcount⟩ := exists_unit_class_with_many_diagrams hM hz k
+  obtain ⟨n,hn,hp,hnS⟩ := Nat.forall_exists_prime_gt_and_modEq (max N B) hS.ne' hsc
+  exact ⟨n,(le_max_right _ _).trans_lt hn,hp,(hnS.of_dvd hMS).trans hs,
+    hcount n ((le_max_left _ _).trans hn.le) hnS⟩
 
 end CompleteRowRefinement
 
