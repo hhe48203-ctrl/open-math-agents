@@ -15528,6 +15528,39 @@ theorem exists_exact_binary_refinement_shift_627 (B : ℕ) :
   exact exists_exact_binary_refinement_of_half_integral_arm μ hμ 1938 2 3 627 B
     hW hU hV hC (by decide) (by decide)
 
+set_option maxRecDepth 10000 in
+/-- This nonrectangular interior has prime subdiagram count, so the
+construction uses normalized scale `d = 1`. -/
+theorem exists_complete_refinement_317_shift_75 (M B : ℕ) (hM : 0 < M) (hMp : M.Coprime 317) :
+    ∃ m > B, M ∣ m ∧ ∃ bP : ℕ,
+      RowProgressionSeed (extendCol (fromRows [5,5,4,4,3,3,3,3,3,2,2]).transpose bP) m 75 ∧
+      ∀ i : Fin 317, ∃ ν : YoungDiagram, ∃ q : ℕ, q ∣ 317*m ∧ ¬ q ∣ m ∧
+        RowProgressionSeed ν q (75+m*i.val) := by
+  let μ := fromRows [5,5,4,4,3,3,3,3,3,2,2]
+  have hμ : 0 < μ.colLen 0 :=
+    YoungDiagram.mem_iff_lt_colLen.mp (YoungDiagram.mem_iff_lt_rowLen.mpr (by
+      simp only [μ,rowLen_fromRows_cons]
+      decide))
+  have hW : subdiagramCount (dropFirstCol (dropFirstRow μ)) = 317*1 := by
+    dsimp only [μ]
+    rw [dropFirstRow_fromRows_cons (by decide), dropFirstCol_fromRows_map,
+      subdiagramCount_fromRows, ← fastCount_eq]
+    decide +kernel
+  have hU : subdiagramCount (dropFirstRow μ) = 317*1*4 := by
+    dsimp only [μ]
+    rw [dropFirstRow_fromRows_cons (by decide), subdiagramCount_fromRows, ← fastCount_eq]
+    decide +kernel
+  have hV : subdiagramCount (dropFirstCol μ) = 1*(317*1+265) := by
+    dsimp only [μ]
+    rw [dropFirstCol_fromRows_map, subdiagramCount_fromRows, ← fastCount_eq]
+    decide +kernel
+  have hC : subdiagramCount μ = 75+4*(1*(317*1+265)) := by
+    dsimp only [μ]
+    rw [subdiagramCount_fromRows, ← fastCount_eq]
+    decide +kernel
+  exact exists_complete_prime_refinement_of_arm_ratios μ hμ (by decide : Nat.Prime 317)
+    1 4 1 265 75 M B (by decide) (by decide) hW hU hV hC (by decide) (by decide) hM hMp
+
 end BalancedArmExamples
 
 section IterableRefinements
