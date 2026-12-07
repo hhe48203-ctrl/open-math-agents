@@ -21294,4 +21294,133 @@ theorem tendsto_cubicArmRepresentations_of_affine_exponent_agreement
 
 end CubicDivisorInput
 
+section DyadicExponentPlusOne
+
+/-- Each nontrivial odd divisor of `e+1` supplies an exact cubic
+representation of `2^e`, using a period with a moving power of two. -/
+theorem oddpart_succ_exponent_divisor_lower_bound_at_two_pow (e : ℕ) :
+    (ordCompl[2] (e+1)).divisors.card-1 ≤ (cubicArmRepresentations (2^e)).ncard := by
+  classical
+  let D := (ordCompl[2] (e+1)).divisors
+  let S := D.erase 1
+  let d (s : ℕ) := (e+1)/s
+  let z (s : ℕ) := (2:ℕ)^(d s-1)
+  let q (s : ℕ) := z s*(2^(d s)+1)
+  let g (s : ℕ) := (z s,q s)
+  have hdata (s : ℕ) (hs : s ∈ S) : 1 < s ∧ Odd s ∧ 0 < d s ∧ d s*s=e+1 := by
+    obtain ⟨hs1,hsD⟩ := Finset.mem_erase.mp hs
+    have hdiv := Nat.dvd_of_mem_divisors hsD
+    have hspos := Nat.pos_of_mem_divisors hsD
+    have hodd : Odd s := Nat.not_even_iff_odd.mp (fun he =>
+      Nat.not_dvd_ordCompl Nat.prime_two (Nat.succ_ne_zero e)
+        ((even_iff_two_dvd.mp he).trans hdiv))
+    have hprod : d s*s=e+1 :=
+      Nat.div_mul_cancel (hdiv.trans (Nat.ordCompl_dvd (e+1) 2))
+    have hpos : 0 < d s*s := by rw [hprod]; omega
+    exact ⟨by omega,hodd,Nat.pos_of_mul_pos_right hpos,hprod⟩
+  have hinj : Set.InjOn g S := by
+    intro s hs t ht h
+    have hz : (2:ℕ)^(d s-1)=2^(d t-1) := congrArg Prod.fst h
+    obtain ⟨_,_,hspos,hsprod⟩ := hdata s hs
+    obtain ⟨_,_,htpos,htprod⟩ := hdata t ht
+    have he := Nat.pow_right_injective (by decide : 1 < (2:ℕ)) hz
+    have hd : d s=d t := by omega
+    exact Nat.eq_of_mul_eq_mul_left hspos (hsprod.trans (hd ▸ htprod).symm)
+  have hc := card_le_cubicArmRepresentations_of_unit_periods (n := 2^e) (S.image g) (by
+    intro u hu
+    obtain ⟨s,hs,rfl⟩ := Finset.mem_image.mp hu
+    obtain ⟨hs1,hsOdd,hdpos,hprod⟩ := hdata s hs
+    let a := d s-1
+    let v := (2:ℕ)^(d s)
+    have ha : a+1=d s := Nat.sub_add_cancel hdpos
+    have hv : v=2*z s := by
+      change 2^(d s)=2*2^(d s-1)
+      rw [← pow_succ',Nat.sub_add_cancel hdpos]
+    have hv2 : 2 ≤ v := (by decide : 2 ≤ (2:ℕ)^1).trans
+      (Nat.pow_le_pow_right (by decide) hdpos)
+    have hapos : 0 < z s := by dsimp only [z]; positivity
+    have hq1 : 1 < q s := (show 1 < v+1 by omega).trans_le
+      (Nat.le_mul_of_pos_left (v+1) hapos)
+    have hperiod : q s ≡ 1 [MOD 2*z s-1] := by
+      have hvmod : v ≡ 1 [MOD 2*z s-1] :=
+        (Nat.modEq_iff_dvd' (by omega : 1 ≤ v)).mpr (by rw [hv]) |>.symm
+      change z s*(v+1) ≡ 1 [MOD 2*z s-1]
+      have hmod := (hvmod.add_right 1).mul_left (z s)
+      simpa only [show (1:ℕ)+1=2 by decide, ← hv, mul_comm (z s) 2] using hmod.trans (by
+        simpa only [mul_comm (z s) (1+1),show (1:ℕ)+1=2 by decide,← hv] using hvmod)
+    obtain ⟨k,hk⟩ := hsOdd
+    have hkpos : 0 < k := by omega
+    have hE : e=a+(2*d s)*k := by
+      have hh : d s*s=a+(2*d s)*k+1 := by
+        calc
+          d s*s = d s*(2*k+1) := congrArg (d s*·) hk
+          _ = d s+(2*d s)*k := by ring
+          _ = a+(2*d s)*k+1 := by omega
+      omega
+    have hdiff : e-a=(2*d s)*k := by omega
+    have hpow : (2:ℕ)^(2*d s) = v*v := by
+      rw [mul_comm 2,pow_mul,pow_two]
+    have hFac : (v+1)*(v-1)=v*v-1 := by
+      rw [Nat.mul_sub,mul_one,show (v+1)*v=v*v+v by ring]
+      omega
+    have hD : v+1 ∣ (2:ℕ)^(2*d s)-1 := by
+      rw [hpow,← hFac]
+      exact dvd_mul_right _ _
+    have hM : v+1 ∣ (2:ℕ)^(e-a)-1 :=
+      hD.trans (Nat.pow_sub_one_dvd_pow_sub_one 2 ⟨k,hdiff⟩)
+    have hMle : v*v-1 ≤ (2:ℕ)^(e-a)-1 := by
+      rw [← hpow]
+      exact Nat.sub_le_sub_right (Nat.pow_le_pow_right (by decide)
+        (by rw [hdiff]; exact Nat.le_mul_of_pos_right _ hkpos)) _
+    have hsize : z s*(q s+1) ≤ (2:ℕ)^e := by
+      have h0 : z s ≤ v-1 := by omega
+      have hzq : q s ≤ v*v-1 := by
+        have hle := Nat.mul_le_mul_right (v+1) h0
+        change z s*(v+1) ≤ v*v-1
+        calc
+          _ ≤ (v-1)*(v+1) := hle
+          _ = _ := (mul_comm _ _).trans hFac
+      have hsum : q s+1 ≤ (2:ℕ)^(e-a) := by
+        have hle := hzq.trans hMle
+        omega
+      have htotal := Nat.mul_le_mul_left (z s) hsum
+      exact htotal.trans (by
+        change 2^a*2^(e-a) ≤ 2^e
+        rw [← pow_add,Nat.add_sub_of_le (by omega)])
+    have hcount : (2:ℕ)^e ≡ z s [MOD q s] := by
+      have hd := Nat.mul_dvd_mul_left (z s) hM
+      have he : z s*((2:ℕ)^(e-a)-1) = 2^e-z s := by
+        rw [Nat.mul_sub,mul_one]
+        change 2^a * 2^(e-a) - 2^a = _
+        rw [← pow_add,Nat.add_sub_of_le (by omega)]
+      change q s ∣ z s*((2:ℕ)^(e-a)-1) at hd
+      rw [he] at hd
+      exact ((Nat.modEq_iff_dvd' (Nat.pow_le_pow_right (by decide) (by omega))).mpr hd).symm
+    exact ⟨hapos,hq1,hsize,hcount,hperiod⟩)
+  have h1 : 1 ∈ D := Nat.one_mem_divisors.mpr (Nat.ordCompl_pos 2 (Nat.succ_ne_zero e)).ne'
+  simpa only [Finset.card_image_of_injOn hinj,S,Finset.card_erase_of_mem h1,D] using hc
+
+open Filter in
+/-- Divisibility of the successor exponent by arbitrarily high powers of
+one odd prime forces cubic growth at the dyadic targets. -/
+theorem tendsto_cubicArmRepresentations_along_two_powers_of_neg_one_odd_adic_exponent
+    {ι : Type*} {l : Filter ι} {e : ι → ℕ} {p : ℕ}
+    (hp : p.Prime) (hpo : Odd p)
+    (h : ∀ j : ℕ, ∀ᶠ i in l, p^j ∣ e i+1) :
+    Tendsto (fun i => (cubicArmRepresentations (2^(e i))).ncard) l atTop := by
+  apply tendsto_atTop.mpr
+  intro K
+  filter_upwards [h K] with i hi
+  have hd := Nat.dvd_ordCompl_of_dvd_not_dvd hi
+    (fun he => (Nat.not_even_iff_odd.mpr (show Odd (p^K) from hpo.pow)) (even_iff_two_dvd.mpr he))
+  have hcard : (p^K).divisors.card = K+1 := by rw [Nat.divisors_prime_pow hp,Finset.card_map,Finset.card_range]
+  have hle := Finset.card_le_card (Nat.divisors_subset_of_dvd
+    (Nat.ordCompl_pos 2 (Nat.succ_ne_zero (e i))).ne' hd)
+  rw [hcard] at hle
+  change K+1 ≤ (ordCompl[2] (e i+1)).divisors.card at hle
+  exact (show K ≤ (ordCompl[2] (e i+1)).divisors.card-1 by omega).trans
+    (oddpart_succ_exponent_divisor_lower_bound_at_two_pow (e i))
+
+end DyadicExponentPlusOne
+
 end A116473FirstRow
