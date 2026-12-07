@@ -19099,4 +19099,90 @@ theorem exists_rank_with_col_extensions_at_prime_powers {p : ℕ} (hp : p.Prime)
 
 end UnboundedRankPrimePowerPeriods
 
+
+section ClippedSquareSmoothObstruction
+
+private def columnExtendedClippedSquares : Set YoungDiagram :=
+  {μ | ∃ w > 0, ∃ b, μ = extendCol (clippedRectangle w w) b}
+
+private theorem durfeeRank_sq_le_subdiagramCount_of_columnExtendedClippedSquare
+    {μ : YoungDiagram} (hμ : μ ∈ columnExtendedClippedSquares) :
+    durfeeRank μ ^ 2 ≤ subdiagramCount μ := by
+  obtain ⟨w,hw,b,rfl⟩ := hμ
+  rw [durfeeRank_extendCol_clippedSquare hw]
+  let τ := hookDiagram w (w-1) hw
+  have hτ : τ ≤ extendCol (clippedRectangle w w) b := by
+    rintro ⟨i,j⟩ hmem
+    apply mem_extendCol.mpr
+    apply Or.inl
+    apply mem_clippedRectangle.mpr
+    change (i,j) ∈ prependRow w (oneColumn (w-1)) ((oneColumn_width_le _).trans hw) at hmem
+    cases i with
+    | zero =>
+      have hj := mem_prependRow_zero.mp hmem
+      exact ⟨by intro he; have := congrArg Prod.fst he; omega,by omega,by omega⟩
+    | succ i =>
+      obtain ⟨hi,rfl⟩ := mem_oneColumn_iff.mp (mem_prependRow_succ.mp hmem)
+      exact ⟨by intro he; have := congrArg Prod.snd he; omega,by omega,by omega⟩
+  have hc : subdiagramCount τ ≤ subdiagramCount (extendCol (clippedRectangle w w) b) :=
+    Set.ncard_le_ncard (fun ν hν => (show ν ≤ τ from hν).trans hτ) (subdiagrams_finite _)
+  have he := (hookDiagram_moments w (w-1) hw).1
+  rw [Nat.sub_add_cancel hw] at he
+  rw [pow_two]
+  exact (Nat.le_add_left (w*w) 1).trans (he ▸ hc)
+
+private theorem injOn_durfeeRank_columnExtendedClippedSquares (m : ℕ) :
+    Set.InjOn durfeeRank {μ | μ ∈ columnExtendedClippedSquares ∧ subdiagramCount μ = m} := by
+  rintro _ ⟨⟨w,hw,b,rfl⟩,ha⟩ _ ⟨⟨v,hv,c,rfl⟩,hb⟩ he
+  rw [durfeeRank_extendCol_clippedSquare hw,durfeeRank_extendCol_clippedSquare hv] at he
+  subst v
+  rw [subdiagramCount_extendCol] at ha hb
+  have hc := Nat.add_left_cancel (ha.trans hb.symm)
+  have hU : 0 < subdiagramCount (dropFirstCol (clippedRectangle w w)) := count_pos _
+  exact congrArg (extendCol (clippedRectangle w w)) (Nat.eq_of_mul_eq_mul_right hU hc)
+
+private theorem clippedSquare_periodWeight_le :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ m : ℕ, 0 < m →
+      tailFamily_periodWeight columnExtendedClippedSquares m ≤ C * (m:ℝ)^(-1/4:ℝ) := by
+  obtain ⟨C,hC,h⟩ := periodWeight_bound_of_width_encoding 1 4 (by norm_num)
+    (fun m => {μ | μ ∈ columnExtendedClippedSquares ∧ subdiagramCount μ = m})
+    (fun μ _ => durfeeRank μ)
+    (fun m => (subdiagramCount_fiber_finite m).subset fun _ hμ => hμ.2)
+    (fun m _ ha _ hb he => injOn_durfeeRank_columnExtendedClippedSquares m ha hb (congrFun he 0))
+    (by
+      intro m μ hμ
+      simp only [Fin.prod_univ_one, Nat.reduceAdd, pow_one]
+      have hpos : 1 ≤ durfeeRank μ := by
+        obtain ⟨w,hw,b,rfl⟩ := hμ.1
+        rw [durfeeRank_extendCol_clippedSquare hw]
+        exact hw
+      have hsq : durfeeRank μ^2 ≤ m := hμ.2 ▸
+        durfeeRank_sq_le_subdiagramCount_of_columnExtendedClippedSquare hμ.1
+      have hpos' : 1 ≤ (durfeeRank μ:ℝ) := by exact_mod_cast hpos
+      have hsq' : (durfeeRank μ:ℝ)^2 ≤ m := by exact_mod_cast hsq
+      have he : (durfeeRank μ:ℝ)+1 ≤ 2*(durfeeRank μ:ℝ) := by linarith only [hpos']
+      calc
+        _ ≤ (2*(durfeeRank μ:ℝ))^2 := pow_le_pow_left₀ (by positivity) he 2
+        _ ≤ _ := by nlinarith only [hsq'])
+  refine ⟨C,hC,?_⟩
+  intro m hm
+  simpa only [tailFamily_periodWeight,Nat.cast_one,show -(1/((1:ℝ)+1)^2) = -1/4 by norm_num] using h m hm
+
+/-- Even with unbounded Durfee rank, the column-extended clipped squares
+supported on finitely many primes have only finitely many matches on some
+profile in every prescribed congruence class. -/
+theorem exists_profile_finitely_many_columnExtended_clippedSquare_matches
+    (P : Finset ℕ) (hP : ∀ p ∈ P, p.Prime) (d r : ℕ) (hd : 0 < d) :
+    ∃ R : ResidueProfile, R.value d = r % d ∧
+      {μ | (∃ w > 0, ∃ b, μ = extendCol (clippedRectangle w w) b) ∧
+        (subdiagramCount μ).primeFactors ⊆ P ∧ profileMatches R μ}.Finite := by
+  obtain ⟨C,_,hC⟩ := clippedSquare_periodWeight_le
+  let T : Set YoungDiagram := {μ | μ ∈ columnExtendedClippedSquares ∧ (subdiagramCount μ).primeFactors ⊆ P}
+  have hs := summable_smooth_restricted_family columnExtendedClippedSquares P hP C (-1/4) (by norm_num) hC
+  obtain ⟨R,hR,hf⟩ := exists_profile_finitely_many_matches_of_summable_periods_with_residue T d r hd hs
+  refine ⟨R,hR,?_⟩
+  simpa only [T,columnExtendedClippedSquares,Set.mem_ofPred_eq,and_assoc] using hf
+
+end ClippedSquareSmoothObstruction
+
 end A116473FirstRow
