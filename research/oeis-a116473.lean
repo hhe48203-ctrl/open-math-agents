@@ -14787,6 +14787,102 @@ theorem exact_binary_refinement_shift_five (k : ℕ) :
   · rw [show subdiagramCount (extendCol (rectangle 3 4) (17+18*k)) = (5+m)+1*(2*m) by dsimp [m]; omega]
     exact modEq_add_mul_right _ _ _
 
+/-- Integer and half-integer arm ratios of a single frame give the parent and
+one child, using transposition. An even-width row supplies the other child. -/
+theorem exists_exact_binary_refinement_of_half_integral_arm (μ : YoungDiagram)
+    (hμ : 0 < μ.colLen 0) (d U V r B : ℕ)
+    (hW : subdiagramCount (dropFirstCol (dropFirstRow μ)) = 2*d)
+    (hU : subdiagramCount (dropFirstRow μ) = 2*d*U)
+    (hV : subdiagramCount (dropFirstCol μ) = d*(2*V+1))
+    (hC : subdiagramCount μ = r+U*(d*(2*V+1)))
+    (hr : 0 < r) (hcop : (2*d).Coprime (2*r-1)) :
+    ∃ m > B, ∃ bP b₀ b₁ : ℕ,
+      RowProgressionSeed (extendCol μ.transpose bP) m r ∧
+      RowProgressionSeed (extendCol (rectangle (2*r-1) 2) b₀) (2*m) r ∧
+      RowProgressionSeed (extendCol μ b₁) (2*m) (r+m) := by
+  let s := 2*r-1
+  let w := 2*d
+  let v := d*(2*V+1)
+  have hd : 0 < d := by
+    have h := count_pos (dropFirstCol (dropFirstRow μ))
+    omega
+  have hs : 0 < s := by dsimp [s]; omega
+  have hs' : s+1 = 2*r := by dsimp [s]; omega
+  have hodd : (2:ℕ).Coprime s := Nat.coprime_two_left.mpr (by
+    change Odd (2*r-1)
+    exact ⟨r-1,by omega⟩)
+  obtain ⟨b, hb⟩ := exists_linear_modEq (2*v) (2*w) 1 s hs
+    (Nat.coprime_mul_iff_left.mpr ⟨hodd,hcop⟩)
+  let bP := b+(B+U+r+1)*s
+  let m := v+bP*w
+  have hw : 0 < w := by dsimp [w]; omega
+  have hbP : B+U+r+1 ≤ bP :=
+    (Nat.le_mul_of_pos_right _ hs).trans (Nat.le_add_left _ _)
+  have hm : bP ≤ m :=
+    (Nat.le_mul_of_pos_right _ hw).trans (Nat.le_add_left _ _)
+  have hres : 2*m ≡ 1 [MOD s] := by
+    have he : 2*m = ((B+U+r+1)*(2*w))*s + (2*v+b*(2*w)) := by dsimp [m,bP]; ring
+    rw [he,add_comm]
+    exact (modEq_add_mul_right _ _ _).trans hb
+  let b₁ := 2*V+1+2*bP-U
+  have hb₁ : U+b₁ = 2*V+1+2*bP := by omega
+  have hperiod (b' : ℕ) : subdiagramCount (dropFirstRow (extendCol μ b')) = w*(U+b') := by
+    rw [dropFirstRow_extendCol hμ, subdiagramCount_extendCol, hU, hW]
+    dsimp [w]
+    ring
+  have hbase (b' : ℕ) : subdiagramCount (extendCol μ b') = r+v*(U+b') := by
+    rw [subdiagramCount_extendCol, hC, hV]
+    dsimp [v]
+    ring
+  have hpt : 0 < μ.transpose.colLen 0 :=
+    YoungDiagram.mem_iff_lt_colLen.mp (by
+      simpa only [YoungDiagram.mem_transpose,Prod.swap_prod_mk] using
+        (YoungDiagram.mem_iff_lt_colLen.mpr hμ : (0,0) ∈ μ))
+  have htrow : dropFirstRow μ.transpose = (dropFirstCol μ).transpose := by
+    simp only [dropFirstCol,YoungDiagram.transpose_transpose]
+  have htcol : dropFirstCol μ.transpose = (dropFirstRow μ).transpose := by
+    simp only [dropFirstCol,YoungDiagram.transpose_transpose]
+  have htinner : dropFirstCol (dropFirstRow μ.transpose) =
+      (dropFirstCol (dropFirstRow μ)).transpose := by
+    rw [htrow, show dropFirstCol (dropFirstCol μ).transpose =
+      (dropFirstRow (dropFirstCol μ)).transpose by
+        simp only [dropFirstCol,YoungDiagram.transpose_transpose], dropFirstRow_dropFirstCol]
+  have hP : RowProgressionSeed (extendCol μ.transpose bP) m r := by
+    constructor
+    · rw [dropFirstRow_extendCol hpt, subdiagramCount_extendCol, htinner, htrow,
+        subdiagramCount_transpose, subdiagramCount_transpose, hV, hW]
+    · rw [subdiagramCount_extendCol, htcol, subdiagramCount_transpose, subdiagramCount_transpose,
+        hC, hU, show r+U*(d*(2*V+1))+bP*(2*d*U) = r+U*m by dsimp [m,v,w]; ring]
+      exact modEq_add_mul_right _ _ _
+  have h₁ : RowProgressionSeed (extendCol μ b₁) (2*m) (r+m) := by
+    constructor
+    · rw [hperiod,hb₁]
+      dsimp [m,w,v]
+      ring
+    · rw [hbase,hb₁,show r+v*(2*V+1+2*bP) = (r+m)+V*(2*m) by dsimp [m,v,w]; ring]
+      exact modEq_add_mul_right _ _ _
+  have hge : s+1 ≤ 2*m := by omega
+  have hrowmod : s+1 ≡ 2*m [MOD s] := by
+    have he := modEq_add_mul_right 1 1 s
+    rw [one_mul,add_comm 1 s] at he
+    exact he.trans hres.symm
+  obtain ⟨b₀, hb₀⟩ := (Nat.modEq_iff_dvd' hge).mp hrowmod
+  have hb₀' : s+1+b₀*s = 2*m := by
+    change 2*m-(s+1) = s*b₀ at hb₀
+    rw [mul_comm b₀ s,← hb₀,Nat.add_sub_of_le hge]
+  have hpred : s-1+1 = s := Nat.sub_add_cancel hs
+  have hrow := rectangle_column_period (s-1) 1 b₀
+  simp only [hpred,Nat.choose_one_right] at hrow
+  rw [hb₀'] at hrow
+  have hrowbase := rectangle_column_base_scaled (s-1) 1 b₀
+  simp only [hpred,Nat.choose_one_right,hrow,hs'] at hrowbase
+  have h₀ : RowProgressionSeed (extendCol (rectangle s 2) b₀) (2*m) r := by
+    refine ⟨hrow,?_⟩
+    rw [show subdiagramCount (extendCol (rectangle s 2) b₀) = r+r*(2*m) by
+      nlinarith only [hrowbase]]
+    exact modEq_add_mul_right _ _ _
+  exact ⟨m,by omega,bP,b₀,b₁,hP,h₀,h₁⟩
+
 end CompleteRowRefinement
 
 section BinaryRectangleSplits
@@ -15096,6 +15192,39 @@ theorem tendsto_fiber_along_powers_shift_thirty {q : ℕ} (hq : 1 < q) :
   refine ⟨k+3, fun e he => (Nat.le_succ k).trans ?_⟩
   exact subdiagramCount_fiber_ge_of_power_dvd_shift_thirty (pow_pos (by omega) _) hq
     (pow_dvd_pow _ he)
+
+set_option maxRecDepth 10000 in
+/-- A nonrectangular parent and one nonrectangular child give a complete
+binary split at the larger integer shift 627. -/
+theorem exists_exact_binary_refinement_shift_627 (B : ℕ) :
+    ∃ m > B, ∃ bP b₀ b₁ : ℕ,
+      RowProgressionSeed (extendCol (fromRows [12,12,10,8,6,4,2]).transpose bP) m 627 ∧
+      RowProgressionSeed (extendCol (rectangle 1253 2) b₀) (2*m) 627 ∧
+      RowProgressionSeed (extendCol (fromRows [12,12,10,8,6,4,2]) b₁) (2*m) (627+m) := by
+  let μ := fromRows [12,12,10,8,6,4,2]
+  have hμ : 0 < μ.colLen 0 :=
+    YoungDiagram.mem_iff_lt_colLen.mp (YoungDiagram.mem_iff_lt_rowLen.mpr (by
+      simp only [μ,rowLen_fromRows_cons]
+      decide))
+  have hW : subdiagramCount (dropFirstCol (dropFirstRow μ)) = 2*1938 := by
+    dsimp only [μ]
+    rw [dropFirstRow_fromRows_cons (by decide), dropFirstCol_fromRows_map,
+      subdiagramCount_fromRows, ← fastCount_eq]
+    decide +kernel
+  have hU : subdiagramCount (dropFirstRow μ) = 2*1938*2 := by
+    dsimp only [μ]
+    rw [dropFirstRow_fromRows_cons (by decide), subdiagramCount_fromRows, ← fastCount_eq]
+    decide +kernel
+  have hV : subdiagramCount (dropFirstCol μ) = 1938*(2*3+1) := by
+    dsimp only [μ]
+    rw [dropFirstCol_fromRows_map, subdiagramCount_fromRows, ← fastCount_eq]
+    decide +kernel
+  have hC : subdiagramCount μ = 627+2*(1938*(2*3+1)) := by
+    dsimp only [μ]
+    rw [subdiagramCount_fromRows, ← fastCount_eq]
+    decide +kernel
+  exact exists_exact_binary_refinement_of_half_integral_arm μ hμ 1938 2 3 627 B
+    hW hU hV hC (by decide) (by decide)
 
 end BalancedArmExamples
 
