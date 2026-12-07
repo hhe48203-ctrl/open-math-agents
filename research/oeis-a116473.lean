@@ -20085,4 +20085,153 @@ theorem exists_prime_sequence_with_moving_cubic_fibers :
 
 end PrimeMovingCubicFibers
 
+
+section CubicFactorLoads
+
+private theorem cubicArmRepresentation_of_ordered_factors_even
+    {n t x y : ℕ} (hn : 0 < n) (ht : 0 < t) (hEven : Even t) (hx : 1 < x) (hxy : x < y)
+    (hxmod : x ≡ 1 [MOD t]) (hymod : y ≡ 1 [MOD t]) (hf : x*y=t*(2*n-1)+1) :
+    ∃ b c : ℕ, x=t*b+1 ∧ y=t*c+1 ∧ (b,c,t) ∈ cubicArmRepresentations n := by
+  obtain ⟨b,hb⟩ := (Nat.modEq_iff_dvd' hx.le).mp hxmod.symm
+  obtain ⟨c,hc⟩ := (Nat.modEq_iff_dvd' (hx.trans hxy).le).mp hymod.symm
+  have hxb : x=t*b+1 := by omega
+  have hyc : y=t*c+1 := by omega
+  have hbc : b < c := by
+    by_contra! hh
+    have he := Nat.mul_le_mul_left t hh
+    omega
+  have hbpos : 0 < b := by
+    by_contra! he
+    rw [Nat.eq_zero_of_le_zero he,mul_zero,zero_add] at hxb
+    omega
+  have he : 2*n = 1+b+c+b*c*t := by
+    have hcalc : t*(2*n-1)+1 = t*(b+c+b*c*t)+1 := by
+      rw [← hf,hxb,hyc]
+      ring
+    have hcancel := Nat.add_right_cancel hcalc
+    have hh := Nat.eq_of_mul_eq_mul_left ht hcancel
+    omega
+  refine ⟨b,c,hxb,hyc,hbpos,hbc,?_,ht,he⟩
+  obtain ⟨s,hs⟩ := hEven
+  have heven : b*c*t = 2*(b*c*s) := by rw [hs]; ring
+  rw [heven] at he
+  change (b+c)%2=1
+  omega
+
+/-- For even `t`, each nontrivial unit divisor of `t(2n-1)+1` gives a cubic
+representation, with only the order of the two factors forgotten. -/
+theorem cubic_factor_divisors_le_twice_representations {n t : ℕ}
+    (hn : 0 < n) (ht : 0 < t) (hEven : Even t) (S : Finset ℕ)
+    (hS : ∀ d ∈ S, 1 < d ∧ d ∣ t*(2*n-1)+1 ∧
+      d ≡ 1 [MOD t] ∧ 1 < (t*(2*n-1)+1)/d) :
+    S.card ≤ 2*{z ∈ cubicArmRepresentations n | z.2.2=t}.ncard := by
+  classical
+  let Y := t*(2*n-1)+1
+  let T := {z ∈ cubicArmRepresentations n | z.2.2=t}
+  let : Finite T := ((cubicArmRepresentations_finite n).subset fun _ h => h.1).to_subtype
+  let x (d : (S:Set ℕ)) := min d.val (Y/d.val)
+  let y (d : (S:Set ℕ)) := max d.val (Y/d.val)
+  have factors (d : (S:Set ℕ)) : 1 < x d ∧ x d < y d ∧
+      x d ≡ 1 [MOD t] ∧ y d ≡ 1 [MOD t] ∧ x d*y d=Y := by
+    obtain ⟨hd,hy,hmod,hq⟩ := hS _ d.property
+    have hdprod : d.val*(Y/d.val)=Y := Nat.mul_div_cancel' hy
+    have he : Y ≡ 1 [MOD t] := by
+      dsimp only [Y]
+      simpa only [add_comm,mul_comm] using modEq_add_mul_right 1 (2*n-1) t
+    have hh : d.val*(Y/d.val) ≡ 1 [MOD t] := by rw [hdprod]; exact he
+    have hm := (hmod.mul_right (Y/d.val)).symm.trans hh
+    rw [one_mul] at hm
+    have hne : d.val ≠ Y/d.val := by
+      intro hdq
+      have hy' : d.val = t*((d.val-1)/t)+1 := by
+        have hv := (Nat.modEq_iff_dvd' hd.le).mp hmod.symm
+        have hv' := Nat.mul_div_cancel' hv
+        omega
+      have hc : d.val*d.val =Y := (congrArg (d.val*·) hdq).trans hdprod
+      let b := (d.val-1)/t
+      have hE : t*(2*n-1)+1=t*(b+b+b*b*t)+1 := by
+        change Y = _
+        rw [← hc,hy']
+        ring
+      have hN := Nat.eq_of_mul_eq_mul_left ht (Nat.add_right_cancel hE)
+      obtain ⟨u,hu⟩ := hEven
+      have ho : b*b*t=2*(b*b*u) := by rw [hu]; ring
+      rw [ho] at hN
+      omega
+    dsimp only [x,y]
+    rcases lt_or_gt_of_ne hne with h | h
+    · rw [min_eq_left h.le,max_eq_right h.le]
+      exact ⟨hd,h,hmod,hm,hdprod⟩
+    · rw [min_eq_right h.le,max_eq_left h.le,mul_comm (Y/d.val)]
+      exact ⟨hq,h,hm,hmod,hdprod⟩
+  have hex (d : (S:Set ℕ)) : ∃ b c : ℕ, x d=t*b+1 ∧ y d=t*c+1 ∧ (b,c,t) ∈ T := by
+    obtain ⟨hx,hl,hm,hm',hf⟩ := factors d
+    obtain ⟨b,c,hb,hc,he⟩ := cubicArmRepresentation_of_ordered_factors_even hn ht hEven hx hl hm hm' hf
+    exact ⟨b,c,hb,hc,he,rfl⟩
+  choose b c he using hex
+  let f (d : (S:Set ℕ)) : Bool × T :=
+    (decide (d.val ≤ Y/d.val),⟨(b d,c d,t),(he d).2.2⟩)
+  have hf : Function.Injective f := by
+    intro d g heq
+    have hb : b d=b g := congrArg (fun a : Bool × T => a.2.val.1) heq
+    have hc : c d=c g := congrArg (fun a : Bool × T => a.2.val.2.1) heq
+    have hside : decide (d.val ≤ Y/d.val) = decide (g.val ≤ Y/g.val) := congrArg Prod.fst heq
+    have hx : x d=x g := (he d).1.trans (hb ▸ (he g).1.symm)
+    have hy : y d=y g := (he d).2.1.trans (hc ▸ (he g).2.1.symm)
+    apply Subtype.ext
+    by_cases h : d.val ≤ Y/d.val
+    · have hg : g.val ≤ Y/g.val := of_decide_eq_true (hside.symm.trans (decide_eq_true h))
+      simpa only [x,min_eq_left h,min_eq_left hg] using hx
+    · have hg : ¬ g.val ≤ Y/g.val := of_decide_eq_false (hside.symm.trans (decide_eq_false h))
+      simpa only [y,max_eq_left (le_of_not_ge h),max_eq_left (le_of_not_ge hg)] using hy
+  have hBool : Nat.card Bool = 2 := by simp [Nat.card_eq_fintype_card]
+  simpa only [Nat.card_prod,hBool,Nat.card_coe_set_eq,Set.ncard_coe_finset,T] using
+    Nat.card_le_card_of_injective f hf
+
+/-- A value with many prime factors in the even-coefficient linear form
+`t*(2n-1)+1` forces many exact cubic representations of `n`. -/
+theorem cubic_fiber_ge_of_even_linear_form_factor_count {n t K : ℕ}
+    (hn : 0 < n) (ht : 0 < t) (hEven : Even t)
+    (h : t.totient*(2*K)+1 ≤ (t*(2*n-1)+1).primeFactorsList.length) :
+    K ≤ {z ∈ cubicArmRepresentations n | z.2.2=t}.ncard := by
+  classical
+  let Y := t*(2*n-1)+1
+  have hY : 0 < Y := Nat.succ_pos _
+  have hYcop : Y.Coprime t := by
+    exact coprime_of_modEq_right (by
+      dsimp only [Y]
+      simpa only [add_comm,mul_comm] using modEq_add_mul_right 1 (2*n-1) t) (Nat.coprime_one_left _)
+  have hf : ∀ p ∈ Y.primeFactorsList, p.Coprime t := fun p hp =>
+    hYcop.coprime_dvd_left (Nat.dvd_of_mem_primeFactorsList hp)
+  have hfilter : (Y.primeFactorsList.filter (fun p => decide (p.Coprime t))) = Y.primeFactorsList :=
+    List.filter_eq_self.mpr (fun p hp => decide_eq_true (hf p hp))
+  obtain ⟨D,hD,he⟩ := exists_many_unit_divisors_with_large_quotient Y t 2 (2*K) 1
+    hY ht (by decide) (hfilter.symm ▸ h)
+  let S := D.erase 1
+  have hS : 2*K ≤ S.card := by
+    have hz := Finset.pred_card_le_card_erase (s := D) (a := 1)
+    change D.card-1 ≤ S.card at hz
+    omega
+  have hw (d : ℕ) (hd : d ∈ S) : 1<d ∧ d∣Y ∧ d≡1 [MOD t] ∧ 1<Y/d := by
+    obtain ⟨hne,hm⟩ := Finset.mem_erase.mp hd
+    obtain ⟨hp,hd,hm',hq⟩ := he d hm
+    exact ⟨by omega,hd,hm',by omega⟩
+  have hb := cubic_factor_divisors_le_twice_representations hn ht hEven S hw
+  omega
+
+/-- Any small full fiber bounds the number of prime factors of every
+positive even-coefficient form `t*(2n-1)+1`. -/
+theorem even_linear_form_factor_count_lt_of_small_fiber {n t K : ℕ}
+    (hn : 0 < n) (ht : 0 < t) (hEven : Even t)
+    (h : Set.ncard {μ : YoungDiagram | subdiagramCount μ = n} < K) :
+    (t*(2*n-1)+1).primeFactorsList.length < t.totient*(2*K)+1 := by
+  by_contra! hlarge
+  have hsub : {z ∈ cubicArmRepresentations n | z.2.2=t} ⊆ cubicArmRepresentations n :=
+    fun _ hz => hz.1
+  have hcount := (Set.ncard_le_ncard hsub (cubicArmRepresentations_finite n)).trans
+    (ncard_cubic_arm_representations_le n)
+  exact h.not_ge ((cubic_fiber_ge_of_even_linear_form_factor_count hn ht hEven hlarge).trans hcount)
+
+end CubicFactorLoads
+
 end A116473FirstRow
