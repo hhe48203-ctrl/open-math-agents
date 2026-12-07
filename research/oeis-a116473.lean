@@ -20985,6 +20985,24 @@ theorem exists_large_coprime_mersenne_divisor (S : Set ℕ)
   exists_large_coprime_power_sub_one_divisor (by decide : 1 < (2:ℕ)) S hdown hS hw B
 
 open Filter in
+private theorem infinite_eventual_unit_periods {ι : Type*} {l : Filter ι} {f : ι → ℕ} {z : ℕ}
+    (hz : 0 < z)
+    (h : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ m.Coprime (2*z-1) ∧
+      ∀ᶠ i in l, f i ≡ z [MOD m]) :
+    {q : ℕ | 1 < q ∧ q ≡ 1 [MOD 2*z-1] ∧ ∀ᶠ i in l, f i ≡ z [MOD q]}.Infinite := by
+  let D : Set ℕ := {m | ∀ᶠ i in l, f i ≡ z [MOD m]}
+  have hD1 : 1 ∈ D := Filter.Eventually.of_forall (fun _ => Nat.modEq_one)
+  have hDl {a b : ℕ} (ha : a ∈ D) (hb : b ∈ D) : a.lcm b ∈ D :=
+    (ha.and hb).mono fun _ h => Nat.mod_lcm h.1 h.2
+  have hDd {a b : ℕ} (ha : a ∣ b) (hb : b ∈ D) : a ∈ D :=
+    hb.mono fun _ hb => hb.of_dvd ha
+  intro hfin
+  obtain ⟨B,hB⟩ := hfin.bddAbove
+  obtain ⟨q,hq,hq1,hone,hmem⟩ :=
+    unbounded_divisor_family_period_one D (2*z-1) B (by omega) hD1 hDl hDd h
+  exact hq.not_ge (hB ⟨hq1,hone,hmem⟩)
+
+open Filter in
 /-- Eventual agreement with a positive integer on unbounded moduli coprime
 to its hook width forces growth of exact counting fibers. -/
 theorem tendsto_fiber_of_unbounded_eventual_positive_agreement
@@ -20993,18 +21011,11 @@ theorem tendsto_fiber_of_unbounded_eventual_positive_agreement
     (h : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ m.Coprime (2*z-1) ∧
       ∀ᶠ i in l, f i ≡ z [MOD m]) :
     Tendsto (fun i => Set.ncard {μ : YoungDiagram | subdiagramCount μ = f i}) l atTop := by
-  let D : Set ℕ := {m | ∀ᶠ i in l, f i ≡ z [MOD m]}
-  have hD1 : 1 ∈ D := Filter.Eventually.of_forall (fun _ => Nat.modEq_one)
-  have hDl {a b : ℕ} (ha : a ∈ D) (hb : b ∈ D) : a.lcm b ∈ D :=
-    (ha.and hb).mono fun _ h => Nat.mod_lcm h.1 h.2
-  have hDd {a b : ℕ} (ha : a ∣ b) (hb : b ∈ D) : a ∈ D :=
-    hb.mono fun _ hb => hb.of_dvd ha
   let s : Set YoungDiagram := {μ | ∀ᶠ i in l, tailMatches μ (f i)}
   have hs : s.Infinite := by
     intro hfin
     obtain ⟨B,hB⟩ := (hfin.image subdiagramCount).bddAbove
-    obtain ⟨m,hm,hm1,hone,hmem⟩ :=
-      unbounded_divisor_family_period_one D (2*z-1) B (by omega) hD1 hDl hDd h
+    obtain ⟨m,⟨hm1,hone,hmem⟩,hm⟩ := (infinite_eventual_unit_periods hz h).exists_gt B
     have hd := (Nat.modEq_iff_dvd' hm1.le).mp hone.symm
     let R := integerResidueProfile (z:ℤ)
     have hR : R.value m = z%m := by
@@ -21030,19 +21041,16 @@ private theorem pow_modEq_of_exponent_modEq {a u v m q : ℕ} (ha : 1 < a)
   exact (hpow u).trans ((show u % m=v % m from hr) ▸ (hpow v).symm)
 
 open Filter in
-/-- A growing affine function of a power of a fixed base has growing exact fibers
-if its exponents eventually agree with a fixed nonnegative exponent at
-unbounded moduli and the corresponding affine value is positive. -/
-theorem tendsto_fiber_of_affine_exponent_agreement
+private theorem unbounded_eventual_agreement_of_affine_exponent_agreement
     {ι : Type*} {l : Filter ι} {e f : ι → ℕ} {a r A b c z : ℕ}
-    (ha : 1 < a) (hz : 0 < z) (hz' : z+c=A*a^r+b) (hf : Tendsto f l atTop)
+    (ha : 1 < a) (hz : 0 < z) (hz' : z+c=A*a^r+b)
     (hshape : ∀ᶠ i in l, f i+c=A*a^(e i)+b)
     (hagr : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ ∀ᶠ i in l, e i ≡ r [MOD m]) :
-    Tendsto (fun i => Set.ncard {μ : YoungDiagram | subdiagramCount μ = f i}) l atTop := by
+    ∀ B : ℕ, ∃ m : ℕ, B < m ∧ m.Coprime (2*z-1) ∧
+      ∀ᶠ i in l, f i ≡ z [MOD m] := by
   let S : Set ℕ := {m | ∀ᶠ i in l, e i ≡ r [MOD m]}
   have hdown {d m : ℕ} (hd : d ∣ m) (hm : m ∈ S) : d ∈ S :=
     hm.mono fun _ h => h.of_dvd hd
-  apply tendsto_fiber_of_unbounded_eventual_positive_agreement hz hf
   intro B
   obtain ⟨m,hm,_,q,hq,hcop,hdiv⟩ := exists_large_coprime_power_sub_one_divisor ha
     S hdown (fun B => let ⟨m,hB,he⟩ := hagr B; ⟨m,he,hB⟩) (by omega : 0 < 2*z-1) B
@@ -21051,6 +21059,19 @@ theorem tendsto_fiber_of_affine_exponent_agreement
   have hmod := ((pow_modEq_of_exponent_modEq ha he hdiv).mul_left A).add_right b
   rw [← hs, ← hz'] at hmod
   exact Nat.ModEq.add_right_cancel' c hmod
+
+open Filter in
+/-- A growing affine function of a power of a fixed base has growing exact fibers
+if its exponents eventually agree with a fixed nonnegative exponent at
+unbounded moduli and the corresponding affine value is positive. -/
+theorem tendsto_fiber_of_affine_exponent_agreement
+    {ι : Type*} {l : Filter ι} {e f : ι → ℕ} {a r A b c z : ℕ}
+    (ha : 1 < a) (hz : 0 < z) (hz' : z+c=A*a^r+b) (hf : Tendsto f l atTop)
+    (hshape : ∀ᶠ i in l, f i+c=A*a^(e i)+b)
+    (hagr : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ ∀ᶠ i in l, e i ≡ r [MOD m]) :
+    Tendsto (fun i => Set.ncard {μ : YoungDiagram | subdiagramCount μ = f i}) l atTop :=
+  tendsto_fiber_of_unbounded_eventual_positive_agreement hz hf
+    (unbounded_eventual_agreement_of_affine_exponent_agreement ha hz hz' hshape hagr)
 
 open Filter in
 /-- The binary case of the affine exponent agreement criterion. -/
@@ -21101,5 +21122,176 @@ theorem two_power_fiber_ge_on_local_exponent_class {p : ℕ} (hp : 1 < p) (r K :
   exact ((tendsto_atTop.mp hge K).exists).elim fun i hi => (hk i).not_ge hi
 
 end MersenneLift
+
+section CubicDivisorInput
+
+/-- Each compatible center and unit period yields one exact cubic witness
+when the minimal width fits the target. -/
+theorem card_le_cubicArmRepresentations_of_unit_periods
+    {n : ℕ} (S : Finset (ℕ × ℕ))
+    (hS : ∀ u ∈ S, 0 < u.1 ∧ 1 < u.2 ∧ u.1*(u.2+1) ≤ n ∧ n ≡ u.1 [MOD u.2] ∧
+      u.2 ≡ 1 [MOD 2*u.1-1]) :
+    S.card ≤ (cubicArmRepresentations n).ncard := by
+  classical
+  have hex (u : (S : Set (ℕ × ℕ))) :
+      ∃ c t : ℕ, u.val.2 = (2*u.val.1-1)*t+1 ∧
+        (2*u.val.1-1,c,t) ∈ cubicArmRepresentations n := by
+    obtain ⟨hz,hq,hsize,hmodN,hmod⟩ := hS _ u.property
+    let z := u.val.1
+    let q := u.val.2
+    let b := 2*z-1
+    have hzle : z ≤ n :=
+      (Nat.le_mul_of_pos_right _ (Nat.succ_pos _)).trans hsize
+    obtain ⟨k,hk⟩ := (Nat.modEq_iff_dvd' hzle).mp hmodN.symm
+    change n-z=q*k at hk
+    have hqk : q*z ≤ q*k := by
+      change z*(q+1) ≤ n at hsize
+      rw [Nat.mul_add,mul_one,mul_comm z q] at hsize
+      omega
+    have hzk : z ≤ k := Nat.le_of_mul_le_mul_left hqk (by omega : 0 < q)
+    obtain ⟨t,ht⟩ := (Nat.modEq_iff_dvd' hq.le).mp hmod.symm
+    change q-1=b*t at ht
+    have hqt : q=b*t+1 := by omega
+    have htp : 0 < t := by
+      by_contra! h
+      rw [Nat.eq_zero_of_le_zero h,mul_zero,zero_add] at hqt
+      exact hq.ne' hqt
+    let c := 2*k
+    have hbc : b < c := by
+      dsimp only [b,c]
+      omega
+    have hp : (b+c)%2=1 := by
+      have hb : b=2*(z-1)+1 := by dsimp only [b]; omega
+      rw [hb]
+      dsimp only [c]
+      omega
+    have heq : 2*n = 1+b+c+b*c*t := by
+      have hh : n=z+q*k := by omega
+      have hb : 1+b=2*z := by dsimp only [b]; omega
+      rw [hh,hqt]
+      dsimp only [c]
+      rw [show 1+b+2*k+b*(2*k)*t = (1+b)+(2*k+b*(2*k)*t) by ring, hb]
+      ring
+    exact ⟨c,t,hqt,by dsimp only [b]; omega,hbc,hp,htp,heq⟩
+  choose c t he using hex
+  let f (u : (S : Set (ℕ × ℕ))) : cubicArmRepresentations n :=
+    ⟨(2*u.val.1-1,c u,t u),(he u).2⟩
+  have hf : Function.Injective f := by
+    intro u v huv
+    have hb : 2*u.val.1-1 = 2*v.val.1-1 :=
+      congrArg (fun z : cubicArmRepresentations n => z.val.1) huv
+    have ht : t u=t v := congrArg (fun z : cubicArmRepresentations n => z.val.2.2) huv
+    have hz : u.val.1=v.val.1 := by omega
+    have hq : u.val.2=v.val.2 := (he u).1.trans (by rw [hb,ht,← (he v).1])
+    exact Subtype.ext (Prod.ext hz hq)
+  let : Finite (cubicArmRepresentations n) := (cubicArmRepresentations_finite n).to_subtype
+  simpa only [Nat.card_coe_set_eq,Set.ncard_coe_finset] using Nat.card_le_card_of_injective f hf
+
+/-- Shifted quotients of divisors of the target give pointwise cubic witnesses. -/
+theorem card_le_cubicArmRepresentations_of_shifted_input_divisors
+    {n : ℕ} (S : Finset (ℕ × ℕ))
+    (hS : ∀ u ∈ S, 0 < u.1 ∧ u.1 ∣ n ∧ 1 < u.2 ∧ 1 < n/u.1 ∧ u.2 ∣ n/u.1-1 ∧
+      u.2 ≡ 1 [MOD 2*u.1-1]) :
+    S.card ≤ (cubicArmRepresentations n).ncard := by
+  apply card_le_cubicArmRepresentations_of_unit_periods S
+  rintro ⟨z,q⟩ h
+  obtain ⟨hz,hdz,hq,hXpos,hdiv,hm⟩ := hS (z,q) h
+  change z ∣ n at hdz
+  change 1 < q at hq
+  change 1 < n/z at hXpos
+  change q ∣ n/z-1 at hdiv
+  have hN : n=z*(n/z) := (Nat.mul_div_cancel' hdz).symm
+  have hqle : q ≤ n/z-1 := Nat.le_of_dvd (by omega) hdiv
+  have hs : z*(q+1) ≤ n := by
+    rw [hN]
+    exact Nat.mul_le_mul_left _ (by omega)
+  have hv : n/z ≡ 1 [MOD q] := (Nat.modEq_iff_dvd' hXpos.le).mpr hdiv |>.symm
+  have hn : n ≡ z [MOD q] := by
+    have h := hv.mul_left z
+    rwa [← hN,mul_one] at h
+  exact ⟨hz,hq,hs,hn,hm⟩
+
+/-- The small exponential data indexing a group of exact cubic witnesses
+at the target `2^e`. -/
+def dyadicShiftedExponentDivisors (e r : ℕ) : Finset ℕ :=
+  ((2^(e-r)-1).divisors.erase 1).filter fun q => q ≡ 1 [MOD 2^(r+1)-1]
+
+/-- Each exponent shift contributes its eligible divisors to the same exact
+dyadic fiber, with no requirement that the tail periods be below its square root. -/
+theorem dyadic_shifted_exponent_divisor_sum_le_cubic (e : ℕ) :
+    (∑ r ∈ Finset.range e, (dyadicShiftedExponentDivisors e r).card) ≤
+      (cubicArmRepresentations (2^e)).ncard := by
+  classical
+  let U := (Finset.range e).sigma (dyadicShiftedExponentDivisors e)
+  let F : (Σ _ : ℕ, ℕ) ↪ (ℕ × ℕ) :=
+    { toFun := fun p => (2^p.1,p.2)
+      inj' := by
+        rintro ⟨r,q⟩ ⟨s,v⟩ h
+        have hr := Nat.pow_right_injective (by decide : 1 < (2:ℕ)) (congrArg Prod.fst h)
+        have hq := congrArg Prod.snd h
+        cases hr
+        cases hq
+        rfl }
+  have hc := card_le_cubicArmRepresentations_of_shifted_input_divisors (n := 2^e) (U.map F) (by
+      intro v hv
+      obtain ⟨⟨r,q⟩,hu,rfl⟩ := Finset.mem_map.mp hv
+      obtain ⟨hr,hq⟩ := Finset.mem_sigma.mp hu
+      change r ∈ Finset.range e at hr
+      change q ∈ dyadicShiftedExponentDivisors e r at hq
+      have hre := Finset.mem_range.mp hr
+      obtain ⟨hqm,heq⟩ := Finset.mem_filter.mp hq
+      obtain ⟨hqne,hqmem⟩ := Finset.mem_erase.mp hqm
+      have hp := Nat.pos_of_mem_divisors hqmem
+      have hX : (2:ℕ)^e/(2^r) = 2^(e-r) := by
+        conv_lhs => rw [show e=r+(e-r) by omega,pow_add]
+        rw [Nat.mul_div_cancel_left _ (by positivity)]
+      have hpow : 1 < (2:ℕ)^(e-r) := one_lt_pow₀ (by decide) (by omega)
+      change 0 < (2:ℕ)^r ∧ 2^r ∣ 2^e ∧ 1 < q ∧
+        1 < 2^e/2^r ∧ q ∣ 2^e/2^r-1 ∧ q ≡ 1 [MOD 2*2^r-1]
+      refine ⟨by positivity,Nat.pow_dvd_pow 2 hre.le,by omega,hX.symm ▸ hpow,?_,?_⟩
+      · rw [hX]
+        exact Nat.dvd_of_mem_divisors hqmem
+      · simpa only [pow_succ'] using heq)
+  simpa only [Finset.card_map,U,Finset.card_sigma] using hc
+
+open Filter in
+/-- Unbounded eventual agreement at a positive integer center forces growth
+inside the cubic family itself. -/
+theorem tendsto_cubicArmRepresentations_of_unbounded_eventual_positive_agreement
+    {ι : Type*} {l : Filter ι} {f : ι → ℕ} {z : ℕ}
+    (hz : 0 < z) (hf : Tendsto f l atTop)
+    (h : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ m.Coprime (2*z-1) ∧
+      ∀ᶠ i in l, f i ≡ z [MOD m]) :
+    Tendsto (fun i => (cubicArmRepresentations (f i)).ncard) l atTop := by
+  classical
+  apply tendsto_atTop.mpr
+  intro K
+  obtain ⟨S,hS,hcard⟩ := (infinite_eventual_unit_periods hz h).exists_subset_card_eq K
+  let g : ℕ ↪ ℕ × ℕ := ⟨fun q => (z,q), fun _ _ h => congrArg Prod.snd h⟩
+  have hsize : ∀ᶠ i in l, z*(S.sup id+1) ≤ f i := (tendsto_atTop.mp hf) _
+  have hm : ∀ᶠ i in l, ∀ q ∈ S, f i ≡ z [MOD q] :=
+    (eventually_all_finset S).mpr fun q hq => (hS hq).2.2
+  filter_upwards [hsize,hm] with i hi hs
+  have hc := card_le_cubicArmRepresentations_of_unit_periods (n := f i) (S.map g) (by
+    intro u hu
+    obtain ⟨q,hq,rfl⟩ := Finset.mem_map.mp hu
+    obtain ⟨hq1,hone,_⟩ := hS hq
+    have hle : q ≤ S.sup id := Finset.le_sup (f := id) hq
+    exact ⟨hz,hq1,(Nat.mul_le_mul_left z (Nat.succ_le_succ hle)).trans hi,hs _ hq,hone⟩)
+  simpa only [Finset.card_map,hcard] using hc
+
+open Filter in
+/-- The affine exponent agreement criterion gives divergence of the cubic
+representation count without using other diagram families. -/
+theorem tendsto_cubicArmRepresentations_of_affine_exponent_agreement
+    {ι : Type*} {l : Filter ι} {e f : ι → ℕ} {a r A b c z : ℕ}
+    (ha : 1 < a) (hz : 0 < z) (hz' : z+c=A*a^r+b) (hf : Tendsto f l atTop)
+    (hshape : ∀ᶠ i in l, f i+c=A*a^(e i)+b)
+    (hagr : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ ∀ᶠ i in l, e i ≡ r [MOD m]) :
+    Tendsto (fun i => (cubicArmRepresentations (f i)).ncard) l atTop :=
+  tendsto_cubicArmRepresentations_of_unbounded_eventual_positive_agreement hz hf
+    (unbounded_eventual_agreement_of_affine_exponent_agreement ha hz hz' hshape hagr)
+
+end CubicDivisorInput
 
 end A116473FirstRow
