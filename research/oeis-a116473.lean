@@ -17520,6 +17520,162 @@ theorem height_le_factorial_of_rectangular_power_period {p k w h d e a : ℕ}
 
 end RectangularPrimaryPeriods
 
+section RectangularShiftedPowers
+
+/-- A large power dividing a shifted, scaled count can be distributed between
+the two arms of a width-two rectangle, giving a pointwise lower bound. -/
+theorem rectangle_width_two_fiber_ge_of_power {g p j F M n : ℕ}
+    (hg : 2 ≤ g) (hp : 1 < p) (hP : p ≡ 1 [MOD 3*(2*g-1)])
+    (hF : 0 < F) (hFmod : F ≡ 2 [MOD 2*g-1])
+    (hM : 2*g+1 ≤ M) (hMmod : M ≡ 2*g+1 [MOD 3])
+    (hn : 3*n = g*(2*g+1+F*M*p^j)) :
+    j ≤ Set.ncard {ν : YoungDiagram | subdiagramCount ν = n ∧
+      dropFirstCol (dropFirstRow ν) = rectangle 2 (2*g-2)} := by
+  let h := 2*g-2
+  let d := h+1
+  let s := 2+h+1
+  have hh : h+2=2*g := by dsimp only [h]; omega
+  have hd : d=2*g-1 := by dsimp only [d]; omega
+  have hs : s=2*g+1 := by dsimp only [s]; omega
+  have hs' : s=2+d := by dsimp only [s,d]; omega
+  have hP₃ : p ≡ 1 [MOD 3] := hP.of_dvd (dvd_mul_right _ _)
+  have hPd : p ≡ 1 [MOD d] := hP.of_dvd (by rw [hd]; exact dvd_mul_left _ _)
+  have hp₀ : 0 < p := by omega
+  have hpD : 3*d ≤ p-1 := by
+    rw [hd]
+    exact Nat.le_of_dvd (by omega) ((Nat.modEq_iff_dvd' hp.le).mp hP.symm)
+  let X (t : Fin j) := M*p^(j-(t.val+1))
+  let Y (t : Fin j) := F*p^(t.val+1)
+  have hab (t : Fin j) : ∃ a b : ℕ, Y t = s+d*a ∧ X t = s+3*b := by
+    have hX : X t ≡ s [MOD 3] := by
+      have hm := (hP₃.pow (j-(t.val+1))).mul_left M
+      exact (by simpa only [X,one_pow,mul_one] using hm : X t ≡ M [MOD 3]).trans (hs.symm ▸ hMmod)
+    have hY : Y t ≡ s [MOD d] := by
+      have hm := (hPd.pow (t.val+1)).mul_left F
+      have hv : s ≡ 2 [MOD d] := by
+        rw [hs']
+        simpa only [one_mul] using modEq_add_mul_right 2 1 d
+      have hFmod' : F ≡ 2 [MOD d] := hd.symm ▸ hFmod
+      exact ((by simpa only [Y,one_pow,mul_one] using hm : Y t ≡ F [MOD d]).trans hFmod').trans hv.symm
+    have hleX : s ≤ X t := (hs.symm ▸ hM).trans (Nat.le_mul_of_pos_right _ (pow_pos hp₀ _))
+    have hleY : s ≤ Y t := by
+      have he : p ≤ p^(t.val+1) := by
+        simpa only [pow_one] using Nat.pow_le_pow_right hp₀ (by omega : 1 ≤ t.val+1)
+      have hsP : s ≤ p := by dsimp only [d] at hpD; dsimp only [s]; omega
+      exact hsP.trans (he.trans (Nat.le_mul_of_pos_left _ hF))
+    obtain ⟨a,ha⟩ := (Nat.modEq_iff_dvd' hleY).mp hY.symm
+    obtain ⟨b,hb⟩ := (Nat.modEq_iff_dvd' hleX).mp hX.symm
+    exact ⟨a,b,by omega,by omega⟩
+  choose a b he using hab
+  let μ := rectangle 3 (h+1)
+  have hμ : 0 < μ.colLen 0 := by
+    change 0 < (fromRows (List.replicate (h+1) 3)).colLen 0
+    rw [colLen_replicated_rows _ _ (by decide)]
+    exact Nat.succ_pos _
+  have hδ : dropFirstCol (dropFirstRow μ) = rectangle 2 h := by
+    change dropFirstCol (dropFirstRow (fromRows (List.replicate (h+1) (2+1)))) = _
+    rw [dropFirstRow_replicate,dropFirstCol_replicate]
+    rfl
+  have hW : (2+h).choose h = g*d := by
+    rw [← Nat.choose_symm_add (a:=2) (b:=h),add_comm 2 h,hh,mul_comm 2 g,
+      Nat.choose_mul_right (by decide : 2 ≠ 0),Nat.choose_one_right]
+    congr 1
+    omega
+  let N (t : Fin j) := extendRow (extendCol μ (b t)) (a t)
+  have hcount (t : Fin j) : subdiagramCount (N t) = n := by
+    have hprod : X t*Y t=F*M*p^j := by
+      calc
+        _ = (F*M)*(p^(j-(t.val+1))*p^(t.val+1)) := by dsimp only [X,Y]; ring
+        _ = _ := by rw [← pow_add,Nat.sub_add_cancel (Nat.succ_le_of_lt t.isLt)]
+    have hc := rectangular_arm_count 2 h (a t) (b t)
+    change 3*d*subdiagramCount (N t) = (2+h).choose h *
+      ((s+3*b t)*(s+d*a t)+s) at hc
+    rw [hW,← (he t).1,← (he t).2,hprod] at hc
+    have hC : d*(3*subdiagramCount (N t)) = d*(3*n) := by
+      calc
+        _ = 3*d*subdiagramCount (N t) := by ring
+        _ = g*d*(F*M*p^j+s) := hc
+        _ = d*(3*n) := by rw [hn,← hs]; ring
+    exact Nat.eq_of_mul_eq_mul_left (by decide : 0 < 3)
+      (Nat.eq_of_mul_eq_mul_left (by dsimp only [d]; omega) hC)
+  let T : Set YoungDiagram := {ν | subdiagramCount ν = n ∧
+    dropFirstCol (dropFirstRow ν) = rectangle 2 h}
+  let : Finite T := ((subdiagramCount_fiber_finite n).subset (fun _ hz => hz.1)).to_subtype
+  let f (t : Fin j) : T := ⟨N t,hcount t,(dropFirstCol_dropFirstRow_extend_arms μ hμ _ _).trans hδ⟩
+  have hf : Function.Injective f := by
+    intro x y hxy
+    have ho := congrArg (fun ν : T => ν.val.rowLen 0) hxy
+    change (N x).rowLen 0 = (N y).rowLen 0 at ho
+    dsimp only [N] at ho
+    rw [rowLen_extend_arms μ hμ _ _,rowLen_extend_arms μ hμ _ _] at ho
+    have heq : a x = a y := Nat.add_left_cancel ho
+    have hy : Y x = Y y := by rw [(he x).1,(he y).1,heq]
+    dsimp only [Y] at hy
+    exact Fin.ext (Nat.add_right_cancel (Nat.pow_right_injective hp
+      (Nat.eq_of_mul_eq_mul_left hF hy)))
+  have hle := Nat.card_le_card_of_injective f hf
+  rwa [Nat.card_fin,Nat.card_coe_set_eq] at hle
+
+/-- A single explicit count for each pair of parameters has at least `j`
+different diagrams, all with the same prescribed width-two interior. -/
+theorem rectangle_width_two_fiber_ge_on_explicit_counts (g j : ℕ) (hg : 2 ≤ g) :
+    let p := 1+3*(2*g-1)
+    let n := (g*(2*g+1)*(1+2*p^j))/3
+    j ≤ Set.ncard {ν : YoungDiagram | subdiagramCount ν = n ∧
+      dropFirstCol (dropFirstRow ν) = rectangle 2 (2*g-2)} := by
+  intro p n
+  have hp : 1 < p := by dsimp only [p]; omega
+  have hP : p ≡ 1 [MOD 3*(2*g-1)] := by
+    simpa only [p,one_mul] using modEq_add_mul_right 1 1 (3*(2*g-1))
+  have h₃ : p^j ≡ 1 [MOD 3] := by
+    simpa only [one_pow] using (hP.of_dvd (dvd_mul_right _ _)).pow j
+  have hdiv : 3 ∣ 1+2*p^j :=
+    Nat.modEq_zero_iff_dvd.mp (((h₃.mul_left 2).add_left 1).trans (by decide))
+  have hn : 3*n = g*(2*g+1+2*(2*g+1)*p^j) := by
+    dsimp only [n]
+    rw [Nat.mul_div_cancel' (hdiv.trans (dvd_mul_left _ _))]
+    ring
+  exact rectangle_width_two_fiber_ge_of_power hg hp hP (by decide) (Nat.ModEq.refl _)
+    le_rfl (Nat.ModEq.refl _) hn
+
+
+/-- Arbitrarily large primes congruent to two modulo three have arbitrarily
+many exact witnesses with interior the two-by-four rectangle. -/
+theorem exists_prime_with_many_width_two_diagrams (j B : ℕ) :
+    ∃ n > B, n.Prime ∧ n ≡ 2 [MOD 3] ∧
+      j ≤ Set.ncard {ν : YoungDiagram | subdiagramCount ν = n ∧
+        dropFirstCol (dropFirstRow ν) = rectangle 2 4} := by
+  let Q := 22*16^j
+  let a := 7+7*Q
+  have hQ : 0 < Q := Nat.mul_pos (by decide) (pow_pos (by decide) _)
+  have hQ₃ : Q ≡ 1 [MOD 3] := by
+    have hq : Q ≡ 22 [MOD 3] := by
+      simpa only [Q,one_pow,mul_one] using ((by decide : (16:ℕ) ≡ 1 [MOD 3]).pow j).mul_left 22
+    exact hq.trans (by decide)
+  have ha₃ : a ≡ 2 [MOD 3] := ((hQ₃.mul_left 7).add_left 7).trans (by decide)
+  have haQ : a ≡ 7 [MOD Q] := by
+    exact modEq_add_mul_right 7 7 Q
+  have h7Q : (7:ℕ).Coprime Q :=
+    Nat.coprime_mul_iff_right.mpr ⟨by decide,(by decide : Nat.Coprime 7 16).pow_right _⟩
+  have hcop : a.Coprime (3*Q) := Nat.coprime_mul_iff_right.mpr
+    ⟨coprime_of_modEq_right ha₃ (by decide),coprime_of_modEq_right haQ h7Q⟩
+  obtain ⟨n,hn,hprime,hnmod⟩ := Nat.forall_exists_prime_gt_and_modEq (max B a)
+    (Nat.mul_pos (by decide) hQ).ne' hcop
+  obtain ⟨t,ht⟩ := (Nat.modEq_iff_dvd' (le_max_right _ _ |>.trans hn.le)).mp hnmod.symm
+  let M := 7+t*3
+  have hM : 7 ≤ M := Nat.le_add_right _ _
+  have hMmod : M ≡ 7 [MOD 3] := modEq_add_mul_right 7 t 3
+  have he : 3*n = 3*(2*3+1+22*M*16^j) := by
+    have hn' : n = a+(3*Q)*t := by omega
+    rw [hn']
+    dsimp only [a,Q,M]
+    ring
+  refine ⟨n,(le_max_left _ _).trans_lt hn,hprime,(hnmod.of_mul_right Q).trans ha₃,?_⟩
+  exact rectangle_width_two_fiber_ge_of_power (g := 3) (p := 16) (F := 22)
+    (by decide) (by decide) (by decide) (by decide) (by decide) (by simpa only using hM) hMmod he
+
+end RectangularShiftedPowers
+
 section BinaryRectangleSplits
 
 private theorem six_mul_choose_three (w : ℕ) :
