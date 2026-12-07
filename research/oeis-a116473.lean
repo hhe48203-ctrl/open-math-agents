@@ -18504,4 +18504,302 @@ theorem fourteen_le_subdiagramCount_fiber_seven_mod_twentyone {n : ℕ}
 
 end FiveLevelCover
 
+
+section DyadicHookPeriods
+
+private theorem hookDiagram_transpose (w h : ℕ) (hw : 1 ≤ w) :
+    (hookDiagram w h hw).transpose = hookDiagram (h+1) (w-1) (by omega) := by
+  apply SetLike.ext
+  rintro ⟨i,j⟩
+  rw [YoungDiagram.mem_transpose, Prod.swap_prod_mk]
+  cases i <;> cases j <;> simp [hookDiagram, mem_oneColumn_iff] <;> omega
+
+private theorem rowColumnMoment_hook (w h : ℕ) (hw : 1 ≤ w) :
+    4 * rowColumnMoment (hookDiagram w h hw) = w*(w+1)*(h+1)*(h+2) := by
+  classical
+  let σ := oneColumn h
+  let μ := hookDiagram w h hw
+  let capSub (k : Fin (w+1)) := Set.Iic (capWidth k.val σ)
+  let : Fintype (Set.Iic μ) := (subdiagrams_finite _).fintype
+  let (k : Fin (w+1)) : Fintype (capSub k) := (subdiagrams_finite _).fintype
+  let E : Set.Iic μ ≃ Σ k, capSub k :=
+    subdiagrams_prependRow_equiv σ ((oneColumn_width_le h).trans hw)
+  let f (ν : Set.Iic μ) := ν.val.rowLen 0 * ν.val.colLen 0
+  let g (p : Σ k, capSub k) := p.1.val * (p.2.val.colLen 0 + 1)
+  let A := firstRowSum σ.transpose + subdiagramCount σ
+  have hsum : rowColumnMoment μ = (∑ k ∈ Finset.range (w+1), k) * A := by
+    calc
+      _ = ∑ ν : Set.Iic μ, f ν :=
+        Finset.sum_subtype _ (fun _ => mem_subdiagramFinset) _
+      _ = ∑ p : Σ k, capSub k, g p := by
+        refine (Fintype.sum_equiv E.symm g f ?_).symm
+        intro p
+        let hp := (le_capWidth_iff.mp p.2.property).2
+        change p.1.val * (p.2.val.colLen 0 + 1) =
+          (prependRow p.1.val p.2.val hp).rowLen 0 * (prependRow p.1.val p.2.val hp).colLen 0
+        rw [rowLen_prependRow]
+        by_cases hk : p.1.val = 0
+        · simp [hk]
+        · rw [mixedMoment_colLen_prependRow _ _ (Nat.pos_of_ne_zero hk)]
+      _ = ∑ k ∈ Finset.range (w+1), ∑ ν ∈ subdiagramFinset (capWidth k σ), k * (ν.colLen 0 + 1) := by
+        rw [Fintype.sum_sigma g, ← Fin.sum_univ_eq_sum_range]
+        apply Finset.sum_congr rfl
+        intro k _
+        exact (Finset.sum_subtype (subdiagramFinset (capWidth k.val σ))
+          (fun _ => mem_subdiagramFinset) (fun ν : YoungDiagram => k.val * (ν.colLen 0 + 1))).symm
+      _ = ∑ k ∈ Finset.range (w+1), k * A := by
+        apply Finset.sum_congr rfl
+        intro k _
+        cases k with
+        | zero => simp
+        | succ k =>
+          rw [capWidth_eq_self ((oneColumn_width_le h).trans (Nat.succ_le_succ (Nat.zero_le k))),
+            ← Finset.mul_sum]
+          dsimp only [A]
+          rw [firstRowSum_transpose, Finset.sum_add_distrib, Finset.sum_const,
+            nsmul_eq_mul, mul_one, card_subdiagramFinset] <;> rfl
+      _ = _ := by rw [Finset.sum_mul]
+  have ht : 2 * firstRowSum σ.transpose = h * (h + 1) := by
+    rw [show σ.transpose = fromRows [h] by simp [σ, oneColumn], fromRows, firstRowSum_prependRow]
+    simp only [fromRows, capWidth_bot, subdiagramCount_bot, mul_one, mul_comm 2]
+    rw [Finset.sum_range_id_mul_two]
+    simp only [Nat.add_sub_cancel, mul_comm]
+  have hA : 2*A = (h+1)*(h+2) := by
+    have hc : subdiagramCount σ = h+1 := oneColumn_count h
+    dsimp only [A]
+    rw [mul_add,ht,hc]
+    ring
+  change 4 * rowColumnMoment μ = _
+  calc
+    _ = ((∑ k ∈ Finset.range (w+1), k) * 2) * (2 * A) := by rw [hsum]; ring
+    _ = _ := by rw [Finset.sum_range_id_mul_two,Nat.add_sub_cancel,hA]; ring
+
+
+private theorem exists_dyadic_hook_parameter (e r : ℕ) (hr : Odd r) :
+    ∃ t : ℕ, 0 < t ∧ 24*t^2-1 ≡ (6*t-1)*r [MOD 2^e] := by
+  obtain ⟨R, hR⟩ := hr
+  let C := 3*r*(2^(e+1)-1)
+  have hC : C + 3*r = 3*r*2^(e+1) := by
+    have hpos : 1 ≤ (2:ℕ)^(e+1) := Nat.one_le_pow _ _ (by decide)
+    dsimp only [C]
+    conv_lhs => arg 2; rw [← Nat.mul_one (3*r)]
+    rw [← Nat.mul_add, Nat.sub_add_cancel hpos]
+  have hcop : C.Coprime 2 := by
+    apply Nat.Coprime.symm
+    apply (Nat.prime_two.coprime_iff_not_dvd).mpr
+    intro hdvd
+    have heven : 2 ∣ C + 3*r := by
+      rw [hC, pow_succ']
+      exact Nat.dvd_mul_left_of_dvd (dvd_mul_right 2 _) _
+    have h : 2 ∣ 3*r := by simpa only [Nat.add_sub_cancel_left] using Nat.dvd_sub heven hdvd
+    omega
+  let F (t : ℕ) := 12*t^2+C*t+R
+  have hstep (a b k : ℕ) : F (a+b*2^k) ≡ F a+(C*b)*2^k [MOD 2^(k+1)] := by
+    let x := b*2^k
+    have hx : (12:ℕ)*x ≡ 0 [MOD 2^(k+1)] := by
+      apply Nat.modEq_zero_iff_dvd.mpr
+      refine ⟨6*b, ?_⟩
+      rw [pow_succ]
+      dsimp only [x]
+      ring
+    calc
+      F (a+b*2^k) = F a+(C*b)*2^k+(12*x)*(2*a+x) := by dsimp only [F,x]; ring
+      _ ≡ F a+(C*b)*2^k [MOD 2^(k+1)] := by
+        simpa only [zero_mul,add_zero] using (hx.mul_right (2*a+x)).add_left (F a+(C*b)*2^k)
+  obtain ⟨a,_,ha⟩ := exists_bounded_modEq_of_unit_digit_step 2 C (by decide) hcop
+    F (fun _ => 0) hstep (fun _ _ _ => Nat.ModEq.refl _) e
+  let t := a+2^e
+  have ht : 0 < t := by dsimp only [t]; positivity
+  have htd : F t ≡ 0 [MOD 2^e] := by
+    have hs := (hstep a 1 e).of_dvd (Nat.pow_dvd_pow 2 (Nat.le_succ e))
+    have heq : a+1*2^e = t := by dsimp only [t]; rw [one_mul]
+    rw [heq, mul_one] at hs
+    exact hs.trans ((modEq_add_mul_right _ _ _).trans ha)
+  have hsum : C*t+3*r*t ≡ 0 [MOD 2^e] := by
+    apply Nat.modEq_zero_iff_dvd.mpr
+    rw [← add_mul, hC, pow_succ]
+    exact ⟨3*r*2*t, by ring⟩
+  have hreorder : F t + 3*r*t = (12*t^2+R)+(C*t+3*r*t) := by dsimp only [F]; ring
+  have hsol : 12*t^2+R ≡ 3*r*t [MOD 2^e] := by
+    have h := htd.add_right (3*r*t)
+    rw [hreorder, zero_add] at h
+    have hz : (12*t^2+R)+(C*t+3*r*t) ≡ 12*t^2+R [MOD 2^e] := by
+      simpa only [add_zero] using hsum.add_left (12*t^2+R)
+    exact hz.symm.trans h
+  have hleft : 2*(12*t^2+R) = (24*t^2-1)+r := by
+    have hn : 1 ≤ 24*t^2 := Nat.succ_le_of_lt (by positivity)
+    omega
+  have hright : 2*(3*r*t) = (6*t-1)*r+r := by
+    conv_rhs => arg 2; rw [← Nat.one_mul r]
+    rw [← Nat.add_mul, Nat.sub_add_cancel (by omega : 1 ≤ 6*t)]
+    ring
+  have he : (24*t^2-1)+r ≡ (6*t-1)*r+r [MOD 2^(e+1)] := by
+    rw [← hleft, ← hright, pow_succ']
+    exact hsol.mul_left' 2
+  exact ⟨t,ht,(Nat.ModEq.add_right_cancel' r he).of_dvd (Nat.pow_dvd_pow 2 (Nat.le_succ e))⟩
+
+/-- The hook with first row of length three and `4*t-2` rows below it. -/
+noncomputable def dyadicHook (t : ℕ) : YoungDiagram := hookDiagram 3 (4*t-2) (by decide)
+
+private theorem dyadicHook_primary_data {t : ℕ} (ht : 0 < t) :
+    let σ := dyadicHook t
+    let d := 6*t-1
+    let s := 3*(4*t-1)
+    (2:ℕ).Coprime d ∧ subdiagramCount σ = 2^1*d ∧ firstRowSum σ = 2^1*s ∧
+      2^1 ∣ firstRowSum σ.transpose ∧ d ∣ 2^0+s ∧
+      (d:ℤ)*((rowColumnMoment σ:ℤ)+1) - (s:ℤ)*firstRowSum σ.transpose =
+        ((24*t^2-1:ℕ):ℤ) := by
+  dsimp only
+  let σ := dyadicHook t
+  let y := 4*t-1
+  let d := 6*t-1
+  let s := 3*y
+  have hy : (4*t-2)+1 = y := by dsimp only [y]; omega
+  have hyt : y+1 = 4*t := by dsimp only [y]; omega
+  have hd : d+1 = 6*t := by dsimp only [d]; omega
+  have hodd : (2:ℕ).Coprime d := Nat.prime_two.coprime_iff_not_dvd.mpr (by dsimp only [d]; omega)
+  obtain ⟨hL,hS⟩ := hookDiagram_moments 3 (4*t-2) (by decide)
+  change subdiagramCount σ = 1+3*((4*t-2)+1) at hL
+  change 2*firstRowSum σ = ((4*t-2)+1)*3*(3+1) at hS
+  rw [hy] at hL hS
+  have hL' : subdiagramCount σ = 2^1*d := by dsimp only [d,y] at *; omega
+  have hS' : firstRowSum σ = 2^1*s := by dsimp only [s]; omega
+  have hA : firstRowSum σ.transpose = 6*t*y := by
+    have he : σ.transpose = hookDiagram y 2 (by omega) := by
+      change (hookDiagram 3 (4*t-2) (by decide)).transpose = _
+      simpa only [hy] using hookDiagram_transpose 3 (4*t-2) (by decide)
+    have hm := (hookDiagram_moments y 2 (by omega)).2
+    rw [he]
+    norm_num at hm
+    rw [hyt] at hm
+    nlinarith only [hm]
+  have hB : rowColumnMoment σ = 12*t*y := by
+    have hm := rowColumnMoment_hook 3 (4*t-2) (by decide)
+    change 4 * rowColumnMoment σ = 3*(3+1)*((4*t-2)+1)*((4*t-2)+2) at hm
+    rw [hy,show (4*t-2)+2 = 4*t by omega] at hm
+    nlinarith only [hm]
+  refine ⟨hodd,hL',hS',?_,?_,?_⟩
+  · rw [hA]; exact ⟨3*t*y, by ring⟩
+  · exact ⟨2, by simp only [pow_zero]; omega⟩
+  · change (d:ℤ)*((rowColumnMoment σ:ℤ)+1) - (s:ℤ)*firstRowSum σ.transpose = _
+    rw [hA,hB]
+    have hyZ : (y:ℤ)+1 = 4*(t:ℤ) := by exact_mod_cast hyt
+    have hdZ : (d:ℤ)+1 = 6*(t:ℤ) := by exact_mod_cast hd
+    have hn : 1 ≤ 24*t^2 := Nat.succ_le_of_lt (by positivity)
+    rw [Nat.cast_sub hn]
+    change (d:ℤ)*(((12*t*y:ℕ):ℤ)+1) - ((3*y:ℕ):ℤ)*((6*t*y:ℕ):ℤ) = _
+    push_cast
+    have hy' : (y:ℤ) = 4*(t:ℤ)-1 := by omega
+    have hd' : (d:ℤ) = 6*(t:ℤ)-1 := by omega
+    rw [hy',hd']
+    ring
+
+open Filter in
+/-- The reduced covariance of a width-three hook is a dyadic unit, and
+convergence to it alone forces divergence of the counting fibers. -/
+theorem tendsto_fiber_along_dyadic_hook_covariance {ι : Type*} {l : Filter ι} {f : ι → ℕ}
+    {t : ℕ} (ht : 0 < t) (hf : Tendsto f l atTop)
+    (h : ∀ e : ℕ, ∀ᶠ i in l, ((6*t-1:ℕ):ℤ)*(f i:ℤ) ≡
+      ((24*t^2-1:ℕ):ℤ) [ZMOD ((2^e:ℕ):ℤ)]) :
+    Tendsto (fun i => Set.ncard {ν : YoungDiagram | subdiagramCount ν = f i}) l atTop := by
+  obtain ⟨hcop,hL,hS,hA,hphase,hZ⟩ := dyadicHook_primary_data ht
+  apply tendsto_fiber_along_primary_power_covariance (dyadicHook t) (by decide : 1 < (2:ℕ))
+    hcop hL hS hA hphase hf
+  simpa only [hZ] using h
+
+/-- Every odd dyadic class contains a subclass with arbitrarily many exact
+count witnesses, all obtained from tails with power-of-two periods. -/
+theorem exists_dyadic_hook_subclass_with_many_exact_counts (e r K : ℕ) (hr : Odd r) :
+    ∃ E ≥ e, ∃ z N : ℕ, z ≡ r [MOD 2^e] ∧
+      ∃ t > 0, ∃ T : Finset YoungDiagram, T.card = K ∧
+        (∀ μ ∈ T, μ ∈ powerPeriodFirstRowTails (dyadicHook t) YoungDiagram.transpose 2 1 ∧
+          ∃ j ≤ E, subdiagramCount μ = 2^j) ∧
+        ∀ n ≥ N, n ≡ z [MOD 2^E] →
+          (∀ μ ∈ T, tailMatches μ n) ∧
+          2*K ≤ Set.ncard {ν : YoungDiagram | subdiagramCount ν = n} := by
+  obtain ⟨t,ht,htr⟩ := exists_dyadic_hook_parameter e r hr
+  let σ := dyadicHook t
+  let d := 6*t-1
+  let s := 3*(4*t-1)
+  let m := 24*t^2-1
+  obtain ⟨hcop,hL,hS,hA,hphase,hZ⟩ := dyadicHook_primary_data ht
+  let D := powerPeriodFirstRowTails σ YoungDiagram.transpose 2 1
+  have hD : D.Infinite := powerPeriodFirstRowTails_infinite_of_phase σ YoungDiagram.transpose
+    (by decide) hcop hL hS subdiagramCount_transpose hphase
+  obtain ⟨T,hT,hcard⟩ := hD.exists_subset_card_eq K
+  let E := max e (T.sup subdiagramCount)
+  have heE : e ≤ E := le_max_left _ _
+  have hpow (μ : YoungDiagram) (hμ : μ ∈ T) : ∃ j ≤ E, subdiagramCount μ = 2^j := by
+    obtain ⟨_,_,_,k,hk⟩ := hT hμ
+    have hq : subdiagramCount μ = 2^(1+k) := by rw [pow_add]; exact hk
+    refine ⟨1+k,?_ ,hq⟩
+    have hqE : subdiagramCount μ ≤ E := (Finset.le_sup (f := subdiagramCount) hμ).trans (le_max_right _ _)
+    exact (Nat.lt_pow_self (by decide : 1 < (2:ℕ)) : 1+k < 2^(1+k)).le.trans (hq ▸ hqE)
+  obtain ⟨z,hz⟩ := exists_linear_modEq 0 d m (2^E) (pow_pos (by decide) _) (hcop.pow_left E).symm
+  have hz' : d*z ≡ m [MOD 2^E] := by simpa only [zero_add,mul_comm z] using hz
+  have hrz : z ≡ r [MOD 2^e] := by
+    apply Nat.ModEq.cancel_left_of_coprime (hcop.pow_left e)
+    exact (hz'.of_dvd (Nat.pow_dvd_pow 2 heE)).trans htr
+  refine ⟨E,heE,z,T.sup tailBase,hrz,t,ht,T,hcard,fun μ hμ => ⟨hT hμ,hpow μ hμ⟩,?_⟩
+  intro n hn hnz
+  have hmatch (μ : YoungDiagram) (hμ : μ ∈ T) : tailMatches μ n := by
+    obtain ⟨j,hj,hq⟩ := hpow μ hμ
+    have hres := tailBase_primary_power_covariance_modEq σ hL hS hA (hT hμ)
+    change (d:ℤ)*tailBase μ ≡ _ [ZMOD (subdiagramCount μ:ℤ)] at hres
+    rw [hZ] at hres
+    apply tailMatches_of_scaled_modEq (hq.symm ▸ hcop.pow_left j) hres
+    rw [← Int.natCast_mul,Int.natCast_modEq_iff,hq]
+    exact (((hnz.mul_left d).trans hz').of_dvd (Nat.pow_dvd_pow 2 hj))
+  refine ⟨hmatch,?_⟩
+  have hbound := twice_ncard_matching_tails_le T hn
+  have heq : {μ | μ ∈ T ∧ tailMatches μ n} = (T : Set YoungDiagram) := by
+    ext μ
+    exact ⟨And.left, fun hm => ⟨hm,hmatch μ hm⟩⟩
+  rwa [heq,Set.ncard_coe_finset,hcard] at hbound
+
+/-- The width-three hook construction cannot match the residue of one at any
+of its full periods, despite providing arbitrarily deep matches near one. -/
+theorem not_tailMatches_one_of_dyadic_hook {t : ℕ} (ht : 0 < t) {μ : YoungDiagram}
+    (hμ : μ ∈ powerPeriodFirstRowTails (dyadicHook t) YoungDiagram.transpose 2 1) :
+    ¬ tailMatches μ 1 := by
+  intro hmatch
+  let σ := dyadicHook t
+  let d := 6*t-1
+  let s := 3*(4*t-1)
+  let m := 24*t^2-1
+  obtain ⟨_,hL,hS,hA,_,hZ⟩ := dyadicHook_primary_data ht
+  have hcov := tailBase_primary_power_covariance_modEq σ hL hS hA hμ
+  rw [hZ] at hcov
+  have hcast := (Int.natCast_modEq_iff.mpr
+    (show tailBase μ ≡ 1 [MOD subdiagramCount μ] from hmatch)).mul_left (d:ℤ)
+  have hnum : (d:ℤ) ≡ (m:ℤ) [ZMOD (subdiagramCount μ:ℤ)] := by
+    simpa only [Int.natCast_one,mul_one] using hcast.symm.trans hcov
+  let B := 3*(4*t-1)
+  have hDelta : (m:ℤ)-(d:ℤ) = ((2*(B*t):ℕ):ℤ) := by
+    dsimp only [m,d,B]
+    rw [Nat.cast_sub (by exact Nat.succ_le_of_lt (by positivity) : 1 ≤ 24*t^2),Nat.cast_sub (by omega : 1 ≤ 6*t)]
+    push_cast [Nat.cast_sub (by omega : 1 ≤ 4*t)]
+    ring
+  have hdiv : subdiagramCount μ ∣ 2*(B*t) := by
+    have hh := Int.modEq_iff_dvd.mp hnum
+    rw [hDelta] at hh
+    exact Int.natCast_dvd_natCast.mp hh
+  obtain ⟨w,hw,hshape,e,hq⟩ := hμ
+  have hsize : t < 2^e := by
+    have hw3 : 3 ≤ w := by simpa only [σ,dyadicHook,hookDiagram,rowLen_prependRow] using hw
+    have hc := subdiagramCount_prependRow_add_firstRowSum σ hw
+    have hpre : subdiagramCount (prependRow w σ hw) = 2^1*2^e :=
+      (subdiagramCount_transpose _).symm.trans (hshape ▸ hq)
+    rw [hpre,hL,hS,pow_one,← mul_add,mul_comm (w+1) (2*d),mul_assoc] at hc
+    have he := Nat.eq_of_mul_eq_mul_left (by decide : 0 < 2) hc
+    have hle : 4*d ≤ d*(w+1) := by rw [mul_comm 4]; exact Nat.mul_le_mul_left _ (by omega)
+    dsimp only [d,s] at he hle
+    omega
+  have hcop : (2:ℕ).Coprime B := Nat.prime_two.coprime_iff_not_dvd.mpr (by dsimp only [B]; omega)
+  have hpart : 2^e ∣ B*t := by
+    rw [hq,pow_one] at hdiv
+    exact (mul_dvd_mul_iff_left (by decide : (2:ℕ) ≠ 0)).mp hdiv
+  exact (not_le_of_gt hsize) (Nat.le_of_dvd ht ((hcop.pow_left e).dvd_of_dvd_mul_left hpart))
+
+end DyadicHookPeriods
 end A116473FirstRow
