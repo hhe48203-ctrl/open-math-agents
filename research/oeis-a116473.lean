@@ -19885,4 +19885,84 @@ theorem infinite_hook_tails_agree_scaled_iff (d : ℕ) (hd : 0 < d) (z : ℤ) :
     have hμ : μ ∈ T := ⟨⟨b,t-1,hb,rfl⟩,hcancel⟩
     exact hlarge.not_ge (hC ▸ hB (Set.mem_image_of_mem _ hμ))
 
+
+section MixedCubicPowerCofactors
+
+open Filter in
+/-- An odd base can supply growing cubic fibers even with a growing cofactor.
+For a fixed coprime cofactor base, it is enough that its exponents eventually
+be divisible by every fixed positive integer. -/
+theorem tendsto_cubicArmRepresentations_along_mixed_powers {ι : Type*} {l : Filter ι}
+    {E F : ι → ℕ} {A B : ℕ} (hA : Odd A) (hA3 : 3 ≤ A) (hB : Odd B)
+    (hAB : A.Coprime B) (hAB₁ : (A-1).Coprime B)
+    (hE : Tendsto E l atTop) (hF : ∀ d : ℕ, 0 < d → ∀ᶠ i in l, d ∣ F i) :
+    Tendsto (fun i => (cubicArmRepresentations ((B^F i*A^E i+1)/2)).ncard) l atTop := by
+  classical
+  have hBp : 0 < B := by have := Nat.odd_iff.mp hB; omega
+  have hφ : 0 < B.totient := Nat.totient_pos.mpr hBp
+  have hAp : 0 < A := by omega
+  apply tendsto_atTop.mpr
+  intro K
+  let M (j : ℕ) := B.totient*j+1
+  let S := (Finset.range K).image M
+  have hM : Function.Injective M := by
+    intro x y h
+    apply Nat.eq_of_mul_eq_mul_left hφ
+    exact Nat.add_right_cancel h
+  have hcard : S.card = K := by
+    rw [Finset.card_image_of_injective _ hM,Finset.card_range]
+  have step (m : ℕ) (hm : m ∈ S) : ∀ᶠ i in l, 0 < m ∧ 2*m < E i ∧ A^m-1 ∣ B^F i-1 := by
+    obtain ⟨j,_,rfl⟩ := Finset.mem_image.mp hm
+    let q := A^(M j)-1
+    have hmj : 0 < M j := Nat.succ_pos _
+    have ha : A ≤ A^(M j) := by
+      have ht := Nat.pow_le_pow_right hAp hmj
+      simpa only [pow_one] using ht
+    have hq : 0 < q := by dsimp only [q]; omega
+    have hmod : A^(M j) ≡ A [MOD B] := by
+      dsimp only [M]
+      rw [pow_succ,pow_mul]
+      simpa only [one_pow,one_mul] using ((Nat.ModEq.pow_totient hAB).pow j).mul_right A
+    have hqmod : q ≡ A-1 [MOD B] := by
+      apply Nat.ModEq.add_right_cancel' 1
+      simpa only [q,Nat.sub_add_cancel hmj,Nat.sub_add_cancel (by omega : 1 ≤ A),
+        Nat.sub_add_cancel (show 1 ≤ A^(M j) by omega)] using hmod
+    have hc : B.Coprime q := (coprime_of_modEq_right hqmod hAB₁).symm
+    have hEuler := Nat.ModEq.pow_totient hc
+    filter_upwards [tendsto_atTop.mp hE (2*M j+1),hF q.totient (Nat.totient_pos.mpr hq)] with i hi hd
+    obtain ⟨s,hs⟩ := hd
+    have heq : B^F i ≡ 1 [MOD q] := by
+      rw [hs,pow_mul]
+      simpa only [one_pow] using hEuler.pow s
+    have hpow : 1 ≤ B^F i := Nat.one_le_pow _ _ hBp
+    exact ⟨hmj,hi, (Nat.modEq_iff_dvd' hpow).mp heq.symm⟩
+  filter_upwards [(Filter.eventually_all_finset S).mpr step] with i hi
+  have hD : 0 < B^F i := pow_pos hBp _
+  have hodd : Odd (B^F i*A^E i) := hB.pow.mul hA.pow
+  have hn : 2*((B^F i*A^E i+1)/2) = B^F i*A^E i+1 := by
+    have := Nat.odd_iff.mp hodd
+    omega
+  exact hcard.symm ▸ cubicArmRepresentations_ge_of_power_cofactor hA hA3 hD hn S hi
+
+/-- The two exponents differ by one, so at distinct odd prime bases the odd
+predecessor of the target is never itself a proper power. -/
+theorem tendsto_cubicArmRepresentations_along_two_prime_factorial_powers {p q : ℕ}
+    (hp : p.Prime) (hq : q.Prime) (hp3 : 3 ≤ p) (hpq : p < q) :
+    Filter.Tendsto (fun i : ℕ =>
+      (cubicArmRepresentations ((q^i.factorial*p^(i.factorial+1)+1)/2)).ncard)
+      Filter.atTop Filter.atTop := by
+  have hpodd : Odd p := hp.odd_of_ne_two (by omega)
+  have hqodd : Odd q := hq.odd_of_ne_two (by omega)
+  have hpqcop : p.Coprime q := hp.coprime_iff_not_dvd.mpr (fun hc =>
+    (ne_of_lt hpq) ((Nat.prime_dvd_prime_iff_eq hp hq).mp hc))
+  have hpcop : (p-1).Coprime q := (hq.coprime_iff_not_dvd.mpr (fun hd =>
+    (not_le_of_gt (show p-1 < q by omega)) (Nat.le_of_dvd (by omega) hd))).symm
+  apply tendsto_cubicArmRepresentations_along_mixed_powers hpodd hp3 hqodd hpqcop hpcop
+  · exact Filter.tendsto_atTop_atTop.mpr fun k =>
+      ⟨k,fun i hi => (hi.trans (Nat.self_le_factorial _)).trans (Nat.le_succ _)⟩
+  · intro d hd
+    filter_upwards [Filter.eventually_ge_atTop d] with i hi
+    exact Nat.dvd_factorial hd hi
+
+end MixedCubicPowerCofactors
 end A116473FirstRow
