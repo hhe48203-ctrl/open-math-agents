@@ -17170,13 +17170,15 @@ theorem profile_residue_lift (R : ResidueProfile) {m p : ℕ} (hm : 0 < m) (hp :
   refine ⟨⟨i,hi⟩,?_⟩
   exact (Nat.mod_add_div (R.value (m*p)) m).symm.trans (by rw [hres])
 
-private theorem infinite_restricted_matches_of_iterable_complete_refinements
+/-- Along a fixed compatible profile, it suffices to find one successive
+modulus with a new matching tail at each step. -/
+theorem infinite_restricted_matches_of_profile_refinements
     (D : ℕ → ℕ → Prop) (P : YoungDiagram → Prop) (R : ResidueProfile)
     (hinit : ∃ m : ℕ, 0 < m ∧ D m (R.value m))
-    (hstep : ∀ m r : ℕ, 0 < m → r < m → D m r →
-      ∃ p : ℕ, 1 < p ∧ ∀ i : Fin p, D (m*p) (r+m*i.val) ∧
-        ∃ τ : YoungDiagram, P τ ∧ subdiagramCount τ ∣ m*p ∧ ¬ subdiagramCount τ ∣ m ∧
-          tailMatches τ (r+m*i.val)) :
+    (hstep : ∀ m : ℕ, 0 < m → D m (R.value m) →
+      ∃ M : ℕ, 0 < M ∧ m ∣ M ∧ D M (R.value M) ∧
+        ∃ τ : YoungDiagram, P τ ∧ subdiagramCount τ ∣ M ∧ ¬subdiagramCount τ ∣ m ∧
+          tailMatches τ (R.value M)) :
     {τ : YoungDiagram | P τ ∧ profileMatches R τ}.Infinite := by
   classical
   by_contra! hf
@@ -17189,26 +17191,36 @@ private theorem infinite_restricted_matches_of_iterable_complete_refinements
       exact ⟨m,hm,hD,∅,by simp,by simp⟩
     | succ k ih =>
       obtain ⟨m,hm,hD,T,hT,hseed⟩ := ih
-      obtain ⟨p,hp,hlifts⟩ := hstep m (R.value m) hm (R.value_lt _ hm) hD
-      have hp₀ := Nat.zero_lt_of_lt hp
-      obtain ⟨i,hi⟩ := profile_residue_lift R hm hp₀
-      obtain ⟨hDi,τ,hP,hτ,hnew,hmatch⟩ := hlifts i
+      obtain ⟨M,hM,hmM,hDM,τ,hP,hτ,hnew,hmatch⟩ := hstep m hm hD
       have hnot : τ ∉ T := fun he => hnew (hseed τ he).1
-      have hm' : 0 < m*p := Nat.mul_pos hm hp₀
-      refine ⟨m*p,hm',hi.symm ▸ hDi,insert τ T,by rw [Finset.card_insert_of_notMem hnot,hT],?_⟩
+      refine ⟨M,hM,hDM,insert τ T,by rw [Finset.card_insert_of_notMem hnot,hT],?_⟩
       intro σ hσ
       rcases Finset.mem_insert.mp hσ with rfl | hσ
       · refine ⟨hτ,hP,?_⟩
         change tailBase σ % subdiagramCount σ = R.value (subdiagramCount σ)
-        have hr := R.compatible hm' (count_pos σ) hτ
-        rw [hi] at hr
-        change tailBase σ % subdiagramCount σ = (R.value m + m*i.val) % subdiagramCount σ at hmatch
-        exact hmatch.trans hr
-      · exact ⟨(hseed σ hσ).1.trans (dvd_mul_right m p),(hseed σ hσ).2⟩
+        change tailBase σ % subdiagramCount σ = R.value M % subdiagramCount σ at hmatch
+        exact hmatch.trans (R.compatible hM (count_pos σ) hτ)
+      · exact ⟨(hseed σ hσ).1.trans hmM,(hseed σ hσ).2⟩
   obtain ⟨m,_,_,T,hT,hseed⟩ := hbuild (hf.toFinset.card+1)
   have hsub : T ⊆ hf.toFinset := fun τ hτ => (Set.Finite.mem_toFinset hf).mpr (hseed τ hτ).2
   have hh := Finset.card_le_card hsub
   omega
+
+private theorem infinite_restricted_matches_of_iterable_complete_refinements
+    (D : ℕ → ℕ → Prop) (P : YoungDiagram → Prop) (R : ResidueProfile)
+    (hinit : ∃ m : ℕ, 0 < m ∧ D m (R.value m))
+    (hstep : ∀ m r : ℕ, 0 < m → r < m → D m r →
+      ∃ p : ℕ, 1 < p ∧ ∀ i : Fin p, D (m*p) (r+m*i.val) ∧
+        ∃ τ : YoungDiagram, P τ ∧ subdiagramCount τ ∣ m*p ∧ ¬ subdiagramCount τ ∣ m ∧
+          tailMatches τ (r+m*i.val)) :
+    {τ : YoungDiagram | P τ ∧ profileMatches R τ}.Infinite := by
+  apply infinite_restricted_matches_of_profile_refinements D P R hinit
+  intro m hm hD
+  obtain ⟨p,hp,hlifts⟩ := hstep m (R.value m) hm (R.value_lt _ hm) hD
+  obtain ⟨i,hi⟩ := profile_residue_lift R hm (by omega : 0 < p)
+  refine ⟨m*p,Nat.mul_pos hm (by omega),dvd_mul_right _ _,?_⟩
+  rw [hi]
+  exact hlifts i
 
 /-- Iterating complete refinements gives infinitely many matched tails. A new tail's period
 may be any divisor of the larger modulus that did not divide the old one. -/
@@ -17256,6 +17268,122 @@ theorem no_iterable_complete_refinements_of_bounded_covariance
   apply hInf (finite_tail_matches_of_bounded_covariance hn |>.subset ?_)
   intro τ hτ
   exact ⟨hτ.1, Int.natCast_modEq_iff.mp ((profileMatches_integer_iff _ _).mp hτ.2)⟩
+
+
+/-- No complete refinement rule on a nonempty family of cylinders can keep
+both the multiplier prime support and the new tails' Durfee ranks bounded. -/
+theorem no_iterable_complete_refinements_of_smooth_bounded_rank
+    (d : ℕ) (T : Finset ℕ) (D : ℕ → ℕ → Prop) {m r : ℕ}
+    (hm : 0 < m) (hr : r < m) (hD : D m r) :
+    ¬ (∀ M s : ℕ, 0 < M → s < M → D M s →
+      ∃ p : ℕ, 1 < p ∧ p.primeFactors ⊆ T ∧ ∀ i : Fin p, D (M*p) (s+M*i.val) ∧
+        ∃ τ : YoungDiagram, durfeeRank τ ≤ d ∧ subdiagramCount τ ∣ M*p ∧
+          ¬ subdiagramCount τ ∣ M ∧ tailMatches τ (s+M*i.val)) := by
+  classical
+  intro hstep
+  let U := m.primeFactors ∪ T
+  obtain ⟨R,hres,hfinite⟩ := exists_profile_finitely_many_smooth_matches_at_bounded_durfee_rank m r hm
+  rw [Nat.mod_eq_of_lt hr] at hres
+  let D' (M s : ℕ) := D M s ∧ M.primeFactors ⊆ U
+  let P (τ : YoungDiagram) := durfeeRank τ ≤ d ∧ (subdiagramCount τ).primeFactors ⊆ U
+  have hinit : D' m (R.value m) := ⟨hres.symm ▸ hD,Finset.subset_union_left⟩
+  have hf : {τ : YoungDiagram | P τ ∧ profileMatches R τ}.Finite := by
+    simpa only [P,and_assoc] using hfinite d U
+  apply (infinite_restricted_matches_of_iterable_complete_refinements
+    D' P R ⟨m,hm,hinit⟩ ?_) hf
+  intro M s hM hs hDs
+  obtain ⟨p,hp,hT,hchildren⟩ := hstep M s hM hs hDs.1
+  have hMp : 0 < M*p := Nat.mul_pos hM (by omega)
+  have hsub : (M*p).primeFactors ⊆ U := by
+    rw [Nat.primeFactors_mul hM.ne' (by omega : p ≠ 0)]
+    exact Finset.union_subset hDs.2 (hT.trans Finset.subset_union_right)
+  refine ⟨p,hp,?_⟩
+  intro i
+  obtain ⟨hDi,τ,hrank,hτ,hnew,hmatch⟩ := hchildren i
+  have hpτ := (Nat.primeFactors_mono hτ hMp.ne').trans hsub
+  exact ⟨⟨hDi,hsub⟩,τ,⟨hrank,hpτ⟩,hτ,hnew,hmatch⟩
+
+
+private theorem exists_profile_unit_on_support_finitely_many_smooth_rank_matches
+    (d : ℕ) (T : Finset ℕ) {m r : ℕ} (hm : 0 < m) (hr : r.Coprime m) :
+    ∃ R : ResidueProfile, R.value m = r % m ∧
+      (∀ M : ℕ, 0 < M → M.primeFactors ⊆ m.primeFactors ∪ T → (R.value M).Coprime M) ∧
+      {τ : YoungDiagram | durfeeRank τ ≤ d ∧
+        (subdiagramCount τ).primeFactors ⊆ m.primeFactors ∪ T ∧ profileMatches R τ}.Finite := by
+  classical
+  let U := T.filter (fun p => p.Prime ∧ ¬p ∣ m)
+  let A := ∏ p ∈ U, p
+  have hA : 0 < A := Finset.prod_pos fun p hp => (Finset.mem_filter.mp hp).2.1.pos
+  have hcop : m.Coprime A := Nat.coprime_prod_right_iff.mpr fun p hp =>
+    ((Finset.mem_filter.mp hp).2.1.coprime_iff_not_dvd.mpr (Finset.mem_filter.mp hp).2.2).symm
+  let C := Nat.chineseRemainder hcop r 1
+  have hpos : 0 < m*A := Nat.mul_pos hm hA
+  have hz : C.val.Coprime (m*A) := Nat.coprime_mul_iff_right.mpr
+    ⟨coprime_of_modEq_right C.property.1 hr,
+      coprime_of_modEq_right C.property.2 (Nat.coprime_one_left _)⟩
+  obtain ⟨R,hR,hfinite⟩ := exists_profile_finitely_many_smooth_matches_at_bounded_durfee_rank
+    (m*A) C.val hpos
+  have hRz : R.value (m*A) ≡ C.val [MOD m*A] := by
+    rw [hR]
+    exact Nat.mod_modEq _ _
+  have hRL : (R.value (m*A)).Coprime (m*A) := coprime_of_modEq_right hRz hz
+  have hRm : R.value m ≡ r [MOD m] := by
+    let h := profile_value_modEq_of_dvd R hpos hm (dvd_mul_right m A)
+    exact h.symm.trans (hRz.of_mul_right A |>.trans C.property.1)
+  have hrm : R.value m = r%m := (Nat.mod_eq_of_lt (R.value_lt m hm)).symm.trans hRm
+  refine ⟨R,hrm,?_,hfinite d (m.primeFactors ∪ T)⟩
+  intro M hM hsub
+  by_contra hn
+  obtain ⟨p,hp,hpv,hpM⟩ := Nat.Prime.not_coprime_iff_dvd.mp hn
+  have hpL : p ∣ m*A := by
+    by_cases hpm : p ∣ m
+    · exact hpm.trans (dvd_mul_right _ _)
+    · rcases Finset.mem_union.mp (hsub (hp.mem_primeFactors hpM hM.ne')) with hmem | hmem
+      · exact (hpm (Nat.dvd_of_mem_primeFactors hmem)).elim
+      · have hpU : p ∈ U := Finset.mem_filter.mpr ⟨hmem,hp,hpm⟩
+        exact (Finset.dvd_prod_of_mem id hpU).trans (dvd_mul_left _ _)
+  have hmod : R.value (m*A) ≡ R.value M [MOD p] :=
+    (profile_value_modEq_of_dvd R hpos hp.pos hpL).trans
+      (profile_value_modEq_of_dvd R hM hp.pos hpM).symm
+  have hd := Nat.modEq_zero_iff_dvd.mp (hmod.trans (Nat.modEq_zero_iff_dvd.mpr hpv))
+  exact hp.not_dvd_one (hRL.gcd_eq_one ▸ Nat.dvd_gcd hd hpL)
+
+/-- Even if a complete refinement rule only has to handle reduced lifts, it
+cannot use a fixed finite set of multiplier primes and a fixed Durfee rank bound. -/
+theorem no_iterable_unit_refinements_of_smooth_bounded_rank
+    (d : ℕ) (T : Finset ℕ) (D : ℕ → ℕ → Prop) {m r : ℕ}
+    (hm : 0 < m) (hr : r < m) (hrm : r.Coprime m) (hD : D m r) :
+    ¬ (∀ M s : ℕ, 0 < M → s < M → s.Coprime M → D M s →
+      ∃ p : ℕ, 1 < p ∧ p.primeFactors ⊆ T ∧
+        ∀ i : Fin p, (s+M*i.val).Coprime (M*p) → D (M*p) (s+M*i.val) ∧
+          ∃ τ : YoungDiagram, durfeeRank τ ≤ d ∧ subdiagramCount τ ∣ M*p ∧
+            ¬subdiagramCount τ ∣ M ∧ tailMatches τ (s+M*i.val)) := by
+  classical
+  intro hstep
+  let U := m.primeFactors ∪ T
+  obtain ⟨R,hres,hcop,hfinite⟩ :=
+    exists_profile_unit_on_support_finitely_many_smooth_rank_matches d T hm hrm
+  rw [Nat.mod_eq_of_lt hr] at hres
+  let D' (M s : ℕ) := D M s ∧ M.primeFactors ⊆ U
+  let P (τ : YoungDiagram) := durfeeRank τ ≤ d ∧ (subdiagramCount τ).primeFactors ⊆ U
+  have hinit : D' m (R.value m) := ⟨hres.symm ▸ hD,Finset.subset_union_left⟩
+  have hf : {τ : YoungDiagram | P τ ∧ profileMatches R τ}.Finite := by
+    simpa only [P,and_assoc] using hfinite
+  apply (infinite_restricted_matches_of_profile_refinements D' P R ⟨m,hm,hinit⟩ ?_) hf
+  intro M hM hDs
+  obtain ⟨p,hp,hT,hchildren⟩ := hstep M (R.value M) hM (R.value_lt _ hM)
+    (hcop M hM hDs.2) hDs.1
+  have hp₀ : 0 < p := by omega
+  have hMp : 0 < M*p := Nat.mul_pos hM hp₀
+  have hsub : (M*p).primeFactors ⊆ U := by
+    rw [Nat.primeFactors_mul hM.ne' hp₀.ne']
+    exact Finset.union_subset hDs.2 (hT.trans Finset.subset_union_right)
+  obtain ⟨i,hi⟩ := profile_residue_lift R hM hp₀
+  obtain ⟨hDi,τ,hrank,hτ,hnew,hmatch⟩ := hchildren i (hi ▸ hcop _ hMp hsub)
+  have hpτ := (Nat.primeFactors_mono hτ hMp.ne').trans hsub
+  refine ⟨M*p,hMp,dvd_mul_right _ _,?_⟩
+  rw [hi]
+  exact ⟨⟨hDi,hsub⟩,τ,⟨hrank,hpτ⟩,hτ,hnew,hmatch⟩
 
 /-- A finite cover above any desired multiplicity supplies complete local
 refinements of every old cylinder. The new periods may be proper divisors of
