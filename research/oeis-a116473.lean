@@ -14709,4 +14709,117 @@ theorem exact_ternary_refinement_shift_286 (k : ℕ) :
 
 end TernaryExactSplit
 
+section IterableRefinements
+
+/-- The finer residue of a compatible profile is one of the ordinary lifts of
+its residue at the old modulus. -/
+theorem profile_residue_lift (R : ResidueProfile) {m p : ℕ} (hm : 0 < m) (hp : 0 < p) :
+    ∃ i : Fin p, R.value (m*p) = R.value m + m*i.val := by
+  have hv := R.value_lt (m*p) (Nat.mul_pos hm hp)
+  let i := R.value (m*p)/m
+  have hi : i < p := (Nat.div_lt_iff_lt_mul hm).mpr (by simpa only [mul_comm] using hv)
+  have hres := R.compatible (Nat.mul_pos hm hp) hm (dvd_mul_right m p)
+  refine ⟨⟨i,hi⟩,?_⟩
+  exact (Nat.mod_add_div (R.value (m*p)) m).symm.trans (by rw [hres])
+
+/-- Iterating complete refinements gives infinitely many matched tails. A new tail's period
+may be any divisor of the larger modulus that did not divide the old one. -/
+theorem infinite_matches_of_iterable_complete_refinements (D : ℕ → ℕ → Prop)
+    (hinit : ∀ R : ResidueProfile, ∃ m : ℕ, 0 < m ∧ D m (R.value m))
+    (hstep : ∀ m r : ℕ, 0 < m → r < m → D m r →
+      ∃ p : ℕ, 1 < p ∧ ∀ i : Fin p, D (m*p) (r+m*i.val) ∧
+        ∃ τ : YoungDiagram, subdiagramCount τ ∣ m*p ∧ ¬ subdiagramCount τ ∣ m ∧
+          tailMatches τ (r+m*i.val)) :
+    ∀ R : ResidueProfile, {τ : YoungDiagram | profileMatches R τ}.Infinite := by
+  classical
+  intro R
+  by_contra! hf
+  have hbuild (k : ℕ) : ∃ m : ℕ, 0 < m ∧ D m (R.value m) ∧
+      ∃ T : Finset YoungDiagram, T.card = k ∧ ∀ τ ∈ T,
+        subdiagramCount τ ∣ m ∧ profileMatches R τ := by
+    induction k with
+    | zero =>
+      obtain ⟨m,hm,hD⟩ := hinit R
+      exact ⟨m,hm,hD,∅,by simp,by simp⟩
+    | succ k ih =>
+      obtain ⟨m,hm,hD,T,hT,hseed⟩ := ih
+      obtain ⟨p,hp,hlifts⟩ := hstep m (R.value m) hm (R.value_lt _ hm) hD
+      have hp₀ := Nat.zero_lt_of_lt hp
+      obtain ⟨i,hi⟩ := profile_residue_lift R hm hp₀
+      obtain ⟨hDi,τ,hτ,hnew,hmatch⟩ := hlifts i
+      have hnot : τ ∉ T := fun he => hnew (hseed τ he).1
+      have hm' : 0 < m*p := Nat.mul_pos hm hp₀
+      refine ⟨m*p,hm',hi.symm ▸ hDi,insert τ T,by rw [Finset.card_insert_of_notMem hnot,hT],?_⟩
+      intro σ hσ
+      rcases Finset.mem_insert.mp hσ with rfl | hσ
+      · refine ⟨hτ,?_⟩
+        change tailBase σ % subdiagramCount σ = R.value (subdiagramCount σ)
+        have hr := R.compatible hm' (count_pos σ) hτ
+        rw [hi] at hr
+        change tailBase σ % subdiagramCount σ = (R.value m + m*i.val) % subdiagramCount σ at hmatch
+        exact hmatch.trans hr
+      · exact ⟨(hseed σ hσ).1.trans (dvd_mul_right m p),(hseed σ hσ).2⟩
+  obtain ⟨m,_,_,T,hT,hseed⟩ := hbuild (hf.toFinset.card+1)
+  have hsub : T ⊆ hf.toFinset := fun τ hτ => (Set.Finite.mem_toFinset hf).mpr (hseed τ hτ).2
+  have hh := Finset.card_le_card hsub
+  omega
+
+/-- A finite cover above any desired multiplicity supplies complete local
+refinements of every old cylinder. The new periods may be proper divisors of
+the refinement modulus. -/
+theorem complete_refinement_of_tail_covers
+    (hcover : ∀ k : ℕ, ∃ T : Finset YoungDiagram,
+      ∀ n : ℕ, k ≤ Set.ncard {τ | τ ∈ T ∧ tailMatches τ n}) (m r : ℕ) (hm : 0 < m) :
+    ∃ p : ℕ, 1 < p ∧ ∀ i : Fin p,
+      ∃ τ : YoungDiagram, subdiagramCount τ ∣ m*p ∧ ¬ subdiagramCount τ ∣ m ∧
+        tailMatches τ (r+m*i.val) := by
+  classical
+  let F := (Finset.range (m+1)).biUnion fun u => (subdiagramCount_fiber_finite u).toFinset
+  obtain ⟨T,hT⟩ := hcover (F.card+1)
+  let P := ∏ τ ∈ T, subdiagramCount τ
+  let p := 2*P
+  have hp : 1 < p := by
+    have hP : 0 < P := Finset.prod_pos (fun τ _ => count_pos τ)
+    dsimp only [p]
+    omega
+  refine ⟨p,hp,?_⟩
+  intro i
+  let n := r+m*i.val
+  have hnew : ∃ τ ∈ T, tailMatches τ n ∧ ¬ subdiagramCount τ ∣ m := by
+    by_contra! hef
+    have hsub : {τ | τ ∈ T ∧ tailMatches τ n} ⊆ (F : Set YoungDiagram) := by
+      rintro τ ⟨hτ,ht⟩
+      have he := hef τ hτ ht
+      have hc := Nat.le_of_dvd hm he
+      apply Finset.mem_biUnion.mpr
+      exact ⟨subdiagramCount τ,Finset.mem_range.mpr (by omega),
+        (Set.Finite.mem_toFinset _).mpr rfl⟩
+    have ha := Set.ncard_le_ncard hsub F.finite_toSet
+    rw [Set.ncard_coe_finset] at ha
+    exact (Nat.not_succ_le_self _) ((hT n).trans ha)
+  obtain ⟨τ,hτ,hn,hnot⟩ := hnew
+  have hprod : subdiagramCount τ ∣ P := Finset.dvd_prod_of_mem subdiagramCount hτ
+  exact ⟨τ,hprod.trans (dvd_mul_left _ _ |>.trans (dvd_mul_left _ _)),hnot,hn⟩
+
+/-- A complete local refinement at every cylinder is equivalent to finite
+covers of every multiplicity. In this criterion a branch only needs a new
+period dividing the refinement modulus, without requiring exact equality. -/
+theorem all_tail_covers_iff_complete_local_refinements :
+    (∀ k : ℕ, ∃ T : Finset YoungDiagram, ∀ n : ℕ,
+      k ≤ Set.ncard {τ | τ ∈ T ∧ tailMatches τ n}) ↔
+    ∀ m r : ℕ, 0 < m → r < m → ∃ p : ℕ, 1 < p ∧ ∀ i : Fin p,
+      ∃ τ : YoungDiagram, subdiagramCount τ ∣ m*p ∧ ¬ subdiagramCount τ ∣ m ∧
+        tailMatches τ (r+m*i.val) := by
+  constructor
+  · exact fun h m r hm _ => complete_refinement_of_tail_covers h m r hm
+  · intro hstep
+    apply all_tail_covers_iff_infinite_profile_matches.mpr
+    apply infinite_matches_of_iterable_complete_refinements (fun _ _ => True)
+    · exact fun _ => ⟨1,by decide,trivial⟩
+    · intro m r hm hr _
+      obtain ⟨p,hp,h⟩ := hstep m r hm hr
+      exact ⟨p,hp,fun i => ⟨trivial,h i⟩⟩
+
+end IterableRefinements
+
 end A116473FirstRow
