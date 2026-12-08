@@ -21401,25 +21401,86 @@ theorem oddpart_succ_exponent_divisor_lower_bound_at_two_pow (e : ℕ) :
   simpa only [Finset.card_image_of_injOn hinj,S,Finset.card_erase_of_mem h1,D] using hc
 
 open Filter in
-/-- Divisibility of the successor exponent by arbitrarily high powers of
-one odd prime forces cubic growth at the dyadic targets. -/
+/-- Unbounded eventual agreement of the exponent with minus one at odd
+moduli forces exact cubic growth at the powers of two. -/
+theorem tendsto_cubicArmRepresentations_along_two_powers_of_unbounded_odd_succ_exponent
+    {ι : Type*} {l : Filter ι} {e : ι → ℕ}
+    (h : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ Odd m ∧ ∀ᶠ i in l, m ∣ e i+1) :
+    Tendsto (fun i => (cubicArmRepresentations (2^(e i))).ncard) l atTop := by
+  have hbudget (K : ℕ) :
+      ∃ m : ℕ, 0 < m ∧ Odd m ∧ K+1 ≤ m.divisors.card ∧ ∀ᶠ i in l, m ∣ e i+1 := by
+    induction K with
+    | zero =>
+      exact ⟨1,by decide,odd_one,by simp,Eventually.of_forall (fun _ => one_dvd _)⟩
+    | succ K ih =>
+      obtain ⟨m,hm,hodd,hcard,he⟩ := ih
+      obtain ⟨q,hq,hqOdd,heq⟩ := h m
+      let d := m.lcm q
+      have hd : 0 < d := Nat.lcm_pos hm (Nat.zero_lt_of_lt hq)
+      have hlt : m < d := hq.trans_le (Nat.le_of_dvd hd (Nat.dvd_lcm_right _ _))
+      have hdOdd : Odd d := Nat.not_even_iff_odd.mp (fun he =>
+        (Nat.not_even_iff_odd.mpr (hodd.mul hqOdd))
+          (even_iff_two_dvd.mpr ((even_iff_two_dvd.mp he).trans (Nat.lcm_dvd_mul m q))))
+      have hs := Nat.divisors_subset_of_dvd hd.ne' (Nat.dvd_lcm_left m q)
+      have hsub : m.divisors ⊂ d.divisors := Finset.ssubset_iff_subset_ne.mpr ⟨hs,fun hEq =>
+        have hh : d ∣ m := Nat.dvd_of_mem_divisors
+          (hEq ▸ (Nat.mem_divisors.mpr ⟨dvd_rfl,hd.ne'⟩ : d ∈ d.divisors))
+        hlt.not_ge (Nat.le_of_dvd hm hh)⟩
+      have hc := Finset.card_lt_card hsub
+      exact ⟨d,hd,hdOdd,by omega,(he.and heq).mono fun _ h => Nat.lcm_dvd h.1 h.2⟩
+  apply tendsto_atTop.mpr
+  intro K
+  obtain ⟨m,hm,hodd,hcard,he⟩ := hbudget K
+  filter_upwards [he] with i hi
+  have hd := Nat.dvd_ordCompl_of_dvd_not_dvd hi
+    (fun he => (Nat.not_even_iff_odd.mpr hodd) (even_iff_two_dvd.mpr he))
+  have hle := Finset.card_le_card (Nat.divisors_subset_of_dvd
+    (Nat.ordCompl_pos 2 (Nat.succ_ne_zero (e i))).ne' hd)
+  change m.divisors.card ≤ (ordCompl[2] (e i+1)).divisors.card at hle
+  exact (show K ≤ (ordCompl[2] (e i+1)).divisors.card-1 by omega).trans
+    (oddpart_succ_exponent_divisor_lower_bound_at_two_pow (e i))
+
+open Filter in
+/-- Convergence of the exponent to minus one in one odd prime component
+is sufficient for cubic growth at the dyadic targets. -/
 theorem tendsto_cubicArmRepresentations_along_two_powers_of_neg_one_odd_adic_exponent
     {ι : Type*} {l : Filter ι} {e : ι → ℕ} {p : ℕ}
     (hp : p.Prime) (hpo : Odd p)
     (h : ∀ j : ℕ, ∀ᶠ i in l, p^j ∣ e i+1) :
+    Tendsto (fun i => (cubicArmRepresentations (2^(e i))).ncard) l atTop :=
+  tendsto_cubicArmRepresentations_along_two_powers_of_unbounded_odd_succ_exponent
+    fun B => ⟨p^B,Nat.lt_pow_self hp.one_lt,hpo.pow,h B⟩
+
+open Filter in
+/-- The exponent agreement criterion for dyadic counts gives H2 growth itself. -/
+theorem tendsto_cubicArmRepresentations_along_two_powers_of_unbounded_exponent_agreement
+    {ι : Type*} {l : Filter ι} {e : ι → ℕ} {r : ℕ}
+    (he : Tendsto e l atTop)
+    (h : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ ∀ᶠ i in l, e i ≡ r [MOD m]) :
     Tendsto (fun i => (cubicArmRepresentations (2^(e i))).ncard) l atTop := by
-  apply tendsto_atTop.mpr
-  intro K
-  filter_upwards [h K] with i hi
-  have hd := Nat.dvd_ordCompl_of_dvd_not_dvd hi
-    (fun he => (Nat.not_even_iff_odd.mpr (show Odd (p^K) from hpo.pow)) (even_iff_two_dvd.mpr he))
-  have hcard : (p^K).divisors.card = K+1 := by rw [Nat.divisors_prime_pow hp,Finset.card_map,Finset.card_range]
-  have hle := Finset.card_le_card (Nat.divisors_subset_of_dvd
-    (Nat.ordCompl_pos 2 (Nat.succ_ne_zero (e i))).ne' hd)
-  rw [hcard] at hle
-  change K+1 ≤ (ordCompl[2] (e i+1)).divisors.card at hle
-  exact (show K ≤ (ordCompl[2] (e i+1)).divisors.card-1 by omega).trans
-    (oddpart_succ_exponent_divisor_lower_bound_at_two_pow (e i))
+  have hpow : Tendsto (fun j : ℕ => (2:ℕ)^j) atTop atTop :=
+    tendsto_atTop_atTop.mpr fun B => ⟨B,fun _ hj => hj.trans (Nat.lt_pow_self (by decide)).le⟩
+  exact tendsto_cubicArmRepresentations_of_affine_exponent_agreement (by decide : 1 < (2:ℕ))
+    (z := 2^r) (pow_pos (by decide) r) (A := 1) (b := 0) (c := 0) (by simp)
+    (hpow.comp he) (Eventually.of_forall fun _ => by simp) h
+
+open Filter in
+/-- An exponent whose successor is an affine power inherits unbounded
+agreement on moduli from its inner exponent. -/
+theorem tendsto_cubicArmRepresentations_along_two_powers_of_affine_succ_exponent
+    {ι : Type*} {l : Filter ι} {e u : ι → ℕ} {a r A b c z : ℕ}
+    (ha : 1 < a) (hz : 0 < z) (hz' : z+c=A*a^r+b) (he : Tendsto e l atTop)
+    (hshape : ∀ᶠ i in l, e i+1+c=A*a^(u i)+b)
+    (hagr : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ ∀ᶠ i in l, u i ≡ r [MOD m]) :
+    Tendsto (fun i => (cubicArmRepresentations (2^(e i))).ncard) l atTop := by
+  apply tendsto_cubicArmRepresentations_along_two_powers_of_unbounded_exponent_agreement
+    (r := z-1) he
+  intro B
+  obtain ⟨m,hm,_,heq⟩ :=
+    unbounded_eventual_agreement_of_affine_exponent_agreement ha hz hz' hshape hagr B
+  refine ⟨m,hm,heq.mono fun i hi => ?_⟩
+  rw [← Nat.sub_add_cancel hz] at hi
+  exact Nat.ModEq.add_right_cancel' 1 hi
 
 end DyadicExponentPlusOne
 
