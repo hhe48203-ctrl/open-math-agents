@@ -15055,32 +15055,38 @@ private theorem dropFirstCol_clippedRectangle (w h : ℕ) :
   simp only [mem_dropFirstCol, mem_clippedRectangle, ne_eq, Prod.mk.injEq, Nat.add_right_cancel_iff,
     Nat.add_lt_add_iff_right]
 
-private theorem clippedRectangle_count_add_one (w h : ℕ) :
-    subdiagramCount (clippedRectangle w h) + 1 = subdiagramCount (rectangle (w+1) (h+1)) := by
+private theorem subdiagramFinset_clippedRectangle (w h : ℕ) :
+    letI := Classical.decEq YoungDiagram
+    subdiagramFinset (clippedRectangle w h) =
+      (subdiagramFinset (rectangle (w+1) (h+1))).erase (rectangle (w+1) (h+1)) := by
   classical
   let μ := rectangle (w+1) (h+1)
   have hcorner : (h,w) ∈ μ := mem_replicated_rows.mpr ⟨Nat.lt_succ_self _, Nat.lt_succ_self _⟩
-  have he : subdiagramFinset (clippedRectangle w h) = (subdiagramFinset μ).erase μ := by
-    ext ν
-    simp only [mem_subdiagramFinset, Finset.mem_erase]
-    constructor
-    · intro hn
-      refine ⟨fun hν => ?_, ?_⟩
-      · have hd := hn (show (h,w) ∈ ν from hν.symm ▸ hcorner)
-        exact (mem_clippedRectangle.mp hd).1 rfl
-      · intro x hx
-        rcases x with ⟨i,j⟩
-        exact mem_replicated_rows.mpr (mem_clippedRectangle.mp (hn hx)).2
-    · rintro ⟨hne,hν⟩ ⟨i,j⟩ hx
-      refine mem_clippedRectangle.mpr ⟨?_, mem_replicated_rows.mp (hν hx)⟩
-      rintro he
-      have hc : (h,w) ∈ ν := he ▸ hx
-      apply hne (le_antisymm hν ?_)
-      rintro ⟨k,l⟩ hk
-      obtain ⟨hk',hl'⟩ := mem_replicated_rows.mp hk
-      exact ν.up_left_mem (by omega) (by omega) hc
-  rw [← card_subdiagramFinset, he, Finset.card_erase_add_one (mem_subdiagramFinset.mpr le_rfl),
-    card_subdiagramFinset]
+  change subdiagramFinset (clippedRectangle w h) = (subdiagramFinset μ).erase μ
+  ext ν
+  simp only [mem_subdiagramFinset, Finset.mem_erase]
+  constructor
+  · intro hn
+    refine ⟨fun hν => ?_, ?_⟩
+    · have hd := hn (show (h,w) ∈ ν from hν.symm ▸ hcorner)
+      exact (mem_clippedRectangle.mp hd).1 rfl
+    · intro x hx
+      rcases x with ⟨i,j⟩
+      exact mem_replicated_rows.mpr (mem_clippedRectangle.mp (hn hx)).2
+  · rintro ⟨hne,hν⟩ ⟨i,j⟩ hx
+    refine mem_clippedRectangle.mpr ⟨?_, mem_replicated_rows.mp (hν hx)⟩
+    rintro he
+    have hc : (h,w) ∈ ν := he ▸ hx
+    apply hne (le_antisymm hν ?_)
+    rintro ⟨k,l⟩ hk
+    obtain ⟨hk',hl'⟩ := mem_replicated_rows.mp hk
+    exact ν.up_left_mem (by omega) (by omega) hc
+
+private theorem clippedRectangle_count_add_one (w h : ℕ) :
+    subdiagramCount (clippedRectangle w h) + 1 = subdiagramCount (rectangle (w+1) (h+1)) := by
+  classical
+  rw [← card_subdiagramFinset, subdiagramFinset_clippedRectangle,
+    Finset.card_erase_add_one (mem_subdiagramFinset.mpr le_rfl), card_subdiagramFinset]
 
 private theorem clippedRectangle_pos (w h : ℕ) (hw : 0 < w) :
     0 < (clippedRectangle w h).colLen 0 := by
@@ -24160,6 +24166,254 @@ private theorem prependedTwoRows_moment_polynomials (σ : YoungDiagram) {a b : �
         dsimp only [twoRowMomentPolynomial]
         field_simp
         ring
+
+
+/-- A unit signed seed for the moment polynomials gives arbitrarily wide tails
+above the same core. Their complete periods can avoid any prescribed finite
+set of primes, since the periods can be kept congruent to one. -/
+private theorem exists_negative_residue_tail_of_unit_pell_seed
+    (σ : YoungDiagram) (R P B : ℕ) (hP : 0 < P)
+    (x₀ y₀ j₀ : ℤ) (α β : ℚ) :
+    let L : ℚ := subdiagramCount σ
+    let S : ℚ := rowBinomialMoment σ 1
+    let V : ℚ := rowBinomialMoment σ 2
+    let G : ℚ := rowBinomialMoment σ 3
+    let μ := S/L
+    let v := (2*V+S)/L-μ^2
+    let g := (6*G+6*V+S)/L-3*μ*(2*V+S)/L+2*μ^3
+    2 ≤ α → (¬ 3 ∣ α.den) → 1/12 < α*v →
+    L*(g+3*(μ-1)*v-3*β*v) = 6*R → (y₀:ℚ)-μ ≠ 0 →
+    (j₀:ℚ) = α*((y₀:ℚ)-μ)+β → (0:ℚ) < (x₀:ℚ)-1/2-j₀ →
+    twoRowCountPolynomial L μ v x₀ y₀ = 1 →
+    twoRowMomentPolynomial L μ v g x₀ y₀ - j₀ = R →
+    ∃ τ : YoungDiagram, B ≤ τ.rowLen 0 ∧
+      dropFirstRow (dropFirstRow τ) = σ ∧
+      subdiagramCount τ ≡ 1 [MOD P] ∧ subdiagramCount τ ∣ tailBase τ + R := by
+  intro L S V G μ v g ha had hv hb ht hj hz hC hF
+  have hL : L ≠ 0 := by dsimp [L]; exact_mod_cast (count_pos σ).ne'
+  obtain ⟨x,y,j,hy,hfit,hxm,hym,h⟩ := twoRowPell_lift L μ v g R α β x₀ y₀ j₀
+    ha had hv hb hL ht hj hz (by rwa [hC,mul_one]) (2*P) (Nat.mul_pos (by decide) hP)
+    (max B (σ.rowLen 0)+1)
+  push_cast at hxm hym
+  let a := (x-1).toNat
+  let b := (y-1).toNat
+  have hy₀ : 0 ≤ y-1 := by omega
+  have hx₀ : 0 ≤ x-1 := by omega
+  have hxa : (a:ℤ)+1 = x := by dsimp only [a]; rw [Int.toNat_of_nonneg hx₀]; omega
+  have hyb : (b:ℤ)+1 = y := by dsimp only [b]; rw [Int.toNat_of_nonneg hy₀]; omega
+  have hab : b ≤ a := by omega
+  have hσb : σ.rowLen 0 ≤ b := by omega
+  let ρ := prependRow b σ hσb
+  have hρa : ρ.rowLen 0 ≤ a := by dsimp only [ρ]; rwa [rowLen_prependRow]
+  let τ := prependRow a ρ hρa
+  have hnorm := prependedTwoRows_moment_polynomials σ hσb hab
+  have hxQ : (a:ℚ)+1 = x := by exact_mod_cast hxa
+  have hyQ : (b:ℚ)+1 = y := by exact_mod_cast hyb
+  have hcount : (subdiagramCount τ : ℚ) = twoRowCountPolynomial L μ v x y := by
+    simpa only [hxQ,hyQ] using hnorm.1
+  have hsum : (firstRowSum τ : ℚ) = twoRowMomentPolynomial L μ v g x y := by
+    simpa only [hxQ,hyQ] using hnorm.2
+  let Q (x y : ℤ) : ℤ :=
+    2*((subdiagramCount σ:ℤ)*y-rowBinomialMoment σ 1)*x
+      -(subdiagramCount σ:ℤ)*y*(y-1)+2*rowBinomialMoment σ 2
+  have hQ (x y : ℤ) : (Q x y : ℚ) = 2*twoRowCountPolynomial L μ v x y := by
+    dsimp [Q,twoRowCountPolynomial,μ,v,L,S,V] at *
+    push_cast
+    field_simp
+    ring
+  have hQ₀ : Q x₀ y₀ = 2 := by
+    have he := hQ x₀ y₀
+    rw [hC,mul_one] at he
+    exact_mod_cast he
+  have hQxy : Q x y = 2*(subdiagramCount τ : ℤ) := by
+    have he := hQ x y
+    rw [← hcount] at he
+    exact_mod_cast he
+  have hmod : Q x y ≡ Q x₀ y₀ [ZMOD 2*(P:ℤ)] := by
+    dsimp only [Q]
+    exact (((((hym.mul_left _).sub_right _).mul_left _).mul hxm).sub
+      ((hym.mul_left _).mul (hym.sub_right _))).add_right _
+  have hperiod : subdiagramCount τ ≡ 1 [MOD P] := by
+    rw [hQxy,hQ₀,← mul_one (2:ℤ)] at hmod
+    exact Int.natCast_modEq_iff.mp (Int.ModEq.mul_left_cancel' (by decide) hmod)
+  have hdiv : (subdiagramCount τ : ℤ) ∣ (firstRowSum τ : ℤ)-(R:ℤ) := by
+    rw [← hsum,← hcount] at h
+    refine ⟨j,?_⟩
+    have he : (firstRowSum τ:ℚ)-(R:ℚ) = (subdiagramCount τ:ℚ)*(j:ℚ) := by linarith only [h]
+    exact_mod_cast he
+  obtain hmatch := tailBase_scaled_modEq (d := 1) (R := R) τ (by simpa only [one_mul] using hdiv)
+  rw [one_mul,Int.modEq_iff_dvd,show -(R:ℤ)-(tailBase τ:ℤ) =
+    -((tailBase τ:ℤ)+(R:ℤ)) by ring,Int.dvd_neg,← Int.natCast_add,
+    Int.natCast_dvd_natCast] at hmatch
+  refine ⟨τ,?_,?_,hperiod,hmatch⟩
+  · dsimp only [τ]
+    rw [rowLen_prependRow]
+    omega
+  · simp only [τ,ρ,dropFirstRow_prependRow]
+
+private theorem sum_range_choose_above_diagonal (w h k : ℕ) :
+    (∑ r ∈ Finset.range (w+1), (r+h).choose (h+k)) = (w+h+1).choose (h+k+1) := by
+  induction w with
+  | zero =>
+    simp only [zero_add,Finset.sum_range_one]
+    rw [Nat.choose_succ_succ',Nat.choose_eq_zero_of_lt (by omega : h < h+k+1),add_zero]
+  | succ w ih =>
+    rw [Finset.sum_range_succ, ih, show w.succ+h+1 = (w+h+1)+1 by omega,
+      show w+1+h=w+h+1 by omega]
+    simpa [add_comm] using (Nat.choose_succ_succ' (w+h+1) (h+k)).symm
+
+private theorem rowBinomialMoment_rectangle (w h k : ℕ) :
+    rowBinomialMoment (rectangle w (h+1)) k = (h+k).choose h * (w+h+1).choose (h+k+1) := by
+  change rowBinomialMoment (fromRows (List.replicate (h+1) w)) k = _
+  rw [prependRow_replicate,rowBinomialMoment,
+    sum_firstRow_function_prependRow (fun r => r.choose k)]
+  have hterm (r : ℕ) (hr : r ∈ Finset.range (w+1)) :
+      r.choose k * subdiagramCount (capWidth r (fromRows (List.replicate h w))) =
+        (h+k).choose h * (r+h).choose (h+k) := by
+    have hrw := Nat.le_of_lt_succ (Finset.mem_range.mp hr)
+    have hcap : capWidth r (fromRows (List.replicate h w)) =
+        fromRows (List.replicate h r) := by
+      simpa only [List.length_replicate] using capWidth_fromRows_eq_replicate
+        (List.replicate h w) r (fun a ha => (List.eq_of_mem_replicate ha) ▸ hrw)
+    rw [hcap,(rectangle_row_moments _ _).1]
+    have hs := Nat.choose_mul (n := r+h) (k := h+k) (s := h) (Nat.le_add_right h k)
+    rw [Nat.add_sub_cancel, Nat.add_sub_cancel_left] at hs
+    simpa only [mul_comm] using hs.symm
+  rw [Finset.sum_congr rfl hterm,← Finset.mul_sum,sum_range_choose_above_diagonal]
+
+private theorem rowBinomialMoment_clippedRectangle (w h k : ℕ) :
+    rowBinomialMoment (clippedRectangle w h) k + (w+1).choose k =
+      (h+k).choose h * (w+1+h+1).choose (h+k+1) := by
+  classical
+  let μ := rectangle (w+1) (h+1)
+  have hμ : μ ∈ subdiagramFinset μ := mem_subdiagramFinset.mpr le_rfl
+  have hs := Finset.sum_erase_add _ (fun ν : YoungDiagram => (ν.rowLen 0).choose k) hμ
+  have hw : μ.rowLen 0 = w+1 := by simp [μ,rectangle,List.replicate_succ,rowLen_fromRows_cons]
+  rw [hw] at hs
+  rw [rowBinomialMoment,subdiagramFinset_clippedRectangle,hs]
+  exact rowBinomialMoment_rectangle _ _ _
+
+/-- The five-by-three clipped core gives infinitely many two-row extensions
+matching every negative integer, with periods congruent to one modulo any
+prescribed positive integer. -/
+theorem infinite_clipped_rank_five_negative_residue_tails (R P : ℕ) (hP : 0 < P) :
+    {τ : YoungDiagram | dropFirstRow (dropFirstRow τ) = clippedRectangle 4 2 ∧
+      subdiagramCount τ ≡ 1 [MOD P] ∧ subdiagramCount τ ∣ tailBase τ + R}.Infinite := by
+  classical
+  let σ := clippedRectangle 4 2
+  let S := {τ : YoungDiagram | dropFirstRow (dropFirstRow τ) = σ ∧
+    subdiagramCount τ ≡ 1 [MOD P] ∧ subdiagramCount τ ∣ tailBase τ + R}
+  have hL : subdiagramCount σ = 55 := by
+    have he := clippedRectangle_count_add_one 4 2
+    rw [rectangle_count] at he
+    have hc : (5+3:ℕ).choose 3 = 56 := by decide
+    change subdiagramCount σ + 1 = _ at he
+    norm_num [hc] at he
+    omega
+  have h1 : rowBinomialMoment σ 1 = 205 := by
+    have he := rowBinomialMoment_clippedRectangle 4 2 1
+    have hc : (3:ℕ).choose 2*(8:ℕ).choose 4 = 210 := by decide
+    have h5 : (5:ℕ).choose 1 = 5 := by decide
+    change rowBinomialMoment σ 1 + (5:ℕ).choose 1 = (3:ℕ).choose 2*(8:ℕ).choose 4 at he
+    rw [hc,h5] at he
+    omega
+  have h2 : rowBinomialMoment σ 2 = 326 := by
+    have he := rowBinomialMoment_clippedRectangle 4 2 2
+    have hc : (4:ℕ).choose 2*(8:ℕ).choose 5 = 336 := by decide
+    have h5 : (5:ℕ).choose 2 = 10 := by decide
+    change rowBinomialMoment σ 2 + (5:ℕ).choose 2 = (4:ℕ).choose 2*(8:ℕ).choose 5 at he
+    rw [hc,h5] at he
+    omega
+  have h3 : rowBinomialMoment σ 3 = 270 := by
+    have he := rowBinomialMoment_clippedRectangle 4 2 3
+    have hc : (5:ℕ).choose 2*(8:ℕ).choose 6 = 280 := by decide
+    have h5 : (5:ℕ).choose 3 = 10 := by decide
+    change rowBinomialMoment σ 3 + (5:ℕ).choose 3 = (5:ℕ).choose 2*(8:ℕ).choose 6 at he
+    rw [hc,h5] at he
+    omega
+  let α : ℚ := (38430+1375*(R:ℚ))/1022
+  let β : ℚ := (13195-121*(R:ℚ))/5621
+  have hR : (0:ℚ) ≤ R := by positivity
+  have ha : 2 ≤ α := by dsimp [α]; linarith
+  have ha' : ¬ 3 ∣ α.den := by
+    have hrep : α = Rat.divInt (38430+1375*(R:ℤ)) 1022 := by
+      dsimp [α]
+      rw [Rat.divInt_eq_div]
+      push_cast
+      rfl
+    rw [hrep]
+    intro hdiv
+    exact (by decide : ¬ (3:ℤ) ∣ 1022) ((show (3:ℤ) ∣ _ by exact_mod_cast hdiv).trans
+      (Rat.den_dvd _ _))
+  intro hfin
+  obtain ⟨B,hB⟩ := (hfin.image (fun τ => τ.rowLen 0)).bddAbove
+  obtain ⟨τ,hwidth,hbelow,hmod,hmatch⟩ := exists_negative_residue_tail_of_unit_pell_seed
+    σ R P (B+1) hP 4 3 (-25-(R:ℤ)) α β ha ha' (by
+      rw [hL,h1,h2]; norm_num [α]; linarith) (by
+      rw [hL,h1,h2,h3]; norm_num [β]; ring) (by
+      rw [hL,h1]; norm_num) (by
+      rw [hL,h1]; push_cast; norm_num [α,β]; ring) (by
+      push_cast; linarith) (by
+      rw [hL,h1,h2]; norm_num [twoRowCountPolynomial]) (by
+      rw [hL,h1,h2,h3]; norm_num [twoRowMomentPolynomial])
+  have hb := hB (Set.mem_image_of_mem (fun τ => τ.rowLen 0)
+    (show τ ∈ S from ⟨hbelow,hmod,hmatch⟩))
+  omega
+
+private theorem durfeeRank_eq_five_of_three_row_extension {ν : YoungDiagram}
+    (h : dropFirstRow (dropFirstRow (dropFirstRow ν)) = clippedRectangle 4 2) :
+    durfeeRank ν = 5 := by
+  have hlo : (4,4) ∈ ν := by
+    rw [← (mem_dropFirstRow (i := 3) (j := 4)),← (mem_dropFirstRow (i := 2) (j := 4)),
+      ← (mem_dropFirstRow (i := 1) (j := 4)),h,mem_clippedRectangle]
+    decide
+  have hhi : (5,5) ∉ ν := by
+    rw [← (mem_dropFirstRow (i := 4) (j := 5)),← (mem_dropFirstRow (i := 3) (j := 5)),
+      ← (mem_dropFirstRow (i := 2) (j := 5)),h,mem_clippedRectangle]
+    decide
+  have h1 := (mem_diag_iff_lt_durfeeRank ν 4).mp hlo
+  have h2 : ¬ 5 < durfeeRank ν := fun hlt => hhi ((mem_diag_iff_lt_durfeeRank ν 5).mpr hlt)
+  omega
+
+open Filter in
+/-- Even after restricting to exact Durfee rank five, multiplicities grow along
+every diverging sequence approaching a negative integer away from any fixed
+finite set of primes. -/
+theorem tendsto_rank_five_fiber_of_negative_integer_away_finite_primes {ι : Type*}
+    {l : Filter ι} {f : ι → ℕ} (R P : ℕ) (hP : 0 < P) (hf : Tendsto f l atTop)
+    (ha : ∀ m : ℕ, 0 < m → m.Coprime P →
+      ∀ᶠ i in l, m ∣ f i + R) :
+    Tendsto (fun i => Set.ncard {ν : YoungDiagram |
+      subdiagramCount ν = f i ∧ durfeeRank ν = 5}) l atTop := by
+  classical
+  apply tendsto_atTop.mpr
+  intro k
+  obtain ⟨T,hT,hk⟩ :=
+    (infinite_clipped_rank_five_negative_residue_tails R P hP).exists_subset_card_eq k
+  have hb : ∀ᶠ i in l, T.sup tailBase ≤ f i := (tendsto_atTop.mp hf) _
+  have hm : ∀ᶠ i in l, ∀ τ ∈ T, subdiagramCount τ ∣ f i + R := by
+    apply (eventually_all_finset T).mpr
+    intro τ hτ
+    have hmod := (hT hτ).2.1
+    have hc : (subdiagramCount τ).Coprime P := Nat.coprime_of_mul_modEq_one 1
+      (by simpa only [Nat.mul_one] using hmod)
+    exact ha _ (count_pos τ) hc
+  filter_upwards [hb,hm] with i hi hmi
+  let F := {ν : YoungDiagram | subdiagramCount ν = f i ∧ durfeeRank ν = 5}
+  let φ (τ : (T : Set YoungDiagram)) : F :=
+    ⟨extendTail (f i) τ.val,by
+      have hτ := hT τ.property
+      have hmatch : tailMatches τ.val (f i) :=
+        Nat.ModEq.add_right_cancel' R
+          ((Nat.modEq_zero_iff_dvd.mpr hτ.2.2).trans (Nat.modEq_zero_iff_dvd.mpr (hmi _ τ.property)).symm)
+      refine ⟨extendTail_count ((Finset.le_sup (f := tailBase) τ.property).trans hi) hmatch,?_⟩
+      apply durfeeRank_eq_five_of_three_row_extension
+      simpa only [extendTail,dropFirstRow_prependRow] using hτ.1⟩
+  let : Finite F := ((subdiagramCount_fiber_finite (f i)).subset fun ν (hν : ν ∈ F) => hν.1).to_subtype
+  have hφ : Function.Injective φ := fun τ υ he => Subtype.ext (by
+    simpa only [φ,extendTail,dropFirstRow_prependRow] using
+      congrArg (fun v : F => dropFirstRow v.val) he)
+  simpa only [F,Nat.card_coe_set_eq,Set.ncard_coe_finset,hk] using Nat.card_le_card_of_injective φ hφ
 
 end HighRankPell
 
