@@ -23403,4 +23403,225 @@ theorem tendsto_dyadic_cubic_of_integer_exponent_agreement
 
 end CyclotomicDyadicPeriods
 
+section ConsecutiveClippedInteriors
+
+private theorem card_lt_of_fixed_residue {D : Finset ℕ} {f : ℕ → ℕ} {w z : ℕ}
+    (hf : Set.InjOn f D)
+    (h : ∀ d ∈ D, 0 < f d ∧ f d < z ∧ f d ≡ z [MOD w]) :
+    D.card ≤ (z-1)/w := by
+  let q (d : ℕ) := (z-f d)/w
+  have hq (d : ℕ) (hd : d ∈ D) : w*q d = z-f d := by
+    obtain ⟨_,hlt,hm⟩ := h d hd
+    exact Nat.mul_div_cancel' ((Nat.modEq_iff_dvd' hlt.le).mp hm)
+  have hmap : Set.MapsTo q (D : Set ℕ) (Finset.Icc 1 ((z-1)/w) : Finset ℕ) := by
+    intro d hd
+    obtain ⟨hp,hlt,_⟩ := h d hd
+    have he := hq d hd
+    have hpos : 0 < q d := by
+      by_contra! hz
+      rw [Nat.eq_zero_of_le_zero hz,mul_zero] at he
+      omega
+    exact Finset.mem_Icc.mpr ⟨hpos,Nat.div_le_div_right (by omega)⟩
+  have hinj : Set.InjOn q D := by
+    intro d hd e he hEq
+    have hx := hq d hd
+    have hy := hq e he
+    rw [hEq] at hx
+    exact hf hd he (by have h1 := (h d hd).2.1; have h2 := (h e he).2.1; omega)
+  have hcard := Finset.card_le_card_of_injOn q hmap hinj
+  simpa [Nat.card_Icc] using hcard
+
+/-- For an interior whose first arm value is one modulo the interior count,
+the product alone supplies all the congruences. Only the two size cutoffs
+can discard unit divisors. -/
+theorem interior_fiber_ge_of_unit_first_arm (δ : YoungDiagram) (n K : ℕ) :
+    let μ := armFrame δ
+    let w := subdiagramCount δ
+    let u := subdiagramCount (dropFirstRow μ)
+    let v := subdiagramCount (dropFirstCol μ)
+    let M := w*n + u*v - w*subdiagramCount μ
+    u ≡ 1 [MOD w] → 0 < M →
+    w.totient*K ≤ (M.primeFactors.filter (fun p => p.Coprime w)).card →
+    2^K - ((u-1)/w + (v-1)/w) ≤
+      Set.ncard {ν : YoungDiagram | subdiagramCount ν = n ∧ 0 < ν.colLen 0 ∧
+        dropFirstCol (dropFirstRow ν) = δ} := by
+  intro μ w u v M hum hM hK
+  have hw : 0 < w := count_pos δ
+  have hprod : M + w*subdiagramCount μ = w*n+u*v := by
+    dsimp only [M] at hM ⊢
+    exact Nat.sub_add_cancel (by omega)
+  have hMmod : M ≡ v [MOD w] := by
+    calc
+      M ≡ M+subdiagramCount μ*w [MOD w] := (modEq_add_mul_right _ _ _).symm
+      _ = u*v+n*w := by rw [mul_comm (subdiagramCount μ) w,hprod]; ring
+      _ ≡ u*v [MOD w] := modEq_add_mul_right _ _ _
+      _ ≡ v [MOD w] := by simpa only [one_mul] using hum.mul_right v
+  obtain ⟨D,hD,_,hprop⟩ := exists_exponentially_many_unit_divisors hw hK
+  have hcomplement (d : ℕ) (hd : d ∈ D) : 0 < M/d ∧ M/d ≡ v [MOD w] := by
+    obtain ⟨_,hdiv,hm⟩ := hprop d hd
+    have he := Nat.mul_div_cancel' hdiv
+    have hp : 0 < d*(M/d) := he.symm ▸ hM
+    have hc := (hm.mul_right (M/d)).symm
+    rw [one_mul,he] at hc
+    exact ⟨Nat.pos_of_mul_pos_left hp,hc.trans hMmod⟩
+  have hinj : Set.InjOn (fun d => M/d) D := by
+    intro d hd d' hd' he
+    have hx := Nat.mul_div_cancel' (hprop d hd).2.1
+    have hy := Nat.mul_div_cancel' (hprop d' hd').2.1
+    change M/d = M/d' at he
+    rw [he] at hx
+    exact Nat.eq_of_mul_eq_mul_right (hcomplement d' hd').1 (hx.trans hy.symm)
+  let L := D.filter fun d => d < u
+  let R := D.filter fun d => M/d < v
+  have hL : L.card ≤ (u-1)/w := by
+    apply card_lt_of_fixed_residue (f := id) (fun _ _ _ _ he => he)
+    intro d hd
+    obtain ⟨hmem,hlt⟩ := Finset.mem_filter.mp hd
+    exact ⟨(hprop d hmem).1,hlt,(hprop d hmem).2.2.trans hum.symm⟩
+  have hR : R.card ≤ (v-1)/w := by
+    apply card_lt_of_fixed_residue (f := fun d => M/d)
+      (hinj.mono (Finset.filter_subset _ _))
+    intro d hd
+    obtain ⟨hmem,hlt⟩ := Finset.mem_filter.mp hd
+    exact ⟨(hcomplement d hmem).1,hlt,(hcomplement d hmem).2⟩
+  let G := D \ (L ∪ R)
+  have hsub : L ∪ R ⊆ D := Finset.union_subset (Finset.filter_subset _ _) (Finset.filter_subset _ _)
+  have hG : 2^K - ((u-1)/w + (v-1)/w) ≤ G.card := by
+    have hU := (Finset.card_union_le L R).trans (Nat.add_le_add hL hR)
+    have he : G.card = D.card-(L ∪ R).card := Finset.card_sdiff_of_subset hsub
+    omega
+  rw [ncard_interior_fiber_eq_arm_factor_pairs]
+  have hfinite : (InteriorArmFactorPairs δ n).Finite := by
+    apply (Finset.finite_toSet (Finset.range (M+1) ×ˢ Finset.range (M+1))).subset
+    rintro ⟨x,y⟩ hxy
+    obtain ⟨hx,hy,_,_,he⟩ := hxy
+    change u ≤ x at hx
+    change v ≤ y at hy
+    change w*n+u*v = w*subdiagramCount μ+x*y at he
+    have hMxy : M=x*y := by omega
+    exact Finset.mem_product.mpr ⟨Finset.mem_range.mpr (Nat.lt_succ_of_le
+      (Nat.le_of_dvd hM ⟨y,hMxy⟩)),Finset.mem_range.mpr (Nat.lt_succ_of_le
+      (Nat.le_of_dvd hM ⟨x,hMxy.trans (mul_comm x y)⟩))⟩
+  let : Finite (InteriorArmFactorPairs δ n) := hfinite.to_subtype
+  let f (d : (G : Set ℕ)) : InteriorArmFactorPairs δ n :=
+    ⟨(d.val,M/d.val),by
+      obtain ⟨hd,hnot⟩ := Finset.mem_sdiff.mp d.property
+      have hu : u ≤ d.val := le_of_not_gt fun hlt => hnot (Finset.mem_union_left R
+        (Finset.mem_filter.mpr ⟨hd,hlt⟩))
+      have hv : v ≤ M/d.val := le_of_not_gt fun hlt => hnot (Finset.mem_union_right L
+        (Finset.mem_filter.mpr ⟨hd,hlt⟩))
+      refine ⟨hu,hv,hum.trans (hprop d.val hd).2.2.symm,(hcomplement d.val hd).2.symm,?_⟩
+      change w*n+u*v = w*subdiagramCount μ+d.val*(M/d.val)
+      rw [Nat.mul_div_cancel' (hprop d.val hd).2.1]
+      exact hprod.symm.trans (add_comm _ _)⟩
+  have hf : Function.Injective f := fun a b he =>
+    Subtype.ext (congrArg (fun x : InteriorArmFactorPairs δ n => x.val.1) he)
+  exact hG.trans (by simpa only [Nat.card_coe_set_eq,Set.ncard_coe_finset] using
+    Nat.card_le_card_of_injective f hf)
+
+private theorem rowLen_zero_clippedRectangle_of_height {r s : ℕ} (hs : 0 < s) :
+    (clippedRectangle r s).rowLen 0 = r+1 := by
+  apply eq_of_lt_iff_lt
+  intro j
+  rw [← YoungDiagram.mem_iff_lt_rowLen,mem_clippedRectangle]
+  exact ⟨fun h => h.2.2,fun hj => ⟨fun he => hs.ne' (congrArg Prod.fst he).symm,Nat.succ_pos _,hj⟩⟩
+
+private theorem armFrame_clippedRectangle {r s : ℕ} (hr : 0 < r) (hs : 0 < s) :
+    armFrame (clippedRectangle r s) = clippedRectangle (r+1) (s+1) := by
+  apply eq_of_interior_and_arm_lengths
+  · rw [rowLen_armFrame,rowLen_zero_clippedRectangle_of_height hs,
+      rowLen_zero_clippedRectangle_of_height (Nat.succ_pos s)]
+  · rw [colLen_armFrame,colLen_clippedRectangle _ _ hr,colLen_clippedRectangle _ _ (Nat.succ_pos r)]
+  · rw [armFrame_interior,dropFirstRow_clippedRectangle,dropFirstCol_clippedRectangle]
+
+private theorem clipped_consecutive_arm_values {r : ℕ} (hr : 0 < r) :
+    let δ := clippedRectangle r (r+1)
+    let w := subdiagramCount δ
+    let μ := armFrame δ
+    subdiagramCount (dropFirstRow μ)=2*w+1 ∧ subdiagramCount (dropFirstCol μ)≤2*w := by
+  intro δ w μ
+  have hμ : μ = clippedRectangle (r+1) (r+2) :=
+    armFrame_clippedRectangle hr (Nat.succ_pos r)
+  rw [hμ,dropFirstRow_clippedRectangle,dropFirstCol_clippedRectangle]
+  let u := subdiagramCount (clippedRectangle (r+1) (r+1))
+  let v := subdiagramCount (clippedRectangle r (r+2))
+  change u=2*w+1 ∧ v≤2*w
+  have hw : w+1 = (r+1+(r+2)).choose (r+2) := by
+    dsimp only [w,δ]
+    rw [clippedRectangle_count_add_one,rectangle_count]
+  have hu : u+1 = (r+2+(r+2)).choose (r+2) := by
+    dsimp only [u]
+    rw [clippedRectangle_count_add_one,rectangle_count]
+  have hv : v+1 = (r+1+(r+3)).choose (r+3) := by
+    dsimp only [v]
+    rw [clippedRectangle_count_add_one,rectangle_count]
+  have hU : (r+2)*(u+1) = (2*(r+2))*(w+1) := by
+    rw [hu,hw]
+    simpa only [show r+1+1=r+2 by omega,show r+1+(r+2)+1=2*(r+2) by omega] using
+      rectangle_count_choose_succ_width (r+1) (r+2)
+  have hV : (r+3)*(v+1) = (2*(r+2))*(w+1) := by
+    rw [hv,hw]
+    simpa only [show r+2+1=r+3 by omega,show r+1+(r+2)+1=2*(r+2) by omega] using
+      rectangle_count_choose_succ_height (r+1) (r+2)
+  have hU' : u+1=2*(w+1) := Nat.eq_of_mul_eq_mul_left (by omega : 0 < r+2)
+    (hU.trans (by ring))
+  refine ⟨by omega,?_⟩
+  have hbound : r+3 ≤ w+1 := by
+    rw [hw]
+    have h := Nat.choose_le_choose (r+2) (show 1+(r+2) ≤ r+1+(r+2) by omega)
+    simpa only [show 1+(r+2)=(r+2)+1 by omega,Nat.choose_succ_self_right] using h
+  have hsum : (r+3)*(v+1) + 2*(w+1) = (r+3)*(2*(w+1)) := by
+    rw [hV]
+    ring
+  have hle : (r+3)*(v+2) ≤ (r+3)*(2*(w+1)) := by
+    rw [← hsum,show v+2=v+1+1 by omega,Nat.mul_add,mul_one]
+    exact Nat.add_le_add_left (by omega) _
+  have hcancel := Nat.le_of_mul_le_mul_left hle (by omega : 0 < r+3)
+  omega
+
+private theorem durfeeRank_of_consecutive_clipped_interior {ν : YoungDiagram} {r : ℕ}
+    (hν : 0 < ν.colLen 0) (hδ : dropFirstCol (dropFirstRow ν) = clippedRectangle r (r+1)) :
+    durfeeRank ν = r+2 := by
+  apply eq_of_lt_iff_lt
+  intro k
+  rw [← mem_diag_iff_lt_durfeeRank]
+  cases k with
+  | zero =>
+    exact iff_of_true (YoungDiagram.mem_iff_lt_colLen.mpr hν) (by omega)
+  | succ k =>
+    rw [show (k.succ,k.succ) = (k+1,k+1) from rfl,← mem_arm_interior,hδ,mem_clippedRectangle]
+    simp only [ne_eq,Prod.mk.injEq]
+    omega
+
+/-- Clipped rectangles with consecutive sides give a seed-free pointwise
+criterion for diagrams of rank at least three. At most three unit divisors
+can be lost to the two arm size bounds, independently of the rank. -/
+theorem clipped_consecutive_interior_fiber_ge (r n K : ℕ) (hr : 0 < r) :
+    let δ := clippedRectangle r (r+1)
+    let μ := armFrame δ
+    let w := subdiagramCount δ
+    let u := subdiagramCount (dropFirstRow μ)
+    let v := subdiagramCount (dropFirstCol μ)
+    let M := w*n + u*v - w*subdiagramCount μ
+    0 < M → w.totient*K ≤ (M.primeFactors.filter (fun p => p.Coprime w)).card →
+    2^K-3 ≤ Set.ncard {ν : YoungDiagram | subdiagramCount ν=n ∧ durfeeRank ν=r+2} := by
+  intro δ μ w u v M hM hK
+  obtain ⟨hu,hv⟩ := clipped_consecutive_arm_values hr
+  change u=2*w+1 at hu
+  change v≤2*w at hv
+  have hw : 0 < w := count_pos δ
+  have hmod : u ≡ 1 [MOD w] := by rw [hu,add_comm]; exact modEq_add_mul_right _ _ _
+  have hlow := interior_fiber_ge_of_unit_first_arm δ n K hmod hM hK
+  have hu' : (u-1)/w ≤ 2 := by
+    rw [hu,Nat.add_sub_cancel,mul_comm 2 w,Nat.mul_div_cancel_left _ hw]
+  have hv' : (v-1)/w ≤ 1 := by
+    have hlim : v-1 < 2*w := by omega
+    exact Nat.lt_succ_iff.mp ((Nat.div_lt_iff_lt_mul hw).mpr hlim)
+  have hc : 2^K-3 ≤ 2^K-((u-1)/w+(v-1)/w) := by omega
+  exact hc.trans (hlow.trans (Set.ncard_le_ncard
+    (fun ν hν => ⟨hν.1,durfeeRank_of_consecutive_clipped_interior hν.2.1 hν.2.2⟩)
+    ((subdiagramCount_fiber_finite n).subset fun _ h => h.1)))
+
+end ConsecutiveClippedInteriors
+
 end A116473FirstRow
