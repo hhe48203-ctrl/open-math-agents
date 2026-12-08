@@ -24288,108 +24288,488 @@ private theorem rowBinomialMoment_clippedRectangle (w h k : ℕ) :
   let μ := rectangle (w+1) (h+1)
   have hμ : μ ∈ subdiagramFinset μ := mem_subdiagramFinset.mpr le_rfl
   have hs := Finset.sum_erase_add _ (fun ν : YoungDiagram => (ν.rowLen 0).choose k) hμ
-  have hw : μ.rowLen 0 = w+1 := by simp [μ,rectangle,List.replicate_succ,rowLen_fromRows_cons]
+  have hw : μ.rowLen 0 = w+1 := by simp [μ,rectangle,List.replicate_succ]
   rw [hw] at hs
   rw [rowBinomialMoment,subdiagramFinset_clippedRectangle,hs]
   exact rowBinomialMoment_rectangle _ _ _
 
-/-- The five-by-three clipped core gives infinitely many two-row extensions
-matching every negative integer, with periods congruent to one modulo any
-prescribed positive integer. -/
-theorem infinite_clipped_rank_five_negative_residue_tails (R P : ℕ) (hP : 0 < P) :
-    {τ : YoungDiagram | dropFirstRow (dropFirstRow τ) = clippedRectangle 4 2 ∧
+
+private theorem clipped_height_plus_two_moment_ratios (h : ℕ) (hh : 0 < h) :
+    let σ := clippedRectangle (h+1) (h-1)
+    let B : ℚ := (2*h+2 : ℕ).choose h
+    (subdiagramCount σ : ℚ) = B-1 ∧
+    (rowBinomialMoment σ 1 : ℚ) = B*h*(h+2)/(h+1)-(h+2) ∧
+    (rowBinomialMoment σ 2 : ℚ) = (B*h*(h+1)-(h+2)*(h+1))/2 ∧
+    (rowBinomialMoment σ 3 : ℚ) = (B*h^2*(h+1)*(h+2)/(h+3)-(h+2)*(h+1)*h)/6 := by
+  intro σ B
+  have hsub : h-1+1=h := Nat.sub_add_cancel hh
+  have hchoose (k : ℕ) :
+      rowBinomialMoment σ k + (h+2).choose k =
+        (h-1+k).choose (h-1) * (2*h+2).choose (h+k) := by
+    have he := rowBinomialMoment_clippedRectangle (h+1) (h-1) k
+    change rowBinomialMoment σ k + _ = _ at he
+    convert he using 3 <;> omega
+  have hC := clippedRectangle_count_add_one (h+1) (h-1)
+  rw [rectangle_count,hsub,show (h+1+1)+h=2*h+2 by omega] at hC
+  have h1 := Nat.choose_succ_right_eq (2*h+2) h
+  have h2 := Nat.choose_succ_right_eq (2*h+2) (h+1)
+  have h3 := Nat.choose_succ_right_eq (2*h+2) (h+2)
+  rw [show 2*h+2-h=h+2 by omega] at h1
+  rw [show 2*h+2-(h+1)=h+1 by omega] at h2
+  rw [show 2*h+2-(h+2)=h by omega,show h+2+1=h+3 by omega] at h3
+  let C₁ : ℚ := (2*h+2:ℕ).choose (h+1)
+  let C₂ : ℚ := (2*h+2:ℕ).choose (h+2)
+  let C₃ : ℚ := (2*h+2:ℕ).choose (h+3)
+  have h1Q : C₁*(h+1)=B*(h+2) := by dsimp only [C₁,B]; exact_mod_cast h1
+  have h2Q : C₂*(h+2)=C₁*(h+1) := by dsimp only [C₂,C₁]; exact_mod_cast h2
+  have h3Q : C₃*(h+3)=C₂*h := by dsimp only [C₃,C₂]; exact_mod_cast h3
+  have he₁ : C₁ = B*(h+2)/(h+1) := by
+    apply (eq_div_iff (by positivity)).mpr
+    exact h1Q
+  have he₂ : C₂ = B := by
+    apply mul_right_cancel₀ (show ((h:ℚ)+2) ≠ 0 by positivity)
+    linarith only [h1Q,h2Q]
+  have he₃ : C₃ = B*h/(h+3) := by
+    apply (eq_div_iff (by positivity)).mpr
+    rwa [he₂] at h3Q
+  have he (k : ℕ) :
+      (rowBinomialMoment σ k : ℚ) + ((h+2).choose k : ℕ) =
+        ((h-1+k).choose (h-1) : ℕ) * ((2*h+2).choose (h+k) : ℕ) := by exact_mod_cast hchoose k
+  have hsym (k : ℕ) :
+      (h-1+k).choose (h-1) = (h-1+k).choose k := by
+    rw [← Nat.choose_symm (by omega : k ≤ h-1+k),Nat.add_sub_cancel]
+  refine ⟨?_,?_,?_,?_⟩
+  · have h : (subdiagramCount σ : ℚ)+1 = B := by dsimp only [σ,B]; exact_mod_cast hC
+    linarith only [h]
+  · have hp := he 1
+    rw [hsym,Nat.choose_one_right,Nat.choose_one_right,hsub] at hp
+    change (rowBinomialMoment σ 1 : ℚ)+((h+2:ℕ):ℚ) = (h:ℚ)*C₁ at hp
+    rw [he₁] at hp
+    push_cast at hp
+    linear_combination hp
+  · have hp := he 2
+    rw [hsym,cast_choose_two,cast_choose_two,show h-1+2=h+1 by omega] at hp
+    change (rowBinomialMoment σ 2 : ℚ)+_ = _*C₂ at hp
+    rw [he₂] at hp
+    push_cast at hp
+    linear_combination hp
+  · have hp := he 3
+    rw [hsym,cast_choose_three,cast_choose_three,show h-1+3=h+2 by omega] at hp
+    change (rowBinomialMoment σ 3 : ℚ)+_ = _*C₃ at hp
+    rw [he₃] at hp
+    push_cast at hp
+    linear_combination hp
+
+private theorem choose_twice_pow_three_mod_three (k : ℕ) :
+    ((2*3^k : ℕ).choose (3^k)) ≡ 2 [MOD 3] := by
+  let : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
+  induction k with
+  | zero => decide
+  | succ k ih =>
+    have h := Choose.choose_modEq_choose_mod_mul_choose_div_nat
+      (n := 2*3^k.succ) (k := 3^k.succ) (p := 3)
+    rw [pow_succ,← mul_assoc,Nat.mul_mod_left,Nat.mul_mod_left,
+      Nat.choose_self,one_mul,Nat.mul_div_cancel _ (by decide : 0<3),
+      Nat.mul_div_cancel _ (by decide : 0<3)] at h
+    simpa only [pow_succ,mul_assoc] using h.trans ih
+
+private theorem choose_twice_pow_three_add_two_mod_three (k : ℕ) :
+    ((2*3^(k+1)+2 : ℕ).choose (3^(k+1))) ≡ 2 [MOD 3] := by
+  let : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
+  have h := Choose.choose_modEq_choose_mod_mul_choose_div_nat
+    (n := 2*3^(k+1)+2) (k := 3^(k+1)) (p := 3)
+  rw [pow_succ,← mul_assoc,Nat.mul_add_mod_self_right,Nat.mul_mod_left,
+    show (2:ℕ)%3=2 by decide,Nat.choose_zero_right,one_mul,
+    Nat.mul_div_cancel _ (by decide : 0<3),
+    show (2*3^k*3+2)/3=2*3^k by omega] at h
+  simpa only [pow_succ,mul_assoc] using h.trans (choose_twice_pow_three_mod_three k)
+
+private theorem clippedPell_rectangle_count_ge (h : ℕ) (hh : 3 ≤ h) :
+    32 ≤ (2*h+2).choose h := by
+  induction h, hh using Nat.le_induction with
+  | base => decide
+  | succ h _ ih =>
+    refine ih.trans (le_trans ?_ (Nat.choose_le_choose (h+1) (show 2*h+2+1 ≤ 2*(h+1)+2 by omega)))
+    have he := Nat.choose_succ_succ' (2*h+2) h
+    rw [he]
+    omega
+
+private theorem three_not_dvd_twoRow_slope_den (L S V G y j R : ℤ)
+    (hL : L ≡ 1 [ZMOD 3]) (hS : S ≡ 1 [ZMOD 3])
+    (hV : V ≡ 2 [ZMOD 3]) (hy : y ≡ 0 [ZMOD 3]) :
+    let μ : ℚ := S / (L:ℚ)
+    let v : ℚ := (2*(V:ℚ)+S)/L-μ^2
+    let g : ℚ := (6*(G:ℚ)+6*V+S)/L-3*μ*(2*(V:ℚ)+S)/L+2*μ^3
+    let β := μ-1+(g-6*(R:ℚ)/L)/(3*v)
+    let α := ((j:ℚ)-β)/((y:ℚ)-μ)
+    ¬ 3 ∣ α.den := by
+  intro μ v g β α
+  let H := L*(2*V+S)-S^2
+  let T := L*y-S
+  let K := (6*G+6*V+S)*L^2-3*S*(2*V+S)*L+2*S^3
+  have hH : H ≡ 1 [ZMOD 3] := by
+    have hp := (hL.mul ((hV.mul_left 2).add hS)).sub (hS.pow 2)
+    change H ≡ 1* (2*2+1) - 1^2 [ZMOD 3] at hp
+    exact hp.trans (by decide)
+  have hT : T ≡ -1 [ZMOD 3] := by
+    have hp := (hL.mul hy).sub hS
+    simpa only [one_mul,zero_sub] using hp
+  have hK : (3:ℤ) ∣ K := by
+    have h1 : 6*G+6*V+S ≡ 1 [ZMOD 3] := by
+      exact (((Int.modEq_zero_iff_dvd.mpr ⟨2*G,by ring⟩ : 6*G ≡ 0 [ZMOD 3]).add
+        (Int.modEq_zero_iff_dvd.mpr ⟨2*V,by ring⟩ : 6*V ≡ 0 [ZMOD 3])).add hS).trans (by decide)
+    have h2 : 3*S*(2*V+S)*L ≡ 0 [ZMOD 3] :=
+      (Int.modEq_zero_iff_dvd.mpr (by exact ⟨S*(2*V+S)*L,by ring⟩))
+    have hp := ((h1.mul (hL.pow 2)).sub h2).add ((hS.pow 3).mul_left 2)
+    change K ≡ 1 * 1^2-0+2*1^3 [ZMOD 3] at hp
+    exact Int.modEq_zero_iff_dvd.mp (hp.trans (by decide))
+  have hL0 : L ≠ 0 := by
+    intro he
+    rw [he] at hL
+    exact (by decide : ¬ (0:ℤ) ≡ 1 [ZMOD 3]) hL
+  have hH0 : H ≠ 0 := by
+    intro he
+    rw [he] at hH
+    exact (by decide : ¬ (0:ℤ) ≡ 1 [ZMOD 3]) hH
+  have hT0 : T ≠ 0 := by
+    intro he
+    rw [he] at hT
+    exact (by decide : ¬ (0:ℤ) ≡ -1 [ZMOD 3]) hT
+  have hD : ¬ (3:ℤ) ∣ H*T := by
+    intro hd
+    exact (by decide : ¬ (-1:ℤ) ≡ 0 [ZMOD 3])
+      ((hH.mul hT).symm.trans (Int.modEq_zero_iff_dvd.mpr hd))
+  obtain ⟨k,hk⟩ := hK
+  have hLQ : (L:ℚ) ≠ 0 := by exact_mod_cast hL0
+  have hHQ : (H:ℚ) ≠ 0 := by exact_mod_cast hH0
+  have hTQ : (T:ℚ) ≠ 0 := by exact_mod_cast hT0
+  have hv : v = (H:ℚ)/(L:ℚ)^2 := by
+    dsimp only [v,μ,H]
+    push_cast
+    field_simp
+  have ht : (y:ℚ)-μ = (T:ℚ)/(L:ℚ) := by dsimp [T,μ]; push_cast; field_simp
+  have hg : g = 3*(k:ℚ)/(L:ℚ)^3 := by
+    have hk' : (K:ℚ) = 3*(k:ℚ) := by exact_mod_cast hk
+    dsimp only [g,μ]
+    rw [← hk']
+    dsimp only [K]
+    push_cast
+    field_simp
+  have he : α = Rat.divInt ((j*L-S+L)*H-k+2*R*L^2) (H*T) := by
+    dsimp only [α, β]
+    rw [Rat.divInt_eq_div,hg,hv,ht]
+    push_cast
+    dsimp only [μ]
+    field_simp
+    ring
+  rw [he]
+  intro h
+  apply hD
+  exact (show (3:ℤ) ∣ _ by exact_mod_cast h).trans (Rat.den_dvd _ _)
+
+set_option maxRecDepth 2500 in
+set_option maxHeartbeats 1000000 in
+private theorem clipped_twoRow_signed_seed (h B : ℚ) (hh : 3 ≤ h) (hB : 32 ≤ B) (R : ℚ)
+    (hR : 0 ≤ R) :
+    let L := B-1
+    let S := B*h*(h+2)/(h+1)-(h+2)
+    let V := (B*h*(h+1)-(h+2)*(h+1))/2
+    let G := (B*h^2*(h+1)*(h+2)/(h+3)-(h+2)*(h+1)*h)/6
+    let μ := S/L
+    let v := (2*V+S)/L-μ^2
+    let g := (6*G+6*V+S)/L-3*μ*(2*V+S)/L+2*μ^3
+    let β := μ-1+(g-6*R/L)/(3*v)
+    let F := h-h*B/(h+3)
+    let j := F-R
+    let α := (j-β)/(h-μ)
+    twoRowCountPolynomial L μ v (h+1) h = 1 ∧
+    twoRowMomentPolynomial L μ v g (h+1) h = F ∧
+    2 ≤ α ∧ 1/12 < α*v ∧ L*(g+3*(μ-1)*v-3*β*v)=6*R ∧
+    h-μ ≠ 0 ∧ j=α*(h-μ)+β ∧ 0 < (h+1)-1/2-j := by
+  intro L S V G μ v g β F j α
+  have hL : 0 < L := by dsimp [L]; linarith
+  have hB1 : B-1 ≠ 0 := by linarith
+  have hhp : 0 < h+1 := by linarith
+  have hht : 0 < h+3 := by linarith
+  let f := B/L
+  let u := f*(h+2)/(h+1)
+  let u₂ := f*(2+(h+2)/(h+1))
+  let u₃ := f*(6*h/(h+3)+6+(h+2)/(h+1))
+  have hμ : μ = h+2-u := by
+    dsimp only [μ,S,u,f,L]
+    field_simp [hB1, hhp.ne', hht.ne'] <;> ring
+  have hv : v = u₂-u^2 := by
+    dsimp only [v,μ,S,V,u₂,u,f,L]
+    field_simp [hB1, hhp.ne', hht.ne'] <;> ring
+  have hg : g = -u₃+3*u*u₂-2*u^3 := by
+    dsimp only [g,μ,S,V,G,u₃,u₂,u,f,L]
+    field_simp [hB1, hhp.ne', hht.ne'] <;> ring
+  have hf : 1 ≤ f ∧ f ≤ 32/31 := by
+    dsimp only [f]
+    constructor
+    · apply (le_div_iff₀ hL).mpr
+      dsimp only [L]
+      linarith
+    · apply (div_le_iff₀ hL).mpr
+      dsimp only [L]
+      linarith
+  have hr : 1 ≤ (h+2)/(h+1) ∧ (h+2)/(h+1) ≤ 5/4 := by
+    exact ⟨(le_div_iff₀ hhp).mpr (by linarith), (div_le_iff₀ hhp).mpr (by linarith)⟩
+  have hu : 1 ≤ u ∧ u ≤ 4/3 := by
+    have hu' : u = f*((h+2)/(h+1)) := by dsimp only [u]; ring
+    rw [hu']
+    constructor
+    · nlinarith only [mul_nonneg (show 0 ≤ f-1 by linarith [hf.1])
+        (show 0 ≤ (h+2)/(h+1)-1 by linarith [hr.1]),hf.1,hr.1]
+    · apply le_trans (mul_le_mul hf.2 hr.2 (by linarith [hr.1]) (by norm_num))
+      norm_num
+  have hu₂ : 3 ≤ u₂ ∧ u₂ ≤ 4 := by
+    dsimp only [u₂]
+    constructor
+    · have hh1 := mul_le_mul_of_nonneg_right hf.1 (show 0 ≤ 2+(h+2)/(h+1) by linarith [hr.1])
+      nlinarith only [hh1,hr.1]
+    · apply le_trans (mul_le_mul hf.2 (show 2+(h+2)/(h+1) ≤ 13/4 by linarith [hr.2])
+        (by linarith [hr.1]) (by norm_num))
+      norm_num
+  have hhdiv : 0 ≤ 6*h/(h+3) ∧ 6*h/(h+3) ≤ 6 := by
+    refine ⟨div_nonneg (by linarith) hht.le,(div_le_iff₀ hht).mpr (by linarith)⟩
+  have hu₃ : u₃ ≤ 14 := by
+    dsimp only [u₃]
+    apply le_trans (mul_le_mul hf.2
+      (show 6*h/(h+3)+6+(h+2)/(h+1) ≤ 53/4 by linarith [hr.2,hhdiv.2])
+      (by linarith [hr.1,hhdiv.1]) (by norm_num))
+    norm_num
+  have huv : 1 ≤ v := by
+    rw [hv]
+    have hp : u^2 ≤ (4/3:ℚ)^2 := pow_le_pow_left₀ (by linarith [hu.1]) hu.2 _
+    linarith only [hp,hu₂.1]
+  have hug : -10 ≤ g := by
+    rw [hg]
+    have hp : u^3 ≤ (4/3:ℚ)^3 := pow_le_pow_left₀ (by linarith [hu.1]) hu.2 _
+    have hp' : 3 ≤ u*u₂ := by
+      simpa only [one_mul] using mul_le_mul hu.1 hu₂.1 (by norm_num) (by linarith [hu.1])
+    linarith only [hp,hp',hu₃]
+  have hμh : h ≤ μ := by rw [hμ]; linarith [hu.2]
+  have hβ : μ-5-R/2 ≤ β := by
+    dsimp only [β]
+    have h3v : 0 < 3*v := by linarith
+    have hLb : 4 ≤ L*v :=
+      le_trans (by dsimp only [L]; linarith : 4 ≤ L) (by simpa using mul_le_mul_of_nonneg_left huv hL.le)
+    have hdiv : (μ-5-R/2)-(μ-1) ≤ (g-6*R/L)/(3*v) := by
+      apply (le_div_iff₀ h3v).mpr
+      have hRv : 6*R/L ≤ (3*R/2)*v := by
+        apply (div_le_iff₀ hL).mpr
+        have hp := mul_le_mul_of_nonneg_left hLb (show 0 ≤ 3*R/2 by positivity)
+        nlinarith only [hp]
+      linarith only [hRv,hug,huv]
+    linarith only [hdiv]
+  have hF : F ≤ h-B/2 := by
+    dsimp only [F]
+    have he : B/2 ≤ h*B/(h+3) := by
+      apply (le_div_iff₀ hht).mpr
+      have hp := mul_le_mul_of_nonneg_right hh (show 0 ≤ B/2 by positivity)
+      nlinarith only [hp]
+    linarith only [he]
+  have ht : -1 ≤ h-μ ∧ h-μ ≤ -(2/3) := by
+    rw [hμ]
+    exact ⟨by linarith [hu.1],by linarith [hu.2]⟩
+  have htn : h-μ < 0 := by linarith [ht.2]
+  have ha : 2 ≤ α := by
+    dsimp only [α]
+    apply (le_div_iff_of_neg htn).mpr
+    dsimp only [j]
+    linarith only [hF,hβ,hμh,hB,hR,ht.1]
+  refine ⟨?_,?_,ha,?_,?_,htn.ne,?_,?_⟩
+  · dsimp only [twoRowCountPolynomial,L,μ,v,S,V]
+    field_simp [hB1, hhp.ne', hht.ne'] <;> ring
+  · dsimp only [twoRowMomentPolynomial,L,μ,v,g,S,V,G,F]
+    field_simp [hB1, hhp.ne', hht.ne'] <;> ring
+  · have hp := mul_le_mul ha huv (by norm_num : (0:ℚ) ≤ 1) (by linarith : 0 ≤ α)
+    linarith only [hp]
+  · dsimp only [β]
+    field_simp [hL.ne', show v ≠ 0 by linarith] <;> ring
+  · dsimp only [α]
+    rw [div_mul_cancel₀ _ htn.ne]
+    ring
+  · dsimp only [j]
+    linarith only [hF,hB,hR]
+
+private theorem twoRowMomentPolynomial_raw (L S V G x y : ℚ) (hL : L ≠ 0) :
+    let μ := S/L
+    let v := (2*V+S)/L-μ^2
+    let g := (6*G+6*V+S)/L-3*μ*(2*V+S)/L+2*μ^3
+    twoRowMomentPolynomial L μ v g x y =
+      (L*y-S)*x*(x-1)/2-L*y*(y-1)*(y-2)/6+G := by
+  dsimp only [twoRowMomentPolynomial]
+  field_simp
+  ring
+
+private theorem clipped_ternary_height_moments_mod_three (k : ℕ) :
+    let h := (3:ℕ)^(k+1)
+    let σ := clippedRectangle (h+1) (h-1)
+    (subdiagramCount σ : ℤ) ≡ 1 [ZMOD 3] ∧
+    (rowBinomialMoment σ 1 : ℤ) ≡ 1 [ZMOD 3] ∧
+    (rowBinomialMoment σ 2 : ℤ) ≡ 2 [ZMOD 3] ∧ (h:ℤ) ≡ 0 [ZMOD 3] := by
+  intro h σ
+  let B := (2*h+2).choose h
+  have hh : 0 < h := by dsimp [h]; positivity
+  have hsub : h-1+1=h := Nat.sub_add_cancel hh
+  have h₃ : (h:ℤ) ≡ 0 [ZMOD 3] := by
+    have he : (3:ℕ) ∣ h := by dsimp [h]; exact dvd_pow_self _ (by omega)
+    exact Int.modEq_zero_iff_dvd.mpr (by exact_mod_cast he)
+  have hb₃ : (B:ℤ) ≡ 2 [ZMOD 3] :=
+    Int.natCast_modEq_iff.mpr (choose_twice_pow_three_add_two_mod_three k)
+  have h₁ : (h:ℤ)+1 ≡ 1 [ZMOD 3] := by simpa only [zero_add] using h₃.add_right 1
+  have h₂ : (h:ℤ)+2 ≡ 2 [ZMOD 3] := by simpa only [zero_add] using h₃.add_right 2
+  obtain ⟨hc,hs,hv,_⟩ := clipped_height_plus_two_moment_ratios h hh
+  change (subdiagramCount σ : ℚ) = (B:ℚ)-1 at hc
+  change (rowBinomialMoment σ 1 : ℚ) =
+    (B:ℚ)*h*(h+2)/(h+1)-(h+2) at hs
+  change (rowBinomialMoment σ 2 : ℚ) =
+    ((B:ℚ)*h*(h+1)-(h+2)*(h+1))/2 at hv
+  have hc' : (subdiagramCount σ:ℤ)+1=B := by
+    have he : (subdiagramCount σ:ℚ)+1=(B:ℚ) := by linarith only [hc]
+    exact_mod_cast he
+  have hs' : ((rowBinomialMoment σ 1:ℤ)+((h:ℤ)+2))*((h:ℤ)+1)=(B:ℤ)*h*(h+2) := by
+    have he : ((rowBinomialMoment σ 1:ℚ)+((h:ℚ)+2))*((h:ℚ)+1)=(B:ℚ)*h*(h+2) := by
+      rw [hs]
+      field_simp
+      ring
+    exact_mod_cast he
+  have hv' : 2*(rowBinomialMoment σ 2:ℤ)=(B:ℤ)*h*(h+1)-(h+2)*(h+1) := by
+    have he : 2*(rowBinomialMoment σ 2:ℚ)=(B:ℚ)*h*(h+1)-(h+2)*(h+1) := by linarith only [hv]
+    exact_mod_cast he
+  have hL : (subdiagramCount σ:ℤ) ≡ 1 [ZMOD 3] := by
+    apply Int.ModEq.add_right_cancel' 1
+    rw [hc']
+    exact hb₃
+  have hS : (rowBinomialMoment σ 1:ℤ) ≡ 1 [ZMOD 3] := by
+    apply Int.ModEq.add_right_cancel h₂
+    have he : (rowBinomialMoment σ 1:ℤ)+(h+2) ≡
+        ((rowBinomialMoment σ 1:ℤ)+(h+2))*((h:ℤ)+1) [ZMOD 3] := by
+      have hmul := h₁.mul_left ((rowBinomialMoment σ 1:ℤ)+(h+2))
+      simpa only [mul_one] using hmul.symm
+    rw [hs'] at he
+    exact he.trans (((hb₃.mul h₃).mul h₂).trans (by decide))
+  have hV : (rowBinomialMoment σ 2:ℤ) ≡ 2 [ZMOD 3] := by
+    have he : 2*(rowBinomialMoment σ 2:ℤ) ≡ 1 [ZMOD 3] := by
+      rw [hv']
+      exact (((hb₃.mul h₃).mul h₁).sub (h₂.mul h₁)).trans (by decide)
+    have hu : (rowBinomialMoment σ 2:ℤ) ≡ 4*(rowBinomialMoment σ 2:ℤ) [ZMOD 3] := by
+      simpa only [one_mul] using (show (1:ℤ) ≡ 4 [ZMOD 3] by decide).mul_right _
+    exact hu.trans (by simpa only [← mul_assoc,show (2:ℤ)*2=4 by decide,mul_one] using he.mul_left 2)
+  exact ⟨hL,hS,hV,h₃⟩
+
+/-- A clipped core of each positive power-of-three height supports infinitely
+many exact progressions through a fixed negative integer. Their periods can
+avoid any prescribed finite set of primes. -/
+theorem infinite_clipped_ternary_height_negative_residue_tails (k R P : ℕ) (hP : 0 < P) :
+    let h := 3^(k+1)
+    {τ : YoungDiagram | dropFirstRow (dropFirstRow τ) = clippedRectangle (h+1) (h-1) ∧
       subdiagramCount τ ≡ 1 [MOD P] ∧ subdiagramCount τ ∣ tailBase τ + R}.Infinite := by
-  classical
-  let σ := clippedRectangle 4 2
-  let S := {τ : YoungDiagram | dropFirstRow (dropFirstRow τ) = σ ∧
-    subdiagramCount τ ≡ 1 [MOD P] ∧ subdiagramCount τ ∣ tailBase τ + R}
-  have hL : subdiagramCount σ = 55 := by
-    have he := clippedRectangle_count_add_one 4 2
-    rw [rectangle_count] at he
-    have hc : (5+3:ℕ).choose 3 = 56 := by decide
-    change subdiagramCount σ + 1 = _ at he
-    norm_num [hc] at he
-    omega
-  have h1 : rowBinomialMoment σ 1 = 205 := by
-    have he := rowBinomialMoment_clippedRectangle 4 2 1
-    have hc : (3:ℕ).choose 2*(8:ℕ).choose 4 = 210 := by decide
-    have h5 : (5:ℕ).choose 1 = 5 := by decide
-    change rowBinomialMoment σ 1 + (5:ℕ).choose 1 = (3:ℕ).choose 2*(8:ℕ).choose 4 at he
-    rw [hc,h5] at he
-    omega
-  have h2 : rowBinomialMoment σ 2 = 326 := by
-    have he := rowBinomialMoment_clippedRectangle 4 2 2
-    have hc : (4:ℕ).choose 2*(8:ℕ).choose 5 = 336 := by decide
-    have h5 : (5:ℕ).choose 2 = 10 := by decide
-    change rowBinomialMoment σ 2 + (5:ℕ).choose 2 = (4:ℕ).choose 2*(8:ℕ).choose 5 at he
-    rw [hc,h5] at he
-    omega
-  have h3 : rowBinomialMoment σ 3 = 270 := by
-    have he := rowBinomialMoment_clippedRectangle 4 2 3
-    have hc : (5:ℕ).choose 2*(8:ℕ).choose 6 = 280 := by decide
-    have h5 : (5:ℕ).choose 3 = 10 := by decide
-    change rowBinomialMoment σ 3 + (5:ℕ).choose 3 = (5:ℕ).choose 2*(8:ℕ).choose 6 at he
-    rw [hc,h5] at he
-    omega
-  let α : ℚ := (38430+1375*(R:ℚ))/1022
-  let β : ℚ := (13195-121*(R:ℚ))/5621
-  have hR : (0:ℚ) ≤ R := by positivity
-  have ha : 2 ≤ α := by dsimp [α]; linarith
-  have ha' : ¬ 3 ∣ α.den := by
-    have hrep : α = Rat.divInt (38430+1375*(R:ℤ)) 1022 := by
-      dsimp [α]
-      rw [Rat.divInt_eq_div]
-      push_cast
-      rfl
-    rw [hrep]
-    intro hdiv
-    exact (by decide : ¬ (3:ℤ) ∣ 1022) ((show (3:ℤ) ∣ _ by exact_mod_cast hdiv).trans
-      (Rat.den_dvd _ _))
+  intro h
+  let σ := clippedRectangle (h+1) (h-1)
+  let B : ℚ := (2*h+2:ℕ).choose h
+  let L : ℚ := subdiagramCount σ
+  let S : ℚ := rowBinomialMoment σ 1
+  let V : ℚ := rowBinomialMoment σ 2
+  let G : ℚ := rowBinomialMoment σ 3
+  let μ := S/L
+  let v := (2*V+S)/L-μ^2
+  let g := (6*G+6*V+S)/L-3*μ*(2*V+S)/L+2*μ^3
+  let β := μ-1+(g-6*R/L)/(3*v)
+  let j : ℤ := ((subdiagramCount σ:ℤ)*h-rowBinomialMoment σ 1)*
+      ((h+1).choose 2:ℕ)-(subdiagramCount σ:ℤ)*(h.choose 3:ℕ)+rowBinomialMoment σ 3-R
+  let α := ((j:ℚ)-β)/((h:ℚ)-μ)
+  have hh : 3 ≤ h := by dsimp [h]; rw [pow_succ]; exact Nat.le_mul_of_pos_left _ (by positivity)
+  have hBQ : 32 ≤ B := by dsimp only [B]; exact_mod_cast clippedPell_rectangle_count_ge h hh
+  obtain ⟨hL,hS,hV,hG⟩ := clipped_height_plus_two_moment_ratios h (by omega)
+  change L=B-1 at hL
+  change S=B*h*(h+2)/(h+1)-(h+2) at hS
+  change V=(B*h*(h+1)-(h+2)*(h+1))/2 at hV
+  change G=(B*h^2*(h+1)*(h+2)/(h+3)-(h+2)*(h+1)*h)/6 at hG
+  have hhQ : (3:ℚ) ≤ h := by exact_mod_cast hh
+  have hc := clipped_twoRow_signed_seed (h:ℚ) B hhQ hBQ R (by positivity)
+  dsimp only at hc
+  have hj : (j:ℚ) = (h:ℚ)-(h:ℚ)*B/(h+3)-R := by
+    have hraw := twoRowMomentPolynomial_raw L S V G ((h:ℚ)+1) h (by rw [hL]; linarith)
+    rw [hL,hS,hV,hG] at hraw
+    dsimp only at hraw
+    rw [hc.2.1] at hraw
+    dsimp only [j]
+    push_cast
+    rw [cast_choose_two,cast_choose_three]
+    push_cast
+    change ((L*(h:ℚ)-S)*(((h:ℚ)+1)*((h:ℚ)+1-1)/2) -
+        L*((h:ℚ)*((h:ℚ)-1)*((h:ℚ)-2)/6)+G-(R:ℚ)) = _
+    rw [hL,hS,hG]
+    linear_combination -hraw
+  obtain ⟨hLm,hSm,hVm,hhm⟩ := clipped_ternary_height_moments_mod_three k
+  have had : ¬ 3 ∣ α.den := by
+    simpa only [α,β,μ,v,g,L,S,V,G,Int.cast_natCast] using
+      three_not_dvd_twoRow_slope_den (subdiagramCount σ) (rowBinomialMoment σ 1)
+        (rowBinomialMoment σ 2) (rowBinomialMoment σ 3) h j R hLm hSm hVm hhm
+  have spec : twoRowCountPolynomial L μ v ((h:ℚ)+1) h = 1 ∧
+      twoRowMomentPolynomial L μ v g ((h:ℚ)+1) h = (h:ℚ)-(h:ℚ)*B/(h+3) ∧
+      2 ≤ α ∧ 1/12 < α*v ∧ L*(g+3*(μ-1)*v-3*β*v)=6*R ∧
+      (h:ℚ)-μ ≠ 0 ∧ (j:ℚ)=α*((h:ℚ)-μ)+β ∧ (0:ℚ) < ((h:ℚ)+1)-1/2-j := by
+    dsimp only [α,β,μ,v,g]
+    rw [hL,hS,hV,hG,hj]
+    exact hc
+  obtain ⟨hC,hF,ha,hv,he,ht,hj',hz⟩ := spec
   intro hfin
-  obtain ⟨B,hB⟩ := (hfin.image (fun τ => τ.rowLen 0)).bddAbove
-  obtain ⟨τ,hwidth,hbelow,hmod,hmatch⟩ := exists_negative_residue_tail_of_unit_pell_seed
-    σ R P (B+1) hP 4 3 (-25-(R:ℤ)) α β ha ha' (by
-      rw [hL,h1,h2]; norm_num [α]; linarith) (by
-      rw [hL,h1,h2,h3]; norm_num [β]; ring) (by
-      rw [hL,h1]; norm_num) (by
-      rw [hL,h1]; push_cast; norm_num [α,β]; ring) (by
-      push_cast; linarith) (by
-      rw [hL,h1,h2]; norm_num [twoRowCountPolynomial]) (by
-      rw [hL,h1,h2,h3]; norm_num [twoRowMomentPolynomial])
-  have hb := hB (Set.mem_image_of_mem (fun τ => τ.rowLen 0)
-    (show τ ∈ S from ⟨hbelow,hmod,hmatch⟩))
+  obtain ⟨M,hM⟩ := (hfin.image (fun τ => τ.rowLen 0)).bddAbove
+  obtain ⟨τ,hwidth,hbelow,hmod,hmatch⟩ :=
+    exists_negative_residue_tail_of_unit_pell_seed σ R P (M+1) hP ((h:ℤ)+1) h j α β
+      ha had hv he (by simpa only [Int.cast_natCast] using ht)
+      (by simpa only [Int.cast_natCast] using hj')
+      (by simpa only [Int.cast_add,Int.cast_one,Int.cast_natCast] using hz)
+      (by simpa only [Int.cast_add,Int.cast_one,Int.cast_natCast] using hC)
+      (by push_cast; rw [hF,hj]; ring)
+  have hm := hM (Set.mem_image_of_mem (fun τ : YoungDiagram => τ.rowLen 0)
+    (show τ ∈ {t : YoungDiagram | dropFirstRow (dropFirstRow t) = σ ∧
+      subdiagramCount t ≡ 1 [MOD P] ∧ subdiagramCount t ∣ tailBase t+R}
+      from ⟨hbelow,hmod,hmatch⟩))
+  change τ.rowLen 0 ≤ M at hm
   omega
 
-private theorem durfeeRank_eq_five_of_three_row_extension {ν : YoungDiagram}
-    (h : dropFirstRow (dropFirstRow (dropFirstRow ν)) = clippedRectangle 4 2) :
-    durfeeRank ν = 5 := by
-  have hlo : (4,4) ∈ ν := by
-    rw [← (mem_dropFirstRow (i := 3) (j := 4)),← (mem_dropFirstRow (i := 2) (j := 4)),
-      ← (mem_dropFirstRow (i := 1) (j := 4)),h,mem_clippedRectangle]
-    decide
-  have hhi : (5,5) ∉ ν := by
-    rw [← (mem_dropFirstRow (i := 4) (j := 5)),← (mem_dropFirstRow (i := 3) (j := 5)),
-      ← (mem_dropFirstRow (i := 2) (j := 5)),h,mem_clippedRectangle]
-    decide
-  have h1 := (mem_diag_iff_lt_durfeeRank ν 4).mp hlo
-  have h2 : ¬ 5 < durfeeRank ν := fun hlt => hhi ((mem_diag_iff_lt_durfeeRank ν 5).mpr hlt)
+private theorem durfeeRank_of_three_rows_over_clipped_height {ν : YoungDiagram} {h : ℕ}
+    (hh : 3 ≤ h)
+    (hbelow : dropFirstRow (dropFirstRow (dropFirstRow ν)) = clippedRectangle (h+1) (h-1)) :
+    durfeeRank ν = h+2 := by
+  have hcell (i j : ℕ) : (i+3,j) ∈ ν ↔ (i,j) ∈ clippedRectangle (h+1) (h-1) := by
+    rw [← hbelow]
+    simp only [mem_dropFirstRow, Nat.add_assoc]
+  have hlo : (h+1,h+1) ∈ ν := by
+    rw [show (h+1,h+1)=(h-2+3,h+1) by congr 1; omega,hcell,mem_clippedRectangle]
+    refine ⟨?_,by omega,by omega⟩
+    intro he
+    have := congrArg Prod.fst he
+    omega
+  have hhi : (h+2,h+2) ∉ ν := by
+    rw [show (h+2,h+2)=(h-1+3,h+2) by congr 1; omega,hcell,mem_clippedRectangle]
+    omega
+  have h1 := (mem_diag_iff_lt_durfeeRank ν (h+1)).mp hlo
+  have h2 : ¬ h+2 < durfeeRank ν := fun hlt => hhi ((mem_diag_iff_lt_durfeeRank ν (h+2)).mpr hlt)
   omega
 
 open Filter in
-/-- Even after restricting to exact Durfee rank five, multiplicities grow along
-every diverging sequence approaching a negative integer away from any fixed
-finite set of primes. -/
-theorem tendsto_rank_five_fiber_of_negative_integer_away_finite_primes {ι : Type*}
-    {l : Filter ι} {f : ι → ℕ} (R P : ℕ) (hP : 0 < P) (hf : Tendsto f l atTop)
+/-- Each rank of the form a positive power of three plus two has diverging
+multiplicity along sequences approaching a fixed negative integer away from
+any prescribed finite set of primes. -/
+theorem tendsto_ternary_rank_fiber_of_negative_integer_away_finite_primes {ι : Type*}
+    {l : Filter ι} {f : ι → ℕ} (k R P : ℕ) (hP : 0 < P) (hf : Tendsto f l atTop)
     (ha : ∀ m : ℕ, 0 < m → m.Coprime P →
       ∀ᶠ i in l, m ∣ f i + R) :
     Tendsto (fun i => Set.ncard {ν : YoungDiagram |
-      subdiagramCount ν = f i ∧ durfeeRank ν = 5}) l atTop := by
+      subdiagramCount ν = f i ∧ durfeeRank ν = 3^(k+1)+2}) l atTop := by
   classical
+  let h := (3:ℕ)^(k+1)
+  have hh : 3 ≤ h := by dsimp [h]; rw [pow_succ]; exact Nat.le_mul_of_pos_left _ (by positivity)
   apply tendsto_atTop.mpr
-  intro k
-  obtain ⟨T,hT,hk⟩ :=
-    (infinite_clipped_rank_five_negative_residue_tails R P hP).exists_subset_card_eq k
+  intro K
+  obtain ⟨T,hT,hK⟩ :=
+    (infinite_clipped_ternary_height_negative_residue_tails k R P hP).exists_subset_card_eq K
   have hb : ∀ᶠ i in l, T.sup tailBase ≤ f i := (tendsto_atTop.mp hf) _
   have hm : ∀ᶠ i in l, ∀ τ ∈ T, subdiagramCount τ ∣ f i + R := by
     apply (eventually_all_finset T).mpr
@@ -24399,7 +24779,7 @@ theorem tendsto_rank_five_fiber_of_negative_integer_away_finite_primes {ι : Typ
       (by simpa only [Nat.mul_one] using hmod)
     exact ha _ (count_pos τ) hc
   filter_upwards [hb,hm] with i hi hmi
-  let F := {ν : YoungDiagram | subdiagramCount ν = f i ∧ durfeeRank ν = 5}
+  let F := {ν : YoungDiagram | subdiagramCount ν = f i ∧ durfeeRank ν = h+2}
   let φ (τ : (T : Set YoungDiagram)) : F :=
     ⟨extendTail (f i) τ.val,by
       have hτ := hT τ.property
@@ -24407,13 +24787,29 @@ theorem tendsto_rank_five_fiber_of_negative_integer_away_finite_primes {ι : Typ
         Nat.ModEq.add_right_cancel' R
           ((Nat.modEq_zero_iff_dvd.mpr hτ.2.2).trans (Nat.modEq_zero_iff_dvd.mpr (hmi _ τ.property)).symm)
       refine ⟨extendTail_count ((Finset.le_sup (f := tailBase) τ.property).trans hi) hmatch,?_⟩
-      apply durfeeRank_eq_five_of_three_row_extension
+      apply durfeeRank_of_three_rows_over_clipped_height hh
       simpa only [extendTail,dropFirstRow_prependRow] using hτ.1⟩
   let : Finite F := ((subdiagramCount_fiber_finite (f i)).subset fun ν (hν : ν ∈ F) => hν.1).to_subtype
   have hφ : Function.Injective φ := fun τ υ he => Subtype.ext (by
     simpa only [φ,extendTail,dropFirstRow_prependRow] using
       congrArg (fun v : F => dropFirstRow v.val) he)
-  simpa only [F,Nat.card_coe_set_eq,Set.ncard_coe_finset,hk] using Nat.card_le_card_of_injective φ hφ
+  simpa only [F,h,Nat.card_coe_set_eq,Set.ncard_coe_finset,hK] using Nat.card_le_card_of_injective φ hφ
+
+/-- The five-by-three clipped core supplies the first ternary-height family. -/
+theorem infinite_clipped_rank_five_negative_residue_tails (R P : ℕ) (hP : 0 < P) :
+    {τ : YoungDiagram | dropFirstRow (dropFirstRow τ) = clippedRectangle 4 2 ∧
+      subdiagramCount τ ≡ 1 [MOD P] ∧ subdiagramCount τ ∣ tailBase τ + R}.Infinite :=
+  infinite_clipped_ternary_height_negative_residue_tails 0 R P hP
+
+open Filter in
+/-- The first exact Durfee rank supplied by the ternary-height construction is five. -/
+theorem tendsto_rank_five_fiber_of_negative_integer_away_finite_primes {ι : Type*}
+    {l : Filter ι} {f : ι → ℕ} (R P : ℕ) (hP : 0 < P) (hf : Tendsto f l atTop)
+    (ha : ∀ m : ℕ, 0 < m → m.Coprime P →
+      ∀ᶠ i in l, m ∣ f i + R) :
+    Tendsto (fun i => Set.ncard {ν : YoungDiagram |
+      subdiagramCount ν = f i ∧ durfeeRank ν = 5}) l atTop :=
+  tendsto_ternary_rank_fiber_of_negative_integer_away_finite_primes 0 R P hP hf ha
 
 end HighRankPell
 
