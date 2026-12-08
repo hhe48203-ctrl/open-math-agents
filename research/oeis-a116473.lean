@@ -23775,4 +23775,392 @@ theorem clipped_rank_few_fibers_count_le_on_long_intervals (r k : ℕ)
 
 end ConsecutiveClippedInteriors
 
+section HighRankPell
+
+private def twoRowCountPolynomial (L μ v x y : ℚ) : ℚ :=
+  let t := y - μ
+  L * (t*x - (t^2+(2*μ-1)*t-v)/2)
+
+private def twoRowMomentPolynomial (L μ v g x y : ℚ) : ℚ :=
+  let t := y - μ
+  L * (t*(x*(x-1)/2) -
+    (t^3+3*(μ-1)*t^2+(3*μ^2-6*μ+2)*t-g-3*(μ-1)*v)/6)
+
+private theorem twoRowPell_identity (L μ v g R α β x y : ℚ)
+    (hβ : L*(g+3*(μ-1)*v-3*β*v) = 6*R) :
+    let t := y-μ
+    let j := α*t+β
+    let Z := x-1/2-j
+    let A := α-1/2
+    let E := β+1-μ
+    2*(twoRowMomentPolynomial L μ v g x y - j*twoRowCountPolynomial L μ v x y - R) =
+      L*t*(Z^2-((A*t+E)^2+t^2/12+α*v-1/12)) := by
+  dsimp [twoRowCountPolynomial, twoRowMomentPolynomial]
+  linear_combination hβ / 3
+
+private theorem pell_discriminant_of_unit_denominator (α : ℚ)
+    (hα : ¬ 3 ∣ α.den) :
+    ∃ m : ℕ, 0 < m ∧ ∃ D : ℤ, 0 < D ∧ ¬ IsSquare D ∧
+      (D : ℚ) = (m : ℚ)^2*((α-1/2)^2+1/12) := by
+  let a := α.num
+  let b := α.den
+  let m := 6*b
+  let D := 9*(2*a-b)^2+3*(b:ℤ)^2
+  have hb : 0 < b := α.pos
+  have hbZ : 0 < (b:ℤ) := by exact_mod_cast hb
+  have hbQ : 0 < (b:ℚ) := by exact_mod_cast hb
+  refine ⟨m, Nat.mul_pos (by decide) hb, D, by dsimp [D]; positivity, ?_, ?_⟩
+  · have hb3 : (b:ℤ)%3 ≠ 0 := by
+      intro he
+      exact hα (Nat.dvd_of_mod_eq_zero (by exact_mod_cast he))
+    rintro ⟨d, hd⟩
+    have hd3 : (3:ℤ) ∣ d := by
+      apply Int.dvd_of_emod_eq_zero
+      have ht : (d*d)%3 = 0 := by rw [← hd]; simp [D, Int.add_emod, Int.mul_emod]
+      rw [Int.mul_emod] at ht
+      have hrem := Int.emod_nonneg d (by decide : (3:ℤ) ≠ 0)
+      have hlt := Int.emod_lt_of_pos d (by decide : (0:ℤ) < 3)
+      have hs : d%3 = 0 ∨ d%3 = 1 ∨ d%3 = 2 := by omega
+      rcases hs with hs | hs | hs
+      · exact hs
+      · rw [hs] at ht; norm_num at ht
+      · rw [hs] at ht; norm_num at ht
+    obtain ⟨e, he⟩ := hd3
+    have hmul : (b:ℤ)^2 = 3*(e^2-(2*a-b)^2) := by
+      rw [he] at hd
+      dsimp [D] at hd
+      nlinarith only [hd]
+    have ht : ((b:ℤ)*(b:ℤ))%3 = 0 := by rw [← sq, hmul]; simp
+    rw [Int.mul_emod] at ht
+    have hrem := Int.emod_nonneg (b:ℤ) (by decide : (3:ℤ) ≠ 0)
+    have hlt := Int.emod_lt_of_pos (b:ℤ) (by decide : (0:ℤ) < 3)
+    have hs : (b:ℤ)%3 = 0 ∨ (b:ℤ)%3 = 1 ∨ (b:ℤ)%3 = 2 := by omega
+    rcases hs with hs | hs | hs
+    · exact hb3 hs
+    · rw [hs] at ht; norm_num at ht
+    · rw [hs] at ht; norm_num at ht
+  · dsimp only [D, m]
+    push_cast
+    have he : α = (a:ℚ)/(b:ℚ) := (Rat.num_div_den α).symm
+    rw [he]
+    field_simp
+    ring
+
+private theorem rational_pell_orbit_of_negative_norm (D U Z : ℚ)
+    (hD : 0 < D) (hZ : 0 < Z) (hneg : U^2 < D*Z^2)
+    (m : ℕ) (hm : 0 < m) (d : ℤ) (hd : 0 < d) (hns : ¬ IsSquare d)
+    (hscale : (d:ℚ) = (m:ℚ)^2*D)
+    (b P : ℕ) (hb : 0 < b) (hP : 0 < P) (B : ℚ) :
+    ∃ k l : ℤ, B ≤ U+D*((m:ℚ)^2*b*P*k) ∧
+      0 < Z+(m:ℚ)*d*b*P*l ∧
+      (U+D*((m:ℚ)^2*b*P*k))^2 -
+          D*(Z+(m:ℚ)*d*b*P*l)^2 = U^2-D*Z^2 := by
+  let z := Z/(m:ℚ)
+  let c := U.den*z.den
+  let u₀ : ℤ := U.num*(z.den:ℤ)
+  let z₀ : ℤ := z.num*(U.den:ℤ)
+  have hc : 0 < c := Nat.mul_pos U.pos z.pos
+  have hcQ : 0 < (c:ℚ) := by exact_mod_cast hc
+  have hmQ : 0 < (m:ℚ) := by exact_mod_cast hm
+  have hu₀ : (u₀:ℚ) = c*U := by
+    have h := Rat.num_div_den U
+    dsimp only [c,u₀]
+    push_cast
+    field_simp at h
+    linear_combination (z.den:ℚ)*h
+  have hz₀ : (z₀:ℚ) = c*(Z/(m:ℚ)) := by
+    have h := Rat.num_div_den z
+    dsimp only [c,z₀]
+    change _ = _ * z
+    push_cast
+    field_simp at h
+    linear_combination (U.den:ℚ)*h
+  have hzpos : 0 < z₀ := by
+    have h : 0 < (z₀:ℚ) := by rw [hz₀]; positivity
+    exact_mod_cast h
+  have hnorm₀ : (u₀:ℚ)^2-(d:ℚ)*(z₀:ℚ)^2 = (c:ℚ)^2*(U^2-D*Z^2) := by
+    rw [hu₀,hz₀,hscale]
+    field_simp
+  have hneg₀ : u₀^2 < d*z₀^2 := by
+    have he : (0:ℚ) < (c:ℚ)^2*(D*Z^2-U^2) := by positivity
+    have he' : (u₀:ℚ)^2 < (d:ℚ)*(z₀:ℚ)^2 := by linarith only [hnorm₀, he]
+    exact_mod_cast he'
+  let M := c*d.natAbs*b*P
+  have hM : 0 < M := Nat.mul_pos
+    (Nat.mul_pos (Nat.mul_pos hc (Int.natAbs_pos.mpr hd.ne')) hb) hP
+  let : NeZero M := ⟨hM.ne'⟩
+  obtain ⟨N,hN⟩ := exists_nat_gt (c*B-u₀ : ℚ)
+  obtain ⟨u,z',hu,hz',hum,hzm,hnorm⟩ :=
+    pell_orbit_from_signed_seed hd hns M u₀ z₀ hzpos (Or.inr hneg₀) N
+  obtain ⟨k,hk⟩ := hum.symm.dvd
+  obtain ⟨l,hl⟩ := hzm.symm.dvd
+  have hcast : (d.natAbs:ℚ) = (d:ℚ) := by rw [Nat.cast_natAbs, abs_of_nonneg (by exact_mod_cast hd.le)]
+  have h'' (x : ℤ) (hx : x-u₀ = (M:ℤ)*k) :
+      (x:ℚ) = (c:ℚ)*(U+D*((m:ℚ)^2*b*P*k)) := by
+    have he : (x:ℚ)-(u₀:ℚ) = (M:ℚ)*(k:ℚ) := by exact_mod_cast hx
+    rw [hu₀] at he
+    dsimp only [M] at he
+    push_cast at he
+    rw [hcast,hscale] at he
+    linear_combination he
+  have hu' := h'' u hk
+  have hz'' : (z':ℚ) = (c:ℚ)*((Z+(m:ℚ)*d*b*P*l)/(m:ℚ)) := by
+    have he : (z':ℚ)-(z₀:ℚ) = (M:ℚ)*(l:ℚ) := by exact_mod_cast hl
+    rw [hz₀] at he
+    dsimp only [M] at he
+    push_cast at he
+    rw [hcast] at he
+    calc
+      (z':ℚ) = c*(Z/(m:ℚ))+c*d*b*P*l := by linarith only [he]
+      _ = _ := by field_simp
+  refine ⟨k,l,?_,?_,?_⟩
+  · apply (mul_le_mul_iff_right₀ hcQ).mp
+    have huQ : (u₀:ℚ)+(N:ℚ) ≤ (u:ℚ) := by exact_mod_cast hu
+    linarith only [huQ,hN,hu']
+  · have hzQ : 0 < (z':ℚ) := by exact_mod_cast hz'
+    rw [hz''] at hzQ
+    have hp := (mul_pos_iff_of_pos_left hcQ).mp hzQ
+    simpa only [zero_mul] using (lt_div_iff₀ hmQ).mp hp
+  · have hn : (u:ℚ)^2-(d:ℚ)*(z':ℚ)^2 = (u₀:ℚ)^2-(d:ℚ)*(z₀:ℚ)^2 := by
+      exact_mod_cast hnorm
+    let u' := U+D*((m:ℚ)^2*b*P*k)
+    let Z' := Z+(m:ℚ)*d*b*P*l
+    change (u:ℚ) = c*u' at hu'
+    change (z':ℚ) = c*(Z'/(m:ℚ)) at hz''
+    have hterm : (d:ℚ)*((c:ℚ)*(Z'/(m:ℚ)))^2 = (c:ℚ)^2*D*Z'^2 := by
+      rw [hscale]
+      field_simp
+    rw [hu',hz'',hterm,hnorm₀] at hn
+    have he : (c:ℚ)^2*(u'^2-D*Z'^2-(U^2-D*Z^2)) = 0 := by
+      linear_combination hn
+    exact sub_eq_zero.mp ((mul_eq_zero.mp he).resolve_left (by positivity))
+
+/-- An integral point of negative Pell norm yields arbitrarily wide ordered rows,
+while preserving their congruence classes. The initial point may use signed widths. -/
+private theorem twoRowPell_lift (L μ v g R α β : ℚ) (x₀ y₀ j₀ : ℤ)
+    (hα : 2 ≤ α) (ha : ¬ 3 ∣ α.den) (hv : 1/12 < α*v)
+    (hβ : L*(g+3*(μ-1)*v-3*β*v) = 6*R)
+    (hL : L ≠ 0) (ht₀ : (y₀:ℚ)-μ ≠ 0)
+    (hj₀ : (j₀:ℚ) = α*((y₀:ℚ)-μ)+β) (hZ₀ : (0:ℚ) < (x₀:ℚ)-1/2-j₀)
+    (hs : twoRowMomentPolynomial L μ v g x₀ y₀ -
+      j₀*twoRowCountPolynomial L μ v x₀ y₀ = R)
+    (P : ℕ) (hP : 0 < P) (N : ℕ) :
+    ∃ x y j : ℤ, (N:ℤ) ≤ y ∧ y ≤ x ∧
+      x ≡ x₀ [ZMOD (P:ℤ)] ∧ y ≡ y₀ [ZMOD (P:ℤ)] ∧
+      twoRowMomentPolynomial L μ v g x y - j*twoRowCountPolynomial L μ v x y = R := by
+  let t₀ := (y₀:ℚ)-μ
+  let Z₀ := (x₀:ℚ)-1/2-j₀
+  let A := α-1/2
+  let E := β+1-μ
+  let D := A^2+1/12
+  let U₀ := D*t₀+A*E
+  have hD : 0 < D := by dsimp [D]; positivity
+  have he₀ : Z₀^2 = (A*t₀+E)^2+t₀^2/12+α*v-1/12 := by
+    have he := twoRowPell_identity L μ v g R α β x₀ y₀ hβ
+    dsimp only at he
+    rw [← hj₀,hs,sub_self,mul_zero] at he
+    change 0 = L*t₀*(Z₀^2-((A*t₀+E)^2+t₀^2/12+α*v-1/12)) at he
+    exact sub_eq_zero.mp ((mul_eq_zero.mp he.symm).resolve_left (mul_ne_zero hL ht₀))
+  have hneg : U₀^2 < D*Z₀^2 := by
+    have he : D*Z₀^2-U₀^2 = E^2/12+D*(α*v-1/12) := by
+      dsimp only [U₀,D]
+      linear_combination (A^2+1/12)*he₀
+    have hp : 0 < D*(α*v-1/12) := by positivity
+    nlinarith only [he,hp,sq_nonneg E]
+  obtain ⟨m,hm,d,hd,hns,hscale⟩ := pell_discriminant_of_unit_denominator α ha
+  let T := max (N:ℚ) (|μ|+|β|+1) + |μ| + 1
+  obtain ⟨k,l,hsize,hpos,hnorm⟩ :=
+    rational_pell_orbit_of_negative_norm D U₀ Z₀ hD hZ₀ hneg m hm d hd hns hscale
+      α.den P α.pos hP (D*T+A*E)
+  let y : ℤ := y₀ + (m:ℤ)^2*α.den*P*k
+  let j : ℤ := j₀ + (m:ℤ)^2*α.num*P*k
+  let x : ℤ := x₀ + (j-j₀)+(m:ℤ)*d*α.den*P*l
+  let t := (y:ℚ)-μ
+  let Z := (x:ℚ)-1/2-j
+  have ht : t = t₀+(m:ℚ)^2*α.den*P*k := by dsimp [t,t₀,y]; push_cast; ring
+  have hj : (j:ℚ) = α*t+β := by
+    have hden := Rat.num_div_den α
+    field_simp at hden
+    rw [ht]
+    dsimp only [j,t₀]
+    push_cast
+    linear_combination hj₀+(m:ℚ)^2*P*k*hden
+  have hZ : Z = Z₀+(m:ℚ)*d*α.den*P*l := by dsimp [Z,Z₀,x]; push_cast; ring
+  have htbound : T ≤ t := by
+    apply (mul_le_mul_iff_right₀ hD).mp
+    rw [ht]
+    dsimp only [U₀] at hsize
+    linarith only [hsize]
+  have hT : (N:ℚ)+|μ| ≤ T := by
+    dsimp only [T]
+    linarith only [le_max_left (N:ℚ) (|μ|+|β|+1)]
+  have htpos : 0 ≤ t := by
+    linarith only [htbound,hT,abs_nonneg μ,show (0:ℚ) ≤ N by positivity]
+  have hy : (N:ℤ) ≤ y := by
+    have he : (N:ℚ) ≤ y := by dsimp only [t] at htbound; linarith only [htbound,hT,neg_abs_le μ]
+    exact_mod_cast he
+  have hfit : y ≤ x := by
+    have hT' : |μ|+|β|+1 ≤ T := by
+      dsimp only [T]
+      linarith only [le_max_right (N:ℚ) (|μ|+|β|+1),abs_nonneg μ]
+    have hu : t ≤ (α-1)*t := by nlinarith only [mul_nonneg (show 0 ≤ α-2 by linarith) htpos]
+    have hposZ : 0 < Z := hZ.symm ▸ hpos
+    have he : (y:ℚ) ≤ x := by
+      dsimp only [Z] at hposZ
+      dsimp only [t] at hu htbound
+      nlinarith only [htbound,hT',hu,hposZ,hj,le_abs_self μ,neg_abs_le β]
+    exact_mod_cast he
+  have hz : Z^2 = (A*t+E)^2+t^2/12+α*v-1/12 := by
+    have hu : U₀+D*((m:ℚ)^2*α.den*P*k) = D*t+A*E := by rw [ht]; dsimp [U₀]; ring
+    rw [hu,← hZ] at hnorm
+    dsimp only [U₀,D] at hnorm
+    have he : D*(Z^2-((A*t+E)^2+t^2/12+α*v-1/12)) = 0 := by
+      dsimp only [D]
+      linear_combination -hnorm+(A^2+1/12)*he₀
+    exact sub_eq_zero.mp ((mul_eq_zero.mp he).resolve_left hD.ne')
+  have hf := twoRowPell_identity L μ v g R α β x y hβ
+  dsimp only at hf
+  rw [← hj] at hf
+  change 2*(twoRowMomentPolynomial L μ v g x y - j*twoRowCountPolynomial L μ v x y - R) =
+    L*t*(Z^2-((A*t+E)^2+t^2/12+α*v-1/12)) at hf
+  rw [hz,sub_self,mul_zero] at hf
+  refine ⟨x,y,j,hy,hfit,?_,?_,by linarith only [hf]⟩
+  · apply Int.modEq_iff_dvd.mpr
+    refine ⟨-((m:ℤ)^2*α.num*k+(m:ℤ)*d*α.den*l),?_⟩
+    dsimp only [x,j]
+    ring
+  · apply Int.modEq_iff_dvd.mpr
+    refine ⟨-((m:ℤ)^2*α.den*k),?_⟩
+    dsimp only [y]
+    ring
+
+private noncomputable def rowBinomialMoment (σ : YoungDiagram) (k : ℕ) : ℕ :=
+  ∑ ν ∈ subdiagramFinset σ, (ν.rowLen 0).choose k
+
+private theorem sum_range_choose_column (n k : ℕ) :
+    (∑ r ∈ Finset.range n, r.choose k) = n.choose (k+1) := by
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    rw [Finset.sum_range_succ,ih,add_comm,Nat.choose_succ_succ']
+
+private theorem rowBinomialMoment_prepend (σ : YoungDiagram) {w : ℕ}
+    (hw : σ.rowLen 0 ≤ w) (k : ℕ) :
+    rowBinomialMoment (prependRow w σ hw) k + rowBinomialMoment σ (k+1) =
+      (w+1).choose (k+1) * subdiagramCount σ := by
+  classical
+  let s := subdiagramFinset σ
+  have hf (r : ℕ) :
+      r.choose k * subdiagramCount (capWidth r σ) =
+        ∑ ν ∈ s, if ν.rowLen 0 ≤ r then r.choose k else 0 := by
+    rw [← card_subdiagramFinset,subdiagramFinset_capWidth,← Finset.sum_filter]
+    simp [s,mul_comm]
+  have he (ν : YoungDiagram) :
+      (Finset.range (w+1)).filter (ν.rowLen 0 ≤ ·) = Finset.Ico (ν.rowLen 0) (w+1) := by
+    ext r
+    simp [and_comm]
+  have hsum (ν : YoungDiagram) (hν : ν ∈ s) :
+      (∑ r ∈ Finset.range (w+1), if ν.rowLen 0 ≤ r then r.choose k else 0) +
+        (ν.rowLen 0).choose (k+1) = (w+1).choose (k+1) := by
+    rw [← Finset.sum_filter,he,add_comm,← sum_range_choose_column (ν.rowLen 0) k,
+      ← sum_range_choose_column (w+1) k]
+    exact Finset.sum_range_add_sum_Ico (fun r => r.choose k)
+      ((rowLen_mono (mem_subdiagramFinset.mp hν) 0).trans (hw.trans (Nat.le_succ w)))
+  calc
+    _ = (∑ r ∈ Finset.range (w+1), r.choose k * subdiagramCount (capWidth r σ)) +
+        ∑ ν ∈ s, (ν.rowLen 0).choose (k+1) := by
+          rw [rowBinomialMoment, sum_firstRow_function_prependRow (fun r => r.choose k) σ hw]; rfl
+    _ = (∑ ν ∈ s, ∑ r ∈ Finset.range (w+1), if ν.rowLen 0 ≤ r then r.choose k else 0) +
+        ∑ ν ∈ s, (ν.rowLen 0).choose (k+1) := by simp_rw [hf]; rw [Finset.sum_comm]
+    _ = _ := by
+      rw [← Finset.sum_add_distrib,← card_subdiagramFinset]
+      simp [Finset.sum_congr rfl hsum, mul_comm, s]
+
+private theorem cast_choose_two (n : ℕ) : (n.choose 2 : ℚ) = (n:ℚ)*((n:ℚ)-1)/2 := by
+  cases n with
+  | zero => norm_num
+  | succ n =>
+    have h := Nat.choose_succ_right_eq (n+1) 1
+    simp only [Nat.add_sub_cancel,Nat.choose_one_right] at h
+    have he : (2:ℚ)*((n+1).choose 2:ℕ) = ((n:ℚ)+1)*n := by
+      exact_mod_cast (mul_comm _ _).trans h
+    push_cast
+    linarith only [he]
+
+private theorem cast_choose_three (n : ℕ) :
+    (n.choose 3 : ℚ) = (n:ℚ)*((n:ℚ)-1)*((n:ℚ)-2)/6 := by
+  rcases n with _ | _ | n
+  · norm_num
+  · simp [Nat.choose_eq_zero_of_lt (by decide : 1 < 3)]
+  · have h := Nat.choose_succ_right_eq (n+2) 2
+    rw [Nat.add_sub_cancel] at h
+    have he : (3:ℚ)*((n+2).choose 3:ℕ) = (((n+2).choose 2:ℕ):ℚ)*n := by
+      exact_mod_cast (mul_comm _ _).trans h
+    rw [cast_choose_two] at he
+    push_cast at he ⊢
+    linarith only [he]
+
+private theorem prependedTwoRows_moment_polynomials (σ : YoungDiagram) {a b : ℕ}
+    (hb : σ.rowLen 0 ≤ b) (ha : b ≤ a) :
+    let τ := prependRow b σ hb
+    let ρ := prependRow a τ (by dsimp only [τ]; rw [rowLen_prependRow]; exact ha)
+    let L : ℚ := subdiagramCount σ
+    let S : ℚ := rowBinomialMoment σ 1
+    let V : ℚ := rowBinomialMoment σ 2
+    let G : ℚ := rowBinomialMoment σ 3
+    let μ := S/L
+    let v := (2*V+S)/L-μ^2
+    let g := (6*G+6*V+S)/L-3*μ*(2*V+S)/L+2*μ^3
+    (subdiagramCount ρ : ℚ) = twoRowCountPolynomial L μ v (a+1) (b+1) ∧
+      (firstRowSum ρ : ℚ) = twoRowMomentPolynomial L μ v g (a+1) (b+1) := by
+  classical
+  dsimp only
+  let τ := prependRow b σ hb
+  let ha' : τ.rowLen 0 ≤ a := by dsimp only [τ]; rw [rowLen_prependRow]; exact ha
+  let ρ := prependRow a τ ha'
+  have hC (ω : YoungDiagram) (w : ℕ) (hw : ω.rowLen 0 ≤ w) :
+      subdiagramCount (prependRow w ω hw) + rowBinomialMoment ω 1 =
+        (w+1)*subdiagramCount ω := by
+    simpa only [rowBinomialMoment,Nat.choose_one_right,firstRowSum] using
+      subdiagramCount_prependRow_add_firstRowSum ω hw
+  have hQ : (subdiagramCount ρ : ℚ) + (rowBinomialMoment τ 1 : ℚ) =
+      (a+1)*(subdiagramCount τ : ℚ) := mod_cast hC τ a ha'
+  have hF : (firstRowSum ρ : ℚ) + (rowBinomialMoment τ 2 : ℚ) =
+      ((a+1).choose 2 : ℕ)*(subdiagramCount τ : ℚ) := by
+    exact_mod_cast (by simpa only [rowBinomialMoment,Nat.choose_one_right,firstRowSum]
+      using rowBinomialMoment_prepend τ ha' 1 : _)
+  have hτC : (subdiagramCount τ : ℚ) + (rowBinomialMoment σ 1 : ℚ) =
+      (b+1)*(subdiagramCount σ : ℚ) := mod_cast hC σ b hb
+  have hτF : (rowBinomialMoment τ 1 : ℚ) + (rowBinomialMoment σ 2 : ℚ) =
+      ((b+1).choose 2 : ℕ)*(subdiagramCount σ : ℚ) :=
+    mod_cast rowBinomialMoment_prepend σ hb 1
+  have hτG : (rowBinomialMoment τ 2 : ℚ) + (rowBinomialMoment σ 3 : ℚ) =
+      ((b+1).choose 3 : ℕ)*(subdiagramCount σ : ℚ) :=
+    mod_cast rowBinomialMoment_prepend σ hb 2
+  rw [cast_choose_two] at hF hτF
+  rw [cast_choose_three] at hτG
+  push_cast at hF hτF hτG
+  have hL : (subdiagramCount σ : ℚ) ≠ 0 := by exact_mod_cast (count_pos σ).ne'
+  constructor
+  · change (subdiagramCount ρ : ℚ) = _
+    calc
+      _ = ((subdiagramCount σ : ℚ)*((b:ℚ)+1)-(rowBinomialMoment σ 1:ℚ))*((a:ℚ)+1)
+          -(subdiagramCount σ : ℚ)*((b:ℚ)+1)*(b:ℚ)/2+(rowBinomialMoment σ 2:ℚ) := by
+        linear_combination hQ+((a:ℚ)+1)*hτC-hτF
+      _ = _ := by
+        dsimp only [twoRowCountPolynomial]
+        field_simp
+        ring
+  · change (firstRowSum ρ : ℚ) = _
+    calc
+      _ = ((subdiagramCount σ : ℚ)*((b:ℚ)+1)-(rowBinomialMoment σ 1:ℚ))*((a:ℚ)+1)*(a:ℚ)/2
+          -(subdiagramCount σ : ℚ)*((b:ℚ)+1)*(b:ℚ)*((b:ℚ)-1)/6+(rowBinomialMoment σ 3:ℚ) := by
+        linear_combination hF+((a:ℚ)+1)*(a:ℚ)/2*hτC-hτG
+      _ = _ := by
+        dsimp only [twoRowMomentPolynomial]
+        field_simp
+        ring
+
+end HighRankPell
+
 end A116473FirstRow
