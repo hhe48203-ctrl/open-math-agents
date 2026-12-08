@@ -21834,4 +21834,125 @@ theorem factorial_dyadic_power_width_moving_lower_bound (j : ℕ) :
 
 end DyadicExponentPlusOne
 
+section AllCubicDyadicPeriodObstruction
+
+/-- The inverse-two obstruction applies to every cubic width, including
+widths that are not one less than a power of two. -/
+theorem not_cubicArmRepresentation_at_two_pow_of_inverse_two
+    {e b c t : ℕ}
+    (hinv : (2:ℕ)^(e+1) ≡ 1 [MOD ordCompl[2] (b*t+1)]) :
+    (b,c,t) ∉ cubicArmRepresentations (2^e) := by
+  intro h
+  obtain ⟨hb,hbc,hodd,ht,he⟩ := h
+  change 0 < b at hb
+  change b < c at hbc
+  change (b+c)%2=1 at hodd
+  change 0 < t at ht
+  change 2*2^e=1+b+c+b*c*t at he
+  let q := b*t+1
+  let w := ordCompl[2] q
+  let k := q.factorization 2
+  have hf : (2:ℕ)^(e+1)=b+1+c*q := by
+    rw [pow_succ',he]
+    dsimp only [q]
+    ring
+  have hq1 : 1 < q := by
+    have hh := Nat.mul_pos hb ht
+    dsimp only [q]
+    omega
+  have hwq : w ∣ q := Nat.ordCompl_dvd q 2
+  have hmq : (2:ℕ)^(e+1) ≡ b+1 [MOD q] := by
+    rw [hf]
+    exact modEq_add_mul_right _ _ _
+  have hwb : w ∣ b := by
+    have h := (hmq.of_dvd hwq).symm.trans hinv
+    have hd := (Nat.modEq_iff_dvd' (Nat.le_add_left 1 b)).mp h.symm
+    simpa only [Nat.add_sub_cancel] using hd
+  have hphase : q ≡ 1 [MOD b] := by
+    dsimp only [q]
+    simpa only [add_comm,mul_comm] using modEq_add_mul_right 1 t b
+  have hcop : q.Coprime b := Nat.coprime_of_mul_modEq_one 1 (by simpa only [mul_one] using hphase)
+  have hw1 : w=1 := Nat.dvd_one.mp (hcop.gcd_eq_one ▸ Nat.dvd_gcd hwq hwb)
+  have heq : 2^k=q := by
+    have hh := Nat.ordProj_mul_ordCompl_eq_self q 2
+    change 2^k*w=q at hh
+    rwa [hw1,mul_one] at hh
+  have hqle : q ≤ (2:ℕ)^(e+1) := by
+    rw [hf]
+    exact (Nat.le_mul_of_pos_left q (Nat.zero_lt_of_lt hbc)).trans (Nat.le_add_left _ _)
+  have hkle : k ≤ e+1 := (Nat.pow_le_pow_iff_right (by decide : 1 < (2:ℕ))).mp (heq ▸ hqle)
+  have hqd : q ∣ (2:ℕ)^(e+1) := heq ▸ Nat.pow_dvd_pow 2 hkle
+  have hbq : q ∣ b+1 := Nat.modEq_zero_iff_dvd.mp
+    (hmq.symm.trans (Nat.modEq_zero_iff_dvd.mpr hqd))
+  have hle := Nat.le_of_dvd (Nat.succ_pos b) hbq
+  have ht1 : t=1 := by
+    by_contra! htne
+    have hbt : 2*b ≤ b*t := by
+      simpa only [mul_comm 2 b] using Nat.mul_le_mul_left b (show 2 ≤ t by omega)
+    dsimp only [q] at hle
+    omega
+  have hqeq : q=b+1 := by dsimp only [q]; rw [ht1,mul_one]
+  have hkpos : 0 < k := by
+    by_contra! hn
+    rw [Nat.eq_zero_of_le_zero hn,pow_zero] at heq
+    omega
+  have hqEven : Even q := even_iff_two_dvd.mpr (heq ▸ dvd_pow_self 2 hkpos.ne')
+  have hcEven : Even c := by
+    have h := Nat.even_iff.mp hqEven
+    rw [hqeq] at h
+    exact Nat.even_iff.mpr (by omega)
+  have hc1odd : Odd (c+1) := Nat.odd_add_one.mpr (Nat.not_odd_iff_even.mpr hcEven)
+  have hcd : c+1 ∣ (2:ℕ)^(e+1) := by
+    rw [hf,← hqeq,show q+c*q=(c+1)*q by ring]
+    exact dvd_mul_right _ _
+  have hc2 : (2:ℕ).Coprime (c+1) :=
+    Nat.prime_two.coprime_iff_not_dvd.mpr (fun h => (Nat.not_even_iff_odd.mpr hc1odd) (even_iff_two_dvd.mpr h))
+  have hg : c+1 ∣ (c+1).gcd (2^(e+1)) := Nat.dvd_gcd dvd_rfl hcd
+  rw [(hc2.symm.pow_right (e+1)).gcd_eq_one] at hg
+  have hc1 : c+1=1 := Nat.dvd_one.mp hg
+  omega
+
+/-- Every cubic period at a dyadic target exceeds a cutoff when the
+successor exponent is a multiple of each positive modulus up to it. -/
+theorem cubicArm_period_gt_at_two_pow_of_succ_multiple_of_small
+    {e b c t B : ℕ} (h : ∀ m : ℕ, 0 < m → m ≤ B → m ∣ e+1)
+    (hrep : (b,c,t) ∈ cubicArmRepresentations (2^e)) :
+    B < b*t+1 := by
+  by_contra! hqle
+  let q := b*t+1
+  let w := ordCompl[2] q
+  have hq : 0 < q := Nat.succ_pos _
+  have hw : 0 < w := Nat.ordCompl_pos 2 hq.ne'
+  have hwq : w ≤ q := Nat.le_of_dvd hq (Nat.ordCompl_dvd q 2)
+  have hcop : (2:ℕ).Coprime w := Nat.coprime_ordCompl Nat.prime_two hq.ne'
+  obtain ⟨k,hk⟩ := h w.totient (Nat.totient_pos.mpr hw)
+    ((Nat.totient_le w).trans (hwq.trans hqle))
+  apply not_cubicArmRepresentation_at_two_pow_of_inverse_two _ hrep
+  rw [hk,pow_mul]
+  simpa only [one_pow] using (Nat.ModEq.pow_totient hcop).pow k
+
+/-- At the factorial-minus-one exponent all cubic witnesses have moving periods. -/
+theorem factorial_exponent_cubic_period_gt {j b c t : ℕ}
+    (h : (b,c,t) ∈ cubicArmRepresentations (2^(j.factorial-1))) :
+    j < b*t+1 :=
+  cubicArm_period_gt_at_two_pow_of_succ_multiple_of_small
+    (fun _ hm hle => (Nat.sub_add_cancel (Nat.factorial_pos j)).symm ▸ Nat.dvd_factorial hm hle) h
+
+open Filter in
+/-- Along a sequence of exponents converging profinitely to minus one,
+every bounded collection of cubic periods eventually disappears. -/
+theorem eventually_all_cubic_periods_large_at_two_pow_neg_one
+    {ι : Type*} {l : Filter ι} {e : ι → ℕ}
+    (ha : ∀ m : ℕ, 0 < m → ∀ᶠ i in l, m ∣ e i+1) (B : ℕ) :
+    ∀ᶠ i in l, ∀ b c t : ℕ, (b,c,t) ∈ cubicArmRepresentations (2^(e i)) → B < b*t+1 := by
+  let S := (Finset.range (B+1)).erase 0
+  have hs : ∀ᶠ i in l, ∀ m ∈ S, m ∣ e i+1 :=
+    (eventually_all_finset S).mpr fun m hm =>
+      ha m (Nat.pos_of_ne_zero (Finset.mem_erase.mp hm).1)
+  filter_upwards [hs] with i hi b c t h
+  exact cubicArm_period_gt_at_two_pow_of_succ_multiple_of_small
+    (fun m hm hB => hi m (Finset.mem_erase.mpr ⟨hm.ne',Finset.mem_range.mpr (by omega)⟩)) h
+
+end AllCubicDyadicPeriodObstruction
+
 end A116473FirstRow
