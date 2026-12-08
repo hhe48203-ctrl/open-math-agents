@@ -20754,6 +20754,200 @@ theorem exists_prime_sequence_with_growing_cubic_arms_and_coefficients :
 
 end CubicDivisorFormula
 
+section ExponentPrimeFactors
+
+open Nat
+
+private def primeStepFactor (x p : ℕ) : ℕ :=
+  ∑ k ∈ Finset.range p, x^k
+
+private theorem primeStepFactor_mul {x : ℕ} (hx : 1 ≤ x) (p : ℕ) :
+    primeStepFactor x p * (x-1) = x^p-1 := by
+  have h := geom_sum_mul_add (x-1) p
+  rw [Nat.sub_add_cancel hx] at h
+  unfold primeStepFactor
+  omega
+
+private theorem primeStepFactor_gt {x p : ℕ} (hx : 1 < x) (hp : 1 < p) :
+    p < primeStepFactor x p := by
+  have h := Finset.sum_lt_sum (s := Finset.range p) (f := fun _ => (1:ℕ))
+    (g := fun k => x^k)
+    (fun k _ => Nat.one_le_pow _ _ (by omega))
+    ⟨1,Finset.mem_range.mpr hp,by simpa only [pow_one]⟩
+  simpa [primeStepFactor] using h
+
+private theorem modEq_primeStepFactor {x p q : ℕ} (hx : x ≡ 1 [MOD q]) :
+    primeStepFactor x p ≡ p [MOD q] := by
+  have h := Nat.ModEq.sum (s := Finset.range p) (fun k _ => hx.pow k)
+  rwa [show (∑ k ∈ Finset.range p, (1:ℕ)^k)=p by simp] at h
+
+private theorem not_prime_sq_dvd_primeStepFactor_of_odd {x p : ℕ}
+    (hx : 1 < x) (hp : p.Prime) (hop : Odd p) :
+    ¬ p^2 ∣ primeStepFactor x p := by
+  intro h
+  have hdiv : p ∣ x^p-1 := by
+    rw [← primeStepFactor_mul hx.le]
+    exact ((dvd_pow_self p (by decide : 2 ≠ 0)).trans h).trans (dvd_mul_right _ _)
+  let : Fact p.Prime := ⟨hp⟩
+  have hFermat : x^p ≡ x [MOD p] :=
+    (ZMod.natCast_eq_natCast_iff _ _ _).mp (by push_cast; exact ZMod.pow_card _)
+  have hx1 : x^p ≡ 1 [MOD p] :=
+    ((Nat.modEq_iff_dvd' (Nat.one_le_pow _ _ (by omega))).mpr hdiv).symm
+  obtain ⟨v,hv⟩ := (Nat.modEq_iff_dvd' hx.le).mp (hx1.symm.trans hFermat)
+  have hbase : x = p*v+1 := by omega
+  have hterms (k : ℕ) : x^k ≡ 1+k*(p*v) [MOD p^2] := by
+    rw [hbase]
+    exact (one_add_pow_mod_square (p*v) k).of_dvd
+      (pow_dvd_pow_of_dvd (dvd_mul_right p v) 2)
+  have hsum := Nat.ModEq.sum (s := Finset.range p) (fun k _ => hterms k)
+  have hindices : p ∣ ∑ k ∈ Finset.range p, k := by
+    rw [Finset.sum_range_id, Nat.mul_div_assoc _ (even_iff_two_dvd.mp (Nat.Odd.sub_odd hop odd_one))]
+    exact dvd_mul_right _ _
+  obtain ⟨m,hm⟩ := hindices
+  rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_one,
+    ← Finset.sum_mul, hm, show (p*m)*(p*v) = (m*v)*p^2 by ring] at hsum
+  have hpdiv := Nat.modEq_zero_iff_dvd.mp
+    (((hsum.trans (modEq_add_mul_right p (m*v) (p^2))).symm).trans
+      (Nat.modEq_zero_iff_dvd.mpr h))
+  exact (show p < p^2 by
+    rw [pow_two]
+    simpa only [mul_one] using Nat.mul_lt_mul_of_pos_left hp.one_lt hp.pos).not_ge
+      (Nat.le_of_dvd hp.pos hpdiv)
+
+private theorem not_two_sq_dvd_primeStepFactor_of_sq {y : ℕ} :
+    ¬ 2^2 ∣ primeStepFactor (y^2) 2 := by
+  have hsum : primeStepFactor (y^2) 2 = 1+y^2 := by
+    simp [primeStepFactor, Finset.sum_range_succ]
+  rw [hsum]
+  intro h
+  rcases Nat.even_or_odd y with ⟨k,hk⟩ | ⟨k,hk⟩
+  · have he : 1+y^2 = 1+k^2*4 := by rw [hk]; ring
+    omega
+  · have he : 1+y^2 = 2+(k^2+k)*4 := by rw [hk]; ring
+    omega
+
+private theorem exists_fresh_prime_at_prime_step {A d p : ℕ}
+    (hA : 1 < A) (hd : 0 < d) (hp : p.Prime) (hguard : Even d ∨ Odd p) :
+    ∃ q : ℕ, q.Prime ∧ q ∣ A^(d*p)-1 ∧ q.Coprime (A^d-1) := by
+  let x := A^d
+  let F := primeStepFactor x p
+  have hx : 1 < x := Nat.one_lt_pow hd.ne' hA
+  have hgt : p < F := primeStepFactor_gt hx hp.one_lt
+  have hF : F ≠ 0 := by omega
+  have hmul : F * (x-1) = A^(d*p)-1 := by rw [pow_mul]; exact primeStepFactor_mul hx.le p
+  have hn : ¬ p^2 ∣ F := by
+    by_cases hop : Odd p
+    · exact not_prime_sq_dvd_primeStepFactor_of_odd hx hp hop
+    · obtain rfl : p = 2 := hp.eq_two_or_odd.resolve_right (fun h => hop (Nat.odd_iff.mpr h))
+      obtain ⟨j,hj⟩ := hguard.resolve_right hop
+      have hsq : x = (A^j)^2 := by
+        dsimp [x]
+        rw [show d=j*2 by omega, pow_mul]
+      rw [show F = primeStepFactor ((A^j)^2) 2 by rw [← hsq]]
+      exact not_two_sq_dvd_primeStepFactor_of_sq
+  have hval : F.factorization p ≤ 1 := by
+    by_contra! he
+    exact hn ((Nat.pow_dvd_pow p he).trans (Nat.ordProj_dvd F p))
+  have hU : 1 < ordCompl[p] F := by
+    by_contra! he
+    have hU1 : ordCompl[p] F = 1 := by
+      have hpos := Nat.ordCompl_pos p hF
+      omega
+    have hprod := Nat.ordProj_mul_ordCompl_eq_self F p
+    rw [hU1,mul_one] at hprod
+    have hle := Nat.pow_le_pow_right hp.pos hval
+    rw [pow_one,hprod] at hle
+    exact hgt.not_ge hle
+  obtain ⟨q,hq,hqu⟩ := Nat.exists_prime_and_dvd (by omega : ordCompl[p] F ≠ 1)
+  have hqF := hqu.trans (Nat.ordCompl_dvd F p)
+  refine ⟨q,hq,hqF.trans (hmul ▸ dvd_mul_right F (x-1)),?_⟩
+  refine hq.coprime_iff_not_dvd.mpr fun hqbase => ?_
+  have hx1 : x ≡ 1 [MOD q] := ((Nat.modEq_iff_dvd' hx.le).mpr hqbase).symm
+  have hqp : q ∣ p := Nat.modEq_zero_iff_dvd.mp
+    ((modEq_primeStepFactor hx1).symm.trans (Nat.modEq_zero_iff_dvd.mpr hqF))
+  obtain rfl := (Nat.prime_dvd_prime_iff_eq hq hp).mp hqp
+  exact Nat.not_dvd_ordCompl hq hF hqu
+
+private theorem exists_distinct_fresh_primes_of_exponent_mul {A d m : ℕ}
+    (hA : 1 < A) (hd : 0 < d) (hm : 0 < m) (hguard : Even d ∨ Odd m) :
+    ∃ S : Finset ℕ, S.card = m.primeFactorsList.length ∧
+      ∀ q ∈ S, q.Prime ∧ q ∣ A^(d*m)-1 ∧ q.Coprime (A^d-1) := by
+  induction m using Nat.strong_induction_on generalizing d with
+  | h m ih =>
+    by_cases hm1 : m = 1
+    · subst m
+      exact ⟨∅,by simp,by simp⟩
+    obtain ⟨p,hp,v,rfl⟩ := Nat.exists_prime_and_dvd hm1
+    have hv : 0 < v := Nat.pos_of_ne_zero (by rintro rfl; simp at hm)
+    have hvlt : v < p*v := by
+      simpa only [one_mul] using Nat.mul_lt_mul_of_pos_right hp.one_lt hv
+    have hstep : Even d ∨ Odd p := hguard.imp_right fun h => (Nat.odd_mul.mp h).1
+    have htail : Even (d*p) ∨ Odd v :=
+      hguard.imp (fun h => h.mul_right _) (fun h => (Nat.odd_mul.mp h).2)
+    obtain ⟨q,hq,hqmid,hqcop⟩ := exists_fresh_prime_at_prime_step hA hd hp hstep
+    obtain ⟨S,hcard,hS⟩ := ih v hvlt (Nat.mul_pos hd hp.pos) hv htail
+    have hqS : q ∉ S := fun h => (hq.coprime_iff_not_dvd.mp (hS q h).2.2) hqmid
+    have hlength : (p*v).primeFactorsList.length = v.primeFactorsList.length+1 := by
+      have h := (Nat.perm_primeFactorsList_mul hp.ne_zero hv.ne').length_eq
+      rw [Nat.primeFactorsList_prime hp,List.length_append,List.length_singleton,add_comm] at h
+      exact h
+    refine ⟨insert q S,by rw [Finset.card_insert_of_notMem hqS,hcard,hlength],?_⟩
+    intro r hr
+    rw [Nat.mul_assoc] at hS
+    rcases Finset.mem_insert.mp hr with rfl | hr
+    · refine ⟨hq,hqmid.trans (Nat.pow_sub_one_dvd_pow_sub_one A ?_),hqcop⟩
+      rw [← Nat.mul_assoc]
+      exact dvd_mul_right _ _
+    · obtain ⟨hrp,hrdiv,hrcop⟩ := hS r hr
+      exact ⟨hrp,hrdiv,hrcop.coprime_dvd_right
+        (Nat.pow_sub_one_dvd_pow_sub_one A (dvd_mul_right _ _))⟩
+
+/-- A power minus one has at least as many distinct prime divisors as the
+exponent has prime factors with multiplicity, apart from the possible initial doubling step.
+The witnesses avoid the primes of the base minus one. This version allows
+discarding the primes of a prescribed positive modulus as well. -/
+theorem exponent_prime_factor_count_le_distinct_coprime_prime_factor_count
+    {A e W : ℕ} (hA : 1 < A) (he : 0 < e) (hW : 0 < W) :
+    e.primeFactorsList.length ≤
+      ((A^e-1).primeFactors.filter (fun q => q.Coprime W ∧ q.Coprime (A-1))).card +
+        W.primeFactors.card + 1 := by
+  have hex : ∃ S : Finset ℕ, e.primeFactorsList.length ≤ S.card+1 ∧
+      ∀ q ∈ S, q.Prime ∧ q ∣ A^e-1 ∧ q.Coprime (A-1) := by
+    rcases Nat.even_or_odd e with h | h
+    · obtain ⟨v,hv⟩ := even_iff_two_dvd.mp h
+      have hvp : 0 < v := by omega
+      obtain ⟨S,hcard,hS⟩ := exists_distinct_fresh_primes_of_exponent_mul hA
+        (by decide : 0 < 2) hvp (.inl even_two)
+      have hlength := (Nat.perm_primeFactorsList_mul Nat.prime_two.ne_zero hvp.ne').length_eq
+      rw [Nat.primeFactorsList_prime Nat.prime_two,List.length_append,List.length_singleton,add_comm] at hlength
+      refine ⟨S,by rw [hcard,hv,hlength],?_⟩
+      intro q hq
+      obtain ⟨hp,hd,hcop⟩ := hS q hq
+      rw [hv]
+      exact ⟨hp,hd,hcop.coprime_dvd_right
+        (by simpa only [pow_one] using Nat.pow_sub_one_dvd_pow_sub_one A (one_dvd 2))⟩
+    · obtain ⟨S,hcard,hS⟩ := exists_distinct_fresh_primes_of_exponent_mul hA
+        (by decide : 0 < 1) he (.inr h)
+      exact ⟨S,by omega,by simpa only [one_mul,pow_one] using hS⟩
+  obtain ⟨S,hcard,hS⟩ := hex
+  let T := S.filter fun q => q.Coprime W
+  let U := S.filter fun q => ¬q.Coprime W
+  have hTU : T.card + U.card = S.card := Finset.card_filter_add_card_filter_not _
+  have hT : T ⊆ (A^e-1).primeFactors.filter (fun q => q.Coprime W ∧ q.Coprime (A-1)) := by
+    intro q hq
+    obtain ⟨hqS,hcop⟩ := Finset.mem_filter.mp hq
+    obtain ⟨hp,hd,hcopA⟩ := hS q hqS
+    exact Finset.mem_filter.mpr ⟨Nat.mem_primeFactors.mpr
+      ⟨hp,hd,Nat.sub_ne_zero_of_lt (Nat.one_lt_pow he.ne' hA)⟩,hcop,hcopA⟩
+  have hU : U ⊆ W.primeFactors := by
+    intro q hq
+    obtain ⟨hqS,hncop⟩ := Finset.mem_filter.mp hq
+    have hp := (hS q hqS).1
+    exact Nat.mem_primeFactors.mpr ⟨hp,by simpa only [hp.coprime_iff_not_dvd,not_not] using hncop,hW.ne'⟩
+  exact hcard.trans (by rw [← hTU]; gcongr)
+
+end ExponentPrimeFactors
+
 section MersenneLift
 
 private theorem exists_large_coprime_of_infinite_pairwise (S : Set ℕ)
@@ -20776,18 +20970,12 @@ private theorem exists_large_coprime_of_infinite_pairwise (S : Set ℕ)
   exact ⟨x,hx.1,hBx,by by_contra h; exact hx.2 ⟨hx.1,h⟩⟩
 
 private def primePowerExponentFactor (A p j : ℕ) : ℕ :=
-  ∑ k ∈ Finset.range p, (A^(p^j))^k
+  primeStepFactor (A^(p^j)) p
 
 private theorem primePowerExponentFactor_mul {A : ℕ} (hA : 1 < A) (p j : ℕ) :
     primePowerExponentFactor A p j * (A^(p^j)-1) = A^(p^(j+1))-1 := by
-  let x := A^(p^j)
-  have hx : 1 ≤ x := Nat.one_le_pow _ _ (by omega)
-  have h := geom_sum_mul_add (x-1) p
-  rw [Nat.sub_add_cancel hx] at h
-  change (∑ k ∈ Finset.range p, x^k)*(x-1) = _
-  calc
-    _ = x^p-1 := by omega
-    _ = A^(p^(j+1))-1 := by rw [pow_succ, pow_mul]
+  rw [pow_succ, pow_mul]
+  exact primeStepFactor_mul (Nat.one_le_pow _ _ (by omega)) p
 
 private theorem prime_dvd_of_dvd_two_exponent_factors {A p q i j : ℕ}
     (hA : 1 < A) (hij : i < j)
@@ -20800,48 +20988,20 @@ private theorem prime_dvd_of_dvd_two_exponent_factors {A p q i j : ℕ}
     exact dvd_mul_right _ _
   have hbase : A^(p^j) ≡ 1 [MOD q] :=
     ((Nat.modEq_iff_dvd' (Nat.one_le_pow _ _ (by omega))).mpr hpow).symm
-  have hsum : primePowerExponentFactor A p j ≡ p [MOD q] := by
-    have h := Nat.ModEq.sum (s := Finset.range p) (fun k _ => hbase.pow k)
-    rw [show (∑ k ∈ Finset.range p, (1:ℕ)^k)=p by simp] at h
-    exact h
+  have hsum : primePowerExponentFactor A p j ≡ p [MOD q] := modEq_primeStepFactor hbase
   exact Nat.modEq_zero_iff_dvd.mp (hsum.symm.trans (Nat.modEq_zero_iff_dvd.mpr hqj))
 
 private theorem prime_squared_not_dvd_exponent_factor {A p j : ℕ}
     (hA : 1 < A) (hp : p.Prime) (hj : 0 < j) :
     ¬ p^2 ∣ primePowerExponentFactor A p j := by
-  intro h
-  by_cases hbase : p ∣ A-1
-  · obtain ⟨v,hv⟩ := hbase
-    have hAv : A = p*v+1 := by omega
-    have hstep : A^p ≡ 1 [MOD p^2] := by
-      rw [hAv]
-      have hd : p^2 ∣ (p*v)^2 := pow_dvd_pow_of_dvd (dvd_mul_right p v) 2
-      have hv' := (one_add_pow_mod_square (p*v) p).of_dvd hd
-      have he : 1+p*(p*v) = 1+v*p^2 := by ring
-      exact hv'.trans (he ▸ modEq_add_mul_right 1 v _)
-    obtain ⟨k,rfl⟩ := Nat.exists_eq_succ_of_ne_zero hj.ne'
-    have hx : A^(p^(k+1)) ≡ 1 [MOD p^2] := by
-      calc
-        A^(p^(k+1)) = (A^p)^(p^k) := by rw [pow_succ' p k,pow_mul]
-        _ ≡ 1 [MOD p^2] := by simpa only [one_pow] using hstep.pow (p^k)
-    have hsum := Nat.ModEq.sum (s := Finset.range p) (fun d _ => hx.pow d)
-    rw [show (∑ d ∈ Finset.range p, (1:ℕ)^d)=p by simp] at hsum
-    change primePowerExponentFactor A p (k+1) ≡ p [MOD p^2] at hsum
-    have hp2 : p^2 ∣ p :=
-      Nat.modEq_zero_iff_dvd.mp (hsum.symm.trans (Nat.modEq_zero_iff_dvd.mpr h))
-    have hle := Nat.le_of_dvd hp.pos hp2
-    have hlt : p < p*p := by simpa only [mul_one] using Nat.mul_lt_mul_of_pos_left hp.one_lt hp.pos
-    exact hlt.not_ge (by simpa only [pow_two] using hle)
-  · have hd : p ∣ A^(p^(j+1))-1 := by
-      rw [← primePowerExponentFactor_mul hA]
-      exact ((dvd_pow_self p (by decide : 2 ≠ 0)).trans h).trans (dvd_mul_right _ _)
-    let : Fact p.Prime := ⟨hp⟩
-    have hpow : A^(p^(j+1)) ≡ A [MOD p] := (ZMod.natCast_eq_natCast_iff _ _ _).mp (by
-      push_cast
-      exact ZMod.pow_card_pow (A : ZMod p))
-    have h1 : A^(p^(j+1)) ≡ 1 [MOD p] :=
-      ((Nat.modEq_iff_dvd' (Nat.one_le_pow _ _ (by omega))).mpr hd).symm
-    exact hbase ((Nat.modEq_iff_dvd' (by omega : 1 ≤ A)).mp (hpow.symm.trans h1).symm)
+  rcases hp.eq_two_or_odd with rfl | hop
+  · obtain ⟨k,rfl⟩ := Nat.exists_eq_succ_of_ne_zero hj.ne'
+    change ¬ 2^2 ∣ primeStepFactor (A^(2^(k+1))) 2
+    rw [pow_succ 2 k,pow_mul]
+    exact not_two_sq_dvd_primeStepFactor_of_sq
+  · exact not_prime_sq_dvd_primeStepFactor_of_odd
+      (Nat.one_lt_pow (pow_ne_zero _ hp.ne_zero) hA) hp (Nat.odd_iff.mpr hop)
+
 
 private def coprimeExponentFactor (A p j : ℕ) : ℕ :=
   ordCompl[p] (primePowerExponentFactor A p (j+1))
@@ -21954,5 +22114,170 @@ theorem eventually_all_cubic_periods_large_at_two_pow_neg_one
     (fun m hm hB => hi m (Finset.mem_erase.mpr ⟨hm.ne',Finset.mem_range.mpr (by omega)⟩)) h
 
 end AllCubicDyadicPeriodObstruction
+
+section CubicExponentPrimeFactors
+
+open Nat
+
+private theorem exists_nontrivial_unit_divisor_of_prime_block {D : ℕ}
+    (hD : 0 < D) (B : Finset ℕ) (hB : ∀ q ∈ B, q.Prime ∧ q.Coprime D)
+    (hcard : D.totient ≤ B.card) :
+    ∃ d : ℕ, 1 < d ∧ d ∣ ∏ q ∈ B, q ∧ d ≡ 1 [MOD D] := by
+  let X := ∏ q ∈ B, q
+  have hX : 0 < X := Finset.prod_pos fun q hq => (hB q hq).1.pos
+  have hfac : X.primeFactors = B := Nat.primeFactors_prod fun q hq => (hB q hq).1
+  let L := X.primeFactorsList.filter (fun p => decide (p.Coprime D))
+  have hBL : B ⊆ L.toFinset := by
+    intro q hq
+    have hmem : q ∈ X.primeFactorsList := by
+      rw [← List.mem_toFinset, Nat.toFinset_factors, hfac]
+      exact hq
+    exact List.mem_toFinset.mpr (List.mem_filter.mpr ⟨hmem,by simpa using (hB q hq).2⟩)
+  have hL : D.totient*1 + 0 ≤ L.length := by
+    simpa only [mul_one,add_zero] using (hcard.trans ((Finset.card_le_card hBL).trans
+      (List.toFinset_card_le L)))
+  obtain ⟨V,hV,h⟩ := exists_many_unit_divisors_with_large_quotient X D 1 1 0 hX hD (by simp) hL
+  have hbig : ∃ d ∈ V, 1 < d := by
+    by_contra! hh
+    have hsub : V ⊆ {1} := by
+      intro d hd
+      have hpos := (h d hd).1
+      exact Finset.mem_singleton.mpr (by have := hh d hd; omega)
+    have hle := Finset.card_le_card hsub
+    simp at hle
+    omega
+  obtain ⟨d,hd,hgt⟩ := hbig
+  exact ⟨d,hgt,(h d hd).2.1,(h d hd).2.2.1⟩
+
+private theorem exists_exponentially_many_unit_divisors_of_primes {D : ℕ}
+    (hD : 0 < D) (k : ℕ) (S : Finset ℕ) (hS : ∀ q ∈ S, q.Prime ∧ q.Coprime D)
+    (hcard : D.totient*k ≤ S.card) :
+    ∃ V : Finset ℕ, V.card = 2^k ∧ 1 ∈ V ∧
+      ∀ d ∈ V, 0 < d ∧ d ∣ ∏ q ∈ S, q ∧ d ≡ 1 [MOD D] := by
+  induction k generalizing S with
+  | zero => exact ⟨{1},by simp,by simp,by simp [Nat.ModEq.refl]⟩
+  | succ k ih =>
+    have htot : D.totient ≤ S.card :=
+      (by rw [Nat.mul_succ]; omega : D.totient ≤ D.totient*(k+1)).trans hcard
+    obtain ⟨B,hBS,hB⟩ := Finset.exists_subset_card_eq htot
+    let T := S \ B
+    have hTsub : T ⊆ S := Finset.sdiff_subset
+    have hT : D.totient*k ≤ T.card := by
+      have hTc : T.card = S.card-D.totient := by rw [Finset.card_sdiff_of_subset hBS,hB]
+      rw [hTc]
+      rw [Nat.mul_succ] at hcard
+      omega
+    obtain ⟨d,hd,hdiv,hdmod⟩ := exists_nontrivial_unit_divisor_of_prime_block hD B
+      (fun q hq => hS q (hBS hq)) hB.ge
+    obtain ⟨V,hV,hV1,hprop⟩ := ih T (fun q hq => hS q (hTsub hq)) hT
+    let g : ℕ ↪ ℕ := ⟨fun x => x*d,fun _ _ h => Nat.eq_of_mul_eq_mul_right (by omega) h⟩
+    have hcop : d.Coprime (∏ q ∈ T, q) := Nat.Coprime.coprime_dvd_left hdiv (by
+      refine Nat.coprime_prod_left_iff.mpr fun q hq => Nat.coprime_prod_right_iff.mpr fun r hr => ?_
+      refine (Nat.coprime_primes (hS q (hBS hq)).1 (hS r (hTsub hr)).1).mpr ?_
+      rintro rfl
+      exact (Finset.mem_sdiff.mp hr).2 hq)
+    have hdis : Disjoint V (V.map g) := by
+      refine Finset.disjoint_left.mpr fun x hx hmap => ?_
+      obtain ⟨y,_,rfl⟩ := Finset.mem_map.mp hmap
+      have hxdiv : d ∣ ∏ q ∈ T, q :=
+        (dvd_mul_left d y).trans (hprop (g y) hx).2.1
+      have := hcop.dvd_of_dvd_mul_left (show d ∣ (∏ q ∈ T, q)*1 by simpa using hxdiv)
+      exact hd.not_ge (Nat.le_of_dvd (by decide : 0 < 1) this)
+    refine ⟨V ∪ V.map g,by rw [Finset.card_union_of_disjoint hdis,Finset.card_map,hV,pow_succ]; ring,
+      Finset.mem_union_left _ hV1,?_⟩
+    intro x hx
+    rcases Finset.mem_union.mp hx with h | h
+    · obtain ⟨hp,hy,hm⟩ := hprop x h
+      exact ⟨hp,hy.trans (Finset.prod_dvd_prod_of_subset _ _ id hTsub),hm⟩
+    · obtain ⟨y,hy,rfl⟩ := Finset.mem_map.mp h
+      obtain ⟨hp,hdy,hm⟩ := hprop y hy
+      change 0 < y*d ∧ y*d ∣ (∏ q ∈ S, q) ∧ y*d ≡ 1 [MOD D]
+      refine ⟨Nat.mul_pos hp (by omega),?_,by simpa only [mul_one] using hm.mul hdmod⟩
+      rw [← Finset.prod_sdiff (f := fun q => q) hBS]
+      exact mul_dvd_mul hdy hdiv
+
+/-- Many distinct prime divisors of a shifted input give exponentially many
+cubic representations through periods congruent to one modulo the arm width. -/
+theorem cubicArmRepresentations_ge_of_distinct_prime_factors_in_shift
+    {n D L Y K : ℕ} (hD : Odd D) (hY : 0 < Y) (hL : (D+1)/2 ≤ L)
+    (hn : n = (D+1)/2 + L*Y)
+    (hcount : D.totient*K ≤ (Y.primeFactors.filter (fun q => q.Coprime D)).card) :
+    2^K-1 ≤ (cubicArmRepresentations n).ncard := by
+  let z := (D+1)/2
+  let S := Y.primeFactors.filter (fun q => q.Coprime D)
+  have hpos : 0 < D := by obtain ⟨k,hk⟩ := hD; omega
+  have hz : 0 < z := by dsimp [z]; omega
+  have hwidth : 2*z-1 = D := by obtain ⟨k,hk⟩ := hD; dsimp [z]; omega
+  obtain ⟨V,hV,hV1,hprop⟩ := exists_exponentially_many_unit_divisors_of_primes hpos K S
+    (fun q hq => ⟨Nat.prime_of_mem_primeFactors (Finset.mem_filter.mp hq).1,(Finset.mem_filter.mp hq).2⟩)
+    hcount
+  have hprod : (∏ q ∈ S, q) ∣ Y :=
+    (Finset.prod_dvd_prod_of_subset _ _ id (Finset.filter_subset _ _)).trans (Nat.prod_primeFactors_dvd Y)
+  let g : ℕ ↪ ℕ × ℕ := ⟨fun q => (z,q),fun _ _ h => congrArg Prod.snd h⟩
+  have hc := card_le_cubicArmRepresentations_of_unit_periods (n := n) ((V.erase 1).map g) (by
+    intro u hu
+    obtain ⟨q,hq,rfl⟩ := Finset.mem_map.mp hu
+    obtain ⟨hq1,hqV⟩ := Finset.mem_erase.mp hq
+    obtain ⟨hp,hd,hm⟩ := hprop q hqV
+    have hdY := hd.trans hprod
+    change 0 < z ∧ 1 < q ∧ z*(q+1) ≤ n ∧ n ≡ z [MOD q] ∧ q ≡ 1 [MOD 2*z-1]
+    refine ⟨hz,by omega,?_,?_,by simpa only [hwidth] using hm⟩
+    · have hle := Nat.mul_le_mul hL (Nat.le_of_dvd hY hdY)
+      rw [Nat.mul_succ,hn]
+      exact Nat.add_le_add_right hle z |>.trans_eq (add_comm _ _)
+    · obtain ⟨v,hv⟩ := hdY
+      rw [hn,hv,show L*(q*v) = (L*v)*q by ring]
+      exact modEq_add_mul_right _ _ _)
+  simpa only [Finset.card_map,Finset.card_erase_of_mem hV1,hV] using hc
+
+/-- The lower bound from the exponent of an odd shifted power is uniform
+in the base and cofactor. Prime factors of the cofactor and the initial
+factor of two in the exponent are allowed for in the hypothesis. -/
+theorem cubicArmRepresentations_ge_of_exponent_prime_factor_count
+    {n A D e K : ℕ} (hA : 1 < A) (hAo : Odd A) (hD : Odd D) (he : 0 < e)
+    (hn : 2*n = D*A^e+1)
+    (hcount : D.totient*K + D.primeFactors.card + 1 ≤ e.primeFactorsList.length) :
+    2^K-1 ≤ (cubicArmRepresentations n).ncard := by
+  obtain ⟨j,hj⟩ := hAo
+  obtain ⟨Y,hYeq⟩ := (show Odd A from ⟨j,hj⟩).pow (n := e)
+  have hpower : A^e = 2*Y+1 := by omega
+  have hY : 0 < Y := by have := Nat.one_lt_pow he.ne' hA; omega
+  have hDpos : 0 < D := by obtain ⟨j,hj⟩ := hD; omega
+  have hn' : n = (D+1)/2 + D*Y := by
+    rw [hpower,show D*(2*Y+1)+1 = 2*(D*Y)+(D+1) by ring] at hn
+    omega
+  refine cubicArmRepresentations_ge_of_distinct_prime_factors_in_shift hD hY (by omega) hn' ?_
+  have hbound := hcount.trans (exponent_prime_factor_count_le_distinct_coprime_prime_factor_count
+    hA he hDpos)
+  have hsub : (A^e-1).primeFactors.filter (fun q => q.Coprime D ∧ q.Coprime (A-1)) ⊆
+      Y.primeFactors.filter (fun q => q.Coprime D) := by
+    intro q hq
+    obtain ⟨hprime,hcD,hcA⟩ := Finset.mem_filter.mp hq
+    obtain ⟨hp,hd,_⟩ := Nat.mem_primeFactors.mp hprime
+    have hc2 : q.Coprime 2 := hcA.coprime_dvd_right ⟨j,by omega⟩
+    rw [show A^e-1 = 2*Y by omega] at hd
+    exact Finset.mem_filter.mpr ⟨Nat.mem_primeFactors.mpr
+      ⟨hp,hc2.dvd_of_dvd_mul_left hd,hY.ne'⟩,hcD⟩
+  have hle := Finset.card_le_card hsub
+  omega
+
+open Filter in
+/-- A fixed positive odd cofactor gives cubic fiber divergence whenever
+the number of prime factors of the exponent, counted with repetitions, diverges. -/
+theorem tendsto_cubicArmRepresentations_of_exponent_prime_factor_count
+    {ι : Type*} {l : Filter ι} {n A e : ι → ℕ} {D : ℕ} (hD : Odd D)
+    (hA : ∀ᶠ i in l, 1 < A i ∧ Odd (A i))
+    (he : ∀ᶠ i in l, 0 < e i)
+    (hn : ∀ᶠ i in l, 2*n i = D*A i^(e i)+1)
+    (hΩ : Tendsto (fun i => (e i).primeFactorsList.length) l atTop) :
+    Tendsto (fun i => (cubicArmRepresentations (n i)).ncard) l atTop := by
+  refine tendsto_atTop.mpr fun K => ?_
+  filter_upwards [hA,he,hn,(tendsto_atTop.mp hΩ) (D.totient*K+D.primeFactors.card+1)]
+    with i hAi hei hni hi
+  have hbound := cubicArmRepresentations_ge_of_exponent_prime_factor_count
+    hAi.1 hAi.2 hD hei hni hi
+  exact (Nat.le_sub_one_of_lt (Nat.lt_pow_self (by decide : 1 < (2:ℕ)))).trans hbound
+
+end CubicExponentPrimeFactors
 
 end A116473FirstRow
