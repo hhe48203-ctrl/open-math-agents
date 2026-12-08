@@ -35,6 +35,8 @@ import Mathlib.NumberTheory.LSeries.PrimesInAP
 import Mathlib.Data.Nat.Squarefree
 import Mathlib.Data.Nat.Factorization.Induction
 import Mathlib.NumberTheory.Divisors
+import Mathlib.RingTheory.Polynomial.Cyclotomic.Eval
+import Mathlib.NumberTheory.ArithmeticFunction.Misc
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.RingTheory.Coprime.Lemmas
 
@@ -22976,5 +22978,235 @@ theorem ncard_cubic_small_width_or_period_eq_five
   rw [heq,Set.ncard_coe_finset,Finset.card_union_of_disjoint hPQ,hPcard,hQcard]
 
 end AllCubicWidths
+
+section CyclotomicDyadicPeriods
+
+private theorem exists_one_mod_base_sub_one_dvd_pow_sub_one {x m : ℕ}
+    (hx : 1 < x) (hm : 1 < m) (hmp : ∀ {p : ℕ}, p.Prime → ∀ k : ℕ, p^k ≠ m) :
+    ∃ q : ℕ, 1 < q ∧ q ∣ x^m-1 ∧ q ≡ 1 [MOD x-1] := by
+  let P := Polynomial.cyclotomic m ℤ
+  let q := (P.eval (x:ℤ)).natAbs
+  have hcast : (q:ℤ) = P.eval (x:ℤ) :=
+    Int.natAbs_of_nonneg (Polynomial.cyclotomic_nonneg _ (by exact_mod_cast hx.le))
+  have hq : 1 < q := ((by omega : 1 ≤ x-1)).trans_lt
+    (Polynomial.sub_one_lt_natAbs_cyclotomic_eval hm hx.ne')
+  have hxd : 1 ≤ x^m := Nat.one_le_pow _ _ (by omega)
+  have hdivZ : (q:ℤ) ∣ ((x^m-1 : ℕ):ℤ) := by
+    rw [hcast,Nat.cast_sub hxd,Nat.cast_pow,Nat.cast_one]
+    simpa only [P,Polynomial.eval_sub,Polynomial.eval_pow,Polynomial.eval_X,Polynomial.eval_one] using
+      (Polynomial.eval_dvd (x := (x:ℤ)) (Polynomial.cyclotomic.dvd_X_pow_sub_one m ℤ))
+  have hqdiv : (x-1) ∣ q-1 := by
+    apply Int.natCast_dvd_natCast.mp
+    rw [Nat.cast_sub hx.le,Nat.cast_sub hq.le,hcast,Nat.cast_one]
+    simpa only [P,Polynomial.eval_one_cyclotomic_not_prime_pow hmp] using
+      (Polynomial.sub_dvd_eval_sub (x:ℤ) 1 P)
+  exact ⟨q,hq,Int.natCast_dvd_natCast.mp hdivZ,
+    ((Nat.modEq_iff_dvd' hq.le).mpr hqdiv).symm⟩
+
+private theorem exists_cyclotomic_period_for_dyadic_power {e s m : ℕ}
+    (hs : 1 < s) (hdvd : s ∣ e+1) (hm : 1 < m) (hms : m ∣ s-1)
+    (hmp : ∀ {p : ℕ}, p.Prime → ∀ k : ℕ, p^k ≠ m) :
+    let r := (e+1)/s-1
+    r < e ∧ (dyadicPowerWidthPeriods e r).Nonempty := by
+  let d := (e+1)/s
+  let r := d-1
+  let x := (2:ℕ)^d
+  have he : d*s=e+1 := Nat.div_mul_cancel hdvd
+  have hd : 0 < d := Nat.pos_of_mul_pos_right (by rw [he]; exact Nat.succ_pos e)
+  have hrd : r+1=d := Nat.sub_add_cancel hd
+  have hh : e=r+d*(s-1) := by
+    have hmul : d*s=d*(s-1)+d := by
+      calc
+        d*s=d*((s-1)+1) := congrArg (d*·) (Nat.sub_add_cancel hs.le).symm
+        _=d*(s-1)+d := by ring
+    omega
+  have hr : r < e := by
+    have := Nat.mul_pos hd (show 0 < s-1 by omega)
+    omega
+  have hx : 1 < x := Nat.one_lt_pow hd.ne' (by decide)
+  obtain ⟨q,hq,hqx,hqmod⟩ := exists_one_mod_base_sub_one_dvd_pow_sub_one hx hm hmp
+  have hqY : q ∣ (2:ℕ)^(e-r)-1 := by
+    have hpower : (2:ℕ)^(e-r)=x^(s-1) := by
+      rw [show e-r=d*(s-1) by omega,pow_mul]
+    exact hqx.trans (hpower ▸ Nat.pow_sub_one_dvd_pow_sub_one x hms)
+  have hY : 1 < (2:ℕ)^(e-r) := Nat.one_lt_pow (by omega) (by decide)
+  change r < e ∧ (dyadicPowerWidthPeriods e r).Nonempty
+  refine ⟨hr,q,Finset.mem_filter.mpr ⟨Finset.mem_erase.mpr ⟨hq.ne',?_⟩,
+    ?_,?_⟩⟩
+  · exact Nat.mem_divisors.mpr ⟨dvd_mul_of_dvd_right hqY _,
+      mul_ne_zero (by positivity) (Nat.sub_pos_of_lt hY).ne'⟩
+  · exact (Nat.le_of_dvd (Nat.sub_pos_of_lt hY) hqY).trans_lt (by omega)
+  · rw [hrd]
+    exact hqmod
+
+/-- Each successor divisor congruent to one modulo a non-prime-power
+index supplies a different power width at the corresponding dyadic target. -/
+theorem succ_exponent_cyclotomic_divisor_lower_bound (e m : ℕ) (hm : 1 < m)
+    (hmp : ∀ {p : ℕ}, p.Prime → ∀ k : ℕ, p^k ≠ m) :
+    ((e+1).divisors.erase 1 |>.filter (fun s => s ≡ 1 [MOD m])).card ≤
+      (dyadicPowerWidthCubicRepresentations e).ncard := by
+  classical
+  let S := ((e+1).divisors.erase 1).filter fun s => s ≡ 1 [MOD m]
+  let r (s : ℕ) := (e+1)/s-1
+  have hdata (s : ℕ) (hs : s ∈ S) :
+      s ∣ e+1 ∧ 1 < s ∧ m ∣ s-1 := by
+    obtain ⟨hsD,hmod⟩ := Finset.mem_filter.mp hs
+    obtain ⟨hs1,hsE⟩ := Finset.mem_erase.mp hsD
+    have hs2 := Nat.pos_of_mem_divisors hsE
+    exact ⟨Nat.dvd_of_mem_divisors hsE,by omega,
+      (Nat.modEq_iff_dvd' (by omega : 1 ≤ s)).mp hmod.symm⟩
+  have hex (s : S) : r s < e ∧ (dyadicPowerWidthPeriods e (r s)).Nonempty := by
+    obtain ⟨hd,hs,hm'⟩ := hdata s s.property
+    exact exists_cyclotomic_period_for_dyadic_power hs hd hm hm' hmp
+  let U := (Finset.range e).sigma (dyadicPowerWidthPeriods e)
+  let f (s : S) : U :=
+    ⟨⟨r s,(hex s).2.choose⟩,Finset.mem_sigma.mpr ⟨Finset.mem_range.mpr (hex s).1,(hex s).2.choose_spec⟩⟩
+  have hf : Function.Injective f := by
+    intro s t h
+    have hr : r s = r t := congrArg Sigma.fst (congrArg Subtype.val h)
+    have hs : (e+1)/s*s=e+1 := Nat.div_mul_cancel (hdata s s.property).1
+    have ht : (e+1)/t*t=e+1 := Nat.div_mul_cancel (hdata t t.property).1
+    have hspos : 0 < (e+1)/s := Nat.pos_of_mul_pos_right (by rw [hs]; exact Nat.succ_pos e)
+    have htpos : 0 < (e+1)/t := Nat.pos_of_mul_pos_right (by rw [ht]; exact Nat.succ_pos e)
+    have hd : (e+1)/s=(e+1)/t := by dsimp only [r] at hr; omega
+    exact Subtype.ext (Nat.eq_of_mul_eq_mul_left hspos (hs.trans (hd ▸ ht).symm))
+  have hc := Nat.card_le_card_of_injective f hf
+  change Nat.card (S : Set ℕ) ≤ Nat.card (U : Set (Σ _ : ℕ, ℕ)) at hc
+  rw [ncard_dyadic_power_width_cubic_eq_period_sum]
+  simpa only [Nat.card_coe_set_eq,Set.ncard_coe_finset,Finset.card_sigma,U,S] using hc
+
+private theorem fifteen_not_prime_power {p : ℕ} (hp : p.Prime) (k : ℕ) :
+    p^k ≠ 15 := by
+  intro h
+  have h3 : 3 ∣ p^k := h.symm ▸ (by decide : 3 ∣ 15)
+  have h5 : 5 ∣ p^k := h.symm ▸ (by decide : 5 ∣ 15)
+  have h3p := (Nat.prime_dvd_prime_iff_eq Nat.prime_three hp).mp (Nat.prime_three.dvd_of_dvd_pow h3)
+  have h5p := (Nat.prime_dvd_prime_iff_eq Nat.prime_five hp).mp (Nat.prime_five.dvd_of_dvd_pow h5)
+  omega
+
+/-- Every factor of sixteen in the exponent successor gives a different
+cubic representation at a power-of-two width. -/
+theorem succ_exponent_sixteen_pow_lower_bound {e K : ℕ} (h : 16^K ∣ e+1) :
+    K ≤ (dyadicPowerWidthCubicRepresentations e).ncard := by
+  let S := ((e+1).divisors.erase 1).filter fun s => s ≡ 1 [MOD 15]
+  let f : ℕ ↪ ℕ := ⟨fun j => 16^(j+1),fun _ _ he =>
+    Nat.add_right_cancel (Nat.pow_right_injective (by decide : 1 < (16:ℕ)) he)⟩
+  have hsub : (Finset.range K).map f ⊆ S := by
+    intro s hs
+    obtain ⟨j,hj,rfl⟩ := Finset.mem_map.mp hs
+    have hjK : j+1 ≤ K := Finset.mem_range.mp hj
+    have hsD : f j ∣ e+1 := (Nat.pow_dvd_pow 16 hjK).trans h
+    have hlarge : 1 < f j := Nat.one_lt_pow (Nat.succ_ne_zero _) (by decide)
+    refine Finset.mem_filter.mpr ⟨Finset.mem_erase.mpr
+      ⟨hlarge.ne',Nat.mem_divisors.mpr ⟨hsD,Nat.succ_ne_zero _⟩⟩,?_⟩
+    change (16:ℕ)^(j+1) ≡ 1 [MOD 15]
+    simpa only [one_pow] using (show (16:ℕ) ≡ 1 [MOD 15] by decide).pow (j+1)
+  have hL : K ≤ S.card := by
+    simpa only [Finset.card_map,Finset.card_range] using Finset.card_le_card hsub
+  exact hL.trans
+    (succ_exponent_cyclotomic_divisor_lower_bound e 15 (by decide) fifteen_not_prime_power)
+
+
+/-- A small dyadic cubic fiber forces a bound on the number of divisors of
+the exponent successor. Both the odd factors and powers of two contribute
+to this necessary condition. -/
+theorem succ_exponent_divisor_count_le_of_power_width_count (e : ℕ) :
+    (e+1).divisors.card ≤ 4*((dyadicPowerWidthCubicRepresentations e).ncard+1)^2 := by
+  let k := (e+1).factorization 2
+  let u := ordCompl[2] (e+1)
+  let C := (dyadicPowerWidthCubicRepresentations e).ncard
+  have hE : 2^k*u=e+1 := Nat.ordProj_mul_ordCompl_eq_self _ _
+  have hcop : (2^k).Coprime u :=
+    (Nat.coprime_ordCompl Nat.prime_two (Nat.succ_ne_zero e)).pow_left _
+  have hdivisors : (e+1).divisors.card=(k+1)*u.divisors.card := by
+    rw [← hE,hcop.card_divisors_mul,Nat.divisors_prime_pow Nat.prime_two,Finset.card_map,
+      Finset.card_range]
+  have hk : k/4 ≤ C := by
+    have hpow : 16^(k/4) ∣ e+1 := by
+      rw [show (16:ℕ)=2^4 by decide,← pow_mul]
+      refine (Nat.pow_dvd_pow 2 ?_).trans (Nat.ordProj_dvd (e+1) 2)
+      omega
+    exact succ_exponent_sixteen_pow_lower_bound hpow
+  have hu : u.divisors.card ≤ C+1 := by
+    have h := oddpart_succ_exponent_divisor_lower_bound_at_power_width e
+    change u.divisors.card-1 ≤ C at h
+    omega
+  rw [hdivisors,show 4*(C+1)^2 = (4*(C+1))*(C+1) by ring]
+  exact Nat.mul_le_mul (by omega) hu
+
+open Filter in
+/-- If the number of divisors of the exponent successor diverges, the
+dyadic power-width cubic fiber diverges as well. -/
+theorem tendsto_dyadicPowerWidthCubic_of_succ_exponent_divisor_count
+    {ι : Type*} {l : Filter ι} {e : ι → ℕ}
+    (h : Tendsto (fun i => (e i+1).divisors.card) l atTop) :
+    Tendsto (fun i => (dyadicPowerWidthCubicRepresentations (e i)).ncard) l atTop := by
+  refine tendsto_atTop.mpr fun K => ?_
+  filter_upwards [tendsto_atTop.mp h (4*K^2+1)] with i hi
+  by_contra! hlt
+  have hup := succ_exponent_divisor_count_le_of_power_width_count (e i)
+  have hs : (dyadicPowerWidthCubicRepresentations (e i)).ncard+1 ≤ K :=
+    Nat.succ_le_of_lt hlt
+  have hle := Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left hs 2)
+  omega
+
+open Filter in
+/-- The dyadic power-width cubic fiber grows when the exponent converges
+to minus one in the two-adic component, with no odd-modulus hypothesis. -/
+theorem tendsto_dyadicPowerWidthCubic_of_succ_exponent_two_adic
+    {ι : Type*} {l : Filter ι} {e : ι → ℕ}
+    (h : ∀ k : ℕ, ∀ᶠ i in l, 2^k ∣ e i+1) :
+    Tendsto (fun i => (dyadicPowerWidthCubicRepresentations (e i)).ncard) l atTop := by
+  refine tendsto_atTop.mpr fun K => ?_
+  filter_upwards [h (4*K)] with i hi
+  apply succ_exponent_sixteen_pow_lower_bound
+  simpa only [pow_mul,show (2:ℕ)^4=16 by decide] using hi
+
+
+open Filter in
+/-- Unbounded eventual divisibility of the exponent successor suffices.
+The moduli may be odd, even, or vary between those cases. -/
+theorem tendsto_dyadicPowerWidthCubic_of_unbounded_succ_exponent
+    {ι : Type*} {l : Filter ι} {e : ι → ℕ}
+    (h : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ ∀ᶠ i in l, m ∣ e i+1) :
+    Tendsto (fun i => (dyadicPowerWidthCubicRepresentations (e i)).ncard) l atTop := by
+  apply tendsto_dyadicPowerWidthCubic_of_succ_exponent_divisor_count
+  have hbuild (K : ℕ) :
+      ∃ m : ℕ, 0 < m ∧ K ≤ m.divisors.card ∧ ∀ᶠ i in l, m ∣ e i+1 := by
+    induction K with
+    | zero => exact ⟨1,by decide,Nat.zero_le _,Eventually.of_forall (fun _ => one_dvd _)⟩
+    | succ K ih =>
+      obtain ⟨m,hm,hcard,he⟩ := ih
+      obtain ⟨q,hq,hqev⟩ := h m
+      let d := m.lcm q
+      have hd : 0 < d := Nat.lcm_pos hm (Nat.zero_lt_of_lt hq)
+      have hlt : m < d := hq.trans_le (Nat.le_of_dvd hd (Nat.dvd_lcm_right _ _))
+      have hsub := Nat.divisors_subset_of_dvd hd.ne' (Nat.dvd_lcm_left m q)
+      have hproper : m.divisors ⊂ d.divisors := Finset.ssubset_iff_subset_ne.mpr ⟨hsub,fun heq =>
+        have hh : d ∣ m := Nat.dvd_of_mem_divisors
+          (heq ▸ (Nat.mem_divisors.mpr ⟨dvd_rfl,hd.ne'⟩ : d ∈ d.divisors))
+        hlt.not_ge (Nat.le_of_dvd hm hh)⟩
+      exact ⟨d,hd,(Nat.succ_le_of_lt (hcard.trans_lt (Finset.card_lt_card hproper))),
+        (he.and hqev).mono fun _ hp => Nat.lcm_dvd hp.1 hp.2⟩
+  refine tendsto_atTop.mpr fun K => ?_
+  obtain ⟨m,_,hc,he⟩ := hbuild K
+  filter_upwards [he] with i hi
+  exact hc.trans (Finset.card_le_card (Nat.divisors_subset_of_dvd (Nat.succ_ne_zero _) hi))
+
+open Filter in
+/-- The exponent-successor divisor criterion also gives divergence in
+the full Young-diagram fiber, through the exact cubic witnesses. -/
+theorem tendsto_subdiagramCount_fiber_along_two_powers_of_succ_exponent_divisor_count
+    {ι : Type*} {l : Filter ι} {e : ι → ℕ}
+    (h : Tendsto (fun i => (e i+1).divisors.card) l atTop) :
+    Tendsto (fun i => Set.ncard {μ : YoungDiagram | subdiagramCount μ=2^(e i)}) l atTop := by
+  refine tendsto_atTop.mpr fun K => ?_
+  filter_upwards [(tendsto_atTop.mp (tendsto_dyadicPowerWidthCubic_of_succ_exponent_divisor_count h) K)]
+    with i hi
+  exact hi.trans ((Set.ncard_le_ncard (fun _ h => h.1)
+    (cubicArmRepresentations_finite (2^(e i)))).trans
+    (ncard_cubic_arm_representations_le (2^(e i))))
+
+end CyclotomicDyadicPeriods
 
 end A116473FirstRow
