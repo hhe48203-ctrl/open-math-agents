@@ -22196,6 +22196,20 @@ private theorem exists_exponentially_many_unit_divisors_of_primes {D : ℕ}
       rw [← Finset.prod_sdiff (f := fun q => q) hBS]
       exact mul_dvd_mul hdy hdiv
 
+private theorem exists_exponentially_many_unit_divisors {D Y K : ℕ} (hD : 0 < D)
+    (hcount : D.totient*K ≤ (Y.primeFactors.filter (fun q => q.Coprime D)).card) :
+    ∃ V : Finset ℕ, V.card = 2^K ∧ 1 ∈ V ∧
+      ∀ d ∈ V, 0 < d ∧ d ∣ Y ∧ d ≡ 1 [MOD D] := by
+  let S := Y.primeFactors.filter (fun q => q.Coprime D)
+  obtain ⟨V,hV,hV1,hprop⟩ := exists_exponentially_many_unit_divisors_of_primes hD K S
+    (fun q hq => ⟨Nat.prime_of_mem_primeFactors (Finset.mem_filter.mp hq).1,
+      (Finset.mem_filter.mp hq).2⟩) hcount
+  have hprod : (∏ q ∈ S, q) ∣ Y :=
+    (Finset.prod_dvd_prod_of_subset _ _ id (Finset.filter_subset _ _)).trans (Nat.prod_primeFactors_dvd Y)
+  refine ⟨V,hV,hV1,fun d hd => ?_⟩
+  obtain ⟨hp,hdiv,hm⟩ := hprop d hd
+  exact ⟨hp,hdiv.trans hprod,hm⟩
+
 /-- Many distinct prime divisors of a shifted input give exponentially many
 cubic representations through periods congruent to one modulo the arm width. -/
 theorem cubicArmRepresentations_ge_of_distinct_prime_factors_in_shift
@@ -22204,31 +22218,98 @@ theorem cubicArmRepresentations_ge_of_distinct_prime_factors_in_shift
     (hcount : D.totient*K ≤ (Y.primeFactors.filter (fun q => q.Coprime D)).card) :
     2^K-1 ≤ (cubicArmRepresentations n).ncard := by
   let z := (D+1)/2
-  let S := Y.primeFactors.filter (fun q => q.Coprime D)
   have hpos : 0 < D := by obtain ⟨k,hk⟩ := hD; omega
   have hz : 0 < z := by dsimp [z]; omega
   have hwidth : 2*z-1 = D := by obtain ⟨k,hk⟩ := hD; dsimp [z]; omega
-  obtain ⟨V,hV,hV1,hprop⟩ := exists_exponentially_many_unit_divisors_of_primes hpos K S
-    (fun q hq => ⟨Nat.prime_of_mem_primeFactors (Finset.mem_filter.mp hq).1,(Finset.mem_filter.mp hq).2⟩)
-    hcount
-  have hprod : (∏ q ∈ S, q) ∣ Y :=
-    (Finset.prod_dvd_prod_of_subset _ _ id (Finset.filter_subset _ _)).trans (Nat.prod_primeFactors_dvd Y)
+  obtain ⟨V,hV,hV1,hprop⟩ := exists_exponentially_many_unit_divisors hpos hcount
   let g : ℕ ↪ ℕ × ℕ := ⟨fun q => (z,q),fun _ _ h => congrArg Prod.snd h⟩
   have hc := card_le_cubicArmRepresentations_of_unit_periods (n := n) ((V.erase 1).map g) (by
     intro u hu
     obtain ⟨q,hq,rfl⟩ := Finset.mem_map.mp hu
     obtain ⟨hq1,hqV⟩ := Finset.mem_erase.mp hq
     obtain ⟨hp,hd,hm⟩ := hprop q hqV
-    have hdY := hd.trans hprod
     change 0 < z ∧ 1 < q ∧ z*(q+1) ≤ n ∧ n ≡ z [MOD q] ∧ q ≡ 1 [MOD 2*z-1]
     refine ⟨hz,by omega,?_,?_,by simpa only [hwidth] using hm⟩
-    · have hle := Nat.mul_le_mul hL (Nat.le_of_dvd hY hdY)
+    · have hle := Nat.mul_le_mul hL (Nat.le_of_dvd hY hd)
       rw [Nat.mul_succ,hn]
       exact Nat.add_le_add_right hle z |>.trans_eq (add_comm _ _)
-    · obtain ⟨v,hv⟩ := hdY
+    · obtain ⟨v,hv⟩ := hd
       rw [hn,hv,show L*(q*v) = (L*v)*q by ring]
       exact modEq_add_mul_right _ _ _)
   simpa only [Finset.card_map,Finset.card_erase_of_mem hV1,hV] using hc
+
+/-- Every input has a pointwise lower bound from the prime factors of the
+difference to any smaller positive center. At most one nontrivial unit
+divisor per center is too large to produce a cubic representation. -/
+theorem cubicArmRepresentations_ge_of_prime_factors_in_difference
+    {n z K : ℕ} (hz : 0 < z) (hzn : z < n)
+    (hcount : (2*z-1).totient*K ≤
+      ((n-z).primeFactors.filter (fun q => q.Coprime (2*z-1))).card) :
+    2^K-2 ≤ (cubicArmRepresentations n).ncard := by
+  let Y := n-z
+  let D := 2*z-1
+  have hD : 0 < D := by dsimp [D]; omega
+  obtain ⟨V,hV,_,hprop⟩ := exists_exponentially_many_unit_divisors hD hcount
+  have hbad {q : ℕ} (hq : q ∈ V) (hgt : Y < z*q) :
+      Y/q < z ∧ Y/q ≡ Y [MOD D] := by
+    obtain ⟨hp,hd,hm⟩ := hprop q hq
+    have heq : q*(Y/q) = Y := Nat.mul_div_cancel' hd
+    refine ⟨?_,?_⟩
+    · by_contra! hle
+      have h := Nat.mul_le_mul_left q hle
+      rw [heq,mul_comm q z] at h
+      exact hgt.not_ge h
+    · have h := (hm.mul_right (Y/q)).symm
+      rw [one_mul,heq] at h
+      exact h
+  let B := V.filter fun q => Y < z*q
+  have hB : B.card ≤ 1 := Finset.card_le_one.mpr (by
+    intro q hq r hr
+    obtain ⟨hqV,hqgt⟩ := Finset.mem_filter.mp hq
+    obtain ⟨hrV,hrgt⟩ := Finset.mem_filter.mp hr
+    obtain ⟨hqlt,hqm⟩ := hbad hqV hqgt
+    obtain ⟨hrlt,hrm⟩ := hbad hrV hrgt
+    have hzD : z ≤ D := by dsimp [D]; omega
+    have he : Y/q = Y/r := by
+      have h := hqm.trans hrm.symm
+      rwa [Nat.ModEq,Nat.mod_eq_of_lt (hqlt.trans_le hzD),
+        Nat.mod_eq_of_lt (hrlt.trans_le hzD)] at h
+    have hqe := Nat.mul_div_cancel' (hprop q hqV).2.1
+    have hre := Nat.mul_div_cancel' (hprop r hrV).2.1
+    have hrpos : 0 < Y/r := by
+      by_contra! h
+      rw [Nat.eq_zero_of_le_zero h,mul_zero] at hre
+      omega
+    rw [he] at hqe
+    exact Nat.eq_of_mul_eq_mul_right hrpos (hqe.trans hre.symm))
+  let T := (V \ B).erase 1
+  have hT : 2^K-2 ≤ T.card := by
+    have hs : (V \ B).card = V.card-B.card := Finset.card_sdiff_of_subset (Finset.filter_subset _ _)
+    have he := Finset.pred_card_le_card_erase (s := V \ B) (a := 1)
+    change (V \ B).card-1 ≤ T.card at he
+    omega
+  let g : ℕ ↪ ℕ × ℕ := ⟨fun q => (z,q),fun _ _ h => congrArg Prod.snd h⟩
+  apply hT.trans
+  have hc := card_le_cubicArmRepresentations_of_unit_periods (n := n) (T.map g) (by
+    intro u hu
+    obtain ⟨q,hq,rfl⟩ := Finset.mem_map.mp hu
+    obtain ⟨hq1,hqT⟩ := Finset.mem_erase.mp hq
+    obtain ⟨hqV,hqB⟩ := Finset.mem_sdiff.mp hqT
+    obtain ⟨hp,hd,hm⟩ := hprop q hqV
+    have hle : z*q ≤ Y := le_of_not_gt (fun h => hqB (Finset.mem_filter.mpr ⟨hqV,h⟩))
+    change 0 < z ∧ 1 < q ∧ z*(q+1) ≤ n ∧ n ≡ z [MOD q] ∧ q ≡ 1 [MOD D]
+    refine ⟨hz,by omega,?_,?_,hm⟩
+    · rw [Nat.mul_succ]
+      dsimp [Y] at hle
+      omega
+    · obtain ⟨u,hu⟩ := hd
+      have hn : n = z+u*q := by
+        change n-z = q*u at hu
+        rw [mul_comm] at hu
+        omega
+      rw [hn]
+      exact modEq_add_mul_right _ _ _)
+  simpa only [Finset.card_map] using hc
 
 /-- The lower bound from the exponent of an odd shifted power is uniform
 in the base and cofactor. Prime factors of the cofactor and the initial
