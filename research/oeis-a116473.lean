@@ -23164,15 +23164,13 @@ theorem tendsto_dyadicPowerWidthCubic_of_succ_exponent_two_adic
 
 
 open Filter in
-/-- Unbounded eventual divisibility of the exponent successor suffices.
-The moduli may be odd, even, or vary between those cases. -/
-theorem tendsto_dyadicPowerWidthCubic_of_unbounded_succ_exponent
-    {ι : Type*} {l : Filter ι} {e : ι → ℕ}
-    (h : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ ∀ᶠ i in l, m ∣ e i+1) :
-    Tendsto (fun i => (dyadicPowerWidthCubicRepresentations (e i)).ncard) l atTop := by
-  apply tendsto_dyadicPowerWidthCubic_of_succ_exponent_divisor_count
+private theorem tendsto_divisor_card_of_unbounded_eventual_dvd
+    {ι : Type*} {l : Filter ι} {f : ι → ℕ}
+    (hpos : ∀ᶠ i in l, 0 < f i)
+    (h : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ ∀ᶠ i in l, m ∣ f i) :
+    Tendsto (fun i => (f i).divisors.card) l atTop := by
   have hbuild (K : ℕ) :
-      ∃ m : ℕ, 0 < m ∧ K ≤ m.divisors.card ∧ ∀ᶠ i in l, m ∣ e i+1 := by
+      ∃ m : ℕ, 0 < m ∧ K ≤ m.divisors.card ∧ ∀ᶠ i in l, m ∣ f i := by
     induction K with
     | zero => exact ⟨1,by decide,Nat.zero_le _,Eventually.of_forall (fun _ => one_dvd _)⟩
     | succ K ih =>
@@ -23190,8 +23188,19 @@ theorem tendsto_dyadicPowerWidthCubic_of_unbounded_succ_exponent
         (he.and hqev).mono fun _ hp => Nat.lcm_dvd hp.1 hp.2⟩
   refine tendsto_atTop.mpr fun K => ?_
   obtain ⟨m,_,hc,he⟩ := hbuild K
-  filter_upwards [he] with i hi
-  exact hc.trans (Finset.card_le_card (Nat.divisors_subset_of_dvd (Nat.succ_ne_zero _) hi))
+  filter_upwards [he,hpos] with i hi hp
+  exact hc.trans (Finset.card_le_card (Nat.divisors_subset_of_dvd hp.ne' hi))
+
+open Filter in
+/-- Unbounded eventual divisibility of the exponent successor suffices.
+The moduli may be odd, even, or vary between those cases. -/
+theorem tendsto_dyadicPowerWidthCubic_of_unbounded_succ_exponent
+    {ι : Type*} {l : Filter ι} {e : ι → ℕ}
+    (h : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ ∀ᶠ i in l, m ∣ e i+1) :
+    Tendsto (fun i => (dyadicPowerWidthCubicRepresentations (e i)).ncard) l atTop := by
+  apply tendsto_dyadicPowerWidthCubic_of_succ_exponent_divisor_count
+  exact tendsto_divisor_card_of_unbounded_eventual_dvd
+    (Eventually.of_forall fun _ => Nat.succ_pos _) h
 
 open Filter in
 /-- The exponent-successor divisor criterion also gives divergence in
@@ -23206,6 +23215,191 @@ theorem tendsto_subdiagramCount_fiber_along_two_powers_of_succ_exponent_divisor_
   exact hi.trans ((Set.ncard_le_ncard (fun _ h => h.1)
     (cubicArmRepresentations_finite (2^(e i)))).trans
     (ncard_cubic_arm_representations_le (2^(e i))))
+
+/-- Distinct divisors of a positive exponent give distinct divisors of
+the corresponding power minus one. The zero exponent gives the empty case. -/
+theorem exponent_divisor_card_le_power_sub_one_divisor_card {A e : ℕ} (hA : 1 < A) :
+    e.divisors.card ≤ (A^e-1).divisors.card := by
+  let f (d : ℕ) := A^d-1
+  have hinj : Set.InjOn f (e.divisors : Set ℕ) := by
+    intro d _ p _ h
+    have hd : 0 < A^d := pow_pos (by omega) _
+    have hp : 0 < A^p := pow_pos (by omega) _
+    change A^d-1=A^p-1 at h
+    apply Nat.pow_right_injective hA
+    change A^d=A^p
+    omega
+  have hS : e.divisors.image f ⊆ (A^e-1).divisors := by
+    intro q hq
+    obtain ⟨d,hd,rfl⟩ := Finset.mem_image.mp hq
+    obtain ⟨hde,he0⟩ := Nat.mem_divisors.mp hd
+    refine Nat.mem_divisors.mpr ⟨Nat.pow_sub_one_dvd_pow_sub_one A hde,?_⟩
+    exact (Nat.sub_pos_of_lt (Nat.one_lt_pow he0 hA)).ne'
+  exact (Finset.card_image_of_injOn hinj).symm.le.trans (Finset.card_le_card hS)
+
+/-- The exponent itself contributes a divisor count via the width-one
+cubic representations of the dyadic input. -/
+theorem exponent_divisor_card_le_dyadic_power_width_add_one (e : ℕ) :
+    e.divisors.card ≤ (dyadicPowerWidthCubicRepresentations e).ncard+1 := by
+  rcases Nat.eq_zero_or_pos e with rfl | he
+  · simp
+  let Y := (2:ℕ)^e-1
+  have hYpos : 0 < Y := Nat.sub_pos_of_lt (Nat.one_lt_pow he.ne' (by decide))
+  have hS : Y.divisors.erase 1 ⊆ dyadicPowerWidthPeriods e 0 := by
+    intro q hq
+    obtain ⟨hq1,hqd⟩ := Finset.mem_erase.mp hq
+    have hqle := Nat.le_of_dvd hYpos (Nat.dvd_of_mem_divisors hqd)
+    simp only [dyadicPowerWidthPeriods,pow_zero,one_mul,Nat.sub_zero]
+    exact Finset.mem_filter.mpr ⟨hq,by dsimp [Y] at hqle; omega,Nat.modEq_one⟩
+  have h0 : 0 ∈ Finset.range e := Finset.mem_range.mpr he
+  have hw : (dyadicPowerWidthPeriods e 0).card ≤ (dyadicPowerWidthCubicRepresentations e).ncard := by
+    rw [ncard_dyadic_power_width_cubic_eq_period_sum]
+    exact Finset.single_le_sum (fun r _ => Nat.zero_le (dyadicPowerWidthPeriods e r).card) h0
+  have hS' := (Finset.card_le_card hS).trans hw
+  rw [Finset.card_erase_of_mem (Nat.one_mem_divisors.mpr hYpos.ne')] at hS'
+  have hh : e.divisors.card ≤ Y.divisors.card := exponent_divisor_card_le_power_sub_one_divisor_card (by decide)
+  omega
+
+
+/-- The nontrivial factor pairs of `4*n-1` are cubic witnesses with
+coefficient two. Only the order of the factors can be lost. -/
+theorem four_mul_sub_one_divisor_card_le_twice_cubic_add_two
+    {n : ℕ} (hn : 0 < n) :
+    (4*n-1).divisors.card ≤ 2*(cubicArmRepresentations n).ncard+2 := by
+  let Y := 4*n-1
+  have hY : Y ≠ 0 := by dsimp [Y]; omega
+  have hY1 : Y ≠ 1 := by dsimp [Y]; omega
+  let S := (Y.divisors.erase 1).erase Y
+  have hcard : S.card = Y.divisors.card-2 := by
+    have hYmem : Y ∈ Y.divisors.erase 1 :=
+      Finset.mem_erase.mpr ⟨hY1,Nat.mem_divisors.mpr ⟨dvd_rfl,hY⟩⟩
+    change ((Y.divisors.erase 1).erase Y).card = _
+    rw [Finset.card_erase_of_mem hYmem,
+      Finset.card_erase_of_mem (Nat.one_mem_divisors.mpr hY)]
+    omega
+  have heq : 2*(2*n-1)+1 = Y := by dsimp [Y]; omega
+  have H (q : ℕ) (hq : q ∈ S) : 1 < q ∧ q ∣ 2*(2*n-1)+1 ∧
+      q ≡ 1 [MOD 2] ∧ 1 < (2*(2*n-1)+1)/q := by
+    obtain ⟨hneq,hq'⟩ := Finset.mem_erase.mp hq
+    obtain ⟨hq1,hqD⟩ := Finset.mem_erase.mp hq'
+    have hdiv : q ∣ Y := Nat.dvd_of_mem_divisors hqD
+    have hqpos : 0 < q := Nat.pos_of_mem_divisors hqD
+    have hprod : q*(Y/q)=Y := Nat.mul_div_cancel' hdiv
+    have hquot : 1 < Y/q := by
+      have hp : 0 < Y/q := by
+        apply Nat.pos_of_mul_pos_left (a := q)
+        rw [hprod]
+        exact Nat.pos_of_ne_zero hY
+      by_contra! h
+      have h' : Y/q=1 := by omega
+      rw [h',mul_one] at hprod
+      exact hneq hprod
+    refine ⟨by omega,by rwa [heq],?_,by rwa [heq]⟩
+    change q%2=1
+    by_contra! h
+    have hqEven : 2 ∣ q := Nat.dvd_of_mod_eq_zero (by omega)
+    have hYEven := Nat.mod_eq_zero_of_dvd (hqEven.trans hdiv)
+    dsimp [Y] at hYEven
+    omega
+  have hle := cubic_factor_divisors_le_twice_representations hn
+    (by decide : 0 < (2:ℕ)) (by decide : Even (2:ℕ)) S H
+  have hsub : {z ∈ cubicArmRepresentations n | z.2.2=2} ⊆ cubicArmRepresentations n :=
+    fun _ hz => hz.1
+  have hcard' := Set.ncard_le_ncard hsub (cubicArmRepresentations_finite n)
+  change Y.divisors.card ≤ 2*(cubicArmRepresentations n).ncard+2
+  omega
+
+/-- A small cubic fiber at a power of two bounds the numbers of divisors
+of three consecutive exponents. -/
+theorem neighboring_exponent_divisor_counts_le_dyadic_cubic (e : ℕ) :
+    max e.divisors.card (max (e+1).divisors.card (e+2).divisors.card) ≤
+      4*((cubicArmRepresentations (2^e)).ncard+1)^2 := by
+  let F := (cubicArmRepresentations (2^e)).ncard
+  let C := (dyadicPowerWidthCubicRepresentations e).ncard
+  change max e.divisors.card (max (e+1).divisors.card (e+2).divisors.card) ≤ 4*(F+1)^2
+  have hCF : C ≤ F :=
+    Set.ncard_le_ncard (fun _ h => h.1) (cubicArmRepresentations_finite (2^e))
+  have hF : 2*F+2 ≤ 4*(F+1)^2 := by
+    have h := Nat.le_self_pow (by decide : (2:ℕ) ≠ 0) (F+1)
+    omega
+  have h0 : e.divisors.card ≤ C+1 := exponent_divisor_card_le_dyadic_power_width_add_one e
+  have h1 := (succ_exponent_divisor_count_le_of_power_width_count e).trans
+    (Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left (Nat.add_le_add_right hCF 1) 2))
+  have h2 := exponent_divisor_card_le_power_sub_one_divisor_card
+    (e := e+2) (by decide : 1 < (2:ℕ))
+  have heq : (2:ℕ)^(e+2)-1 = 4*2^e-1 := by rw [pow_add,mul_comm]; rfl
+  rw [heq] at h2
+  have h2' : (e+2).divisors.card ≤ 2*F+2 :=
+    h2.trans (four_mul_sub_one_divisor_card_le_twice_cubic_add_two (n := 2^e) (by positivity))
+  exact max_le_iff.mpr ⟨by omega,max_le_iff.mpr ⟨h1,h2'.trans hF⟩⟩
+
+open Filter in
+/-- A diverging divisor count among the exponent and its two successors
+forces exact cubic growth at the dyadic target. -/
+theorem tendsto_dyadic_cubic_of_neighboring_exponent_divisor_counts
+    {ι : Type*} {l : Filter ι} {e : ι → ℕ}
+    (h : Tendsto (fun i => max (e i).divisors.card
+      (max (e i+1).divisors.card (e i+2).divisors.card)) l atTop) :
+    Tendsto (fun i => (cubicArmRepresentations (2^(e i))).ncard) l atTop := by
+  refine tendsto_atTop.mpr fun K => ?_
+  filter_upwards [tendsto_atTop.mp h (4*K^2+1)] with i hi
+  by_contra! hlt
+  have hF : (cubicArmRepresentations (2^(e i))).ncard+1 ≤ K := Nat.succ_le_of_lt hlt
+  have hup := (neighboring_exponent_divisor_counts_le_dyadic_cubic (e i)).trans
+    (Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left hF 2))
+  omega
+
+open Filter in
+/-- Agreement of a dyadic exponent with minus two at unbounded moduli
+gives cubic growth at the dyadic counts. -/
+theorem tendsto_dyadic_cubic_of_unbounded_second_succ_exponent
+    {ι : Type*} {l : Filter ι} {e : ι → ℕ}
+    (h : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ ∀ᶠ i in l, m ∣ e i+2) :
+    Tendsto (fun i => (cubicArmRepresentations (2^(e i))).ncard) l atTop := by
+  apply tendsto_dyadic_cubic_of_neighboring_exponent_divisor_counts
+  have hd := tendsto_divisor_card_of_unbounded_eventual_dvd
+    (f := fun i => e i+2) (Eventually.of_forall fun i => by omega) h
+  refine tendsto_atTop.mpr fun K => ?_
+  filter_upwards [tendsto_atTop.mp hd K] with i hi
+  exact hi.trans ((le_max_right _ _).trans (le_max_right _ _))
+
+open Filter in
+/-- Eventual agreement with a fixed integer at unbounded moduli forces
+cubic growth at dyadic counts for anchors at least minus two. -/
+theorem tendsto_dyadic_cubic_of_integer_exponent_agreement
+    {ι : Type*} {l : Filter ι} {e : ι → ℕ} {r : ℤ}
+    (hr : -2 ≤ r) (he : Tendsto e l atTop)
+    (ha : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ ∀ᶠ i in l, (e i:ℤ) ≡ r [ZMOD (m:ℤ)]) :
+    Tendsto (fun i => (cubicArmRepresentations (2^(e i))).ncard) l atTop := by
+  have hcases : r = -2 ∨ r = -1 ∨ 0 ≤ r := by omega
+  rcases hcases with rfl | rfl | hr'
+  · apply tendsto_dyadic_cubic_of_unbounded_second_succ_exponent
+    intro B
+    obtain ⟨m,hm,hmod⟩ := ha B
+    refine ⟨m,hm,?_⟩
+    filter_upwards [hmod] with i hi
+    have hz := Int.modEq_iff_dvd.mp hi.symm
+    rw [sub_neg_eq_add] at hz
+    exact_mod_cast hz
+  · have hsucc : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ ∀ᶠ i in l, m ∣ e i+1 := by
+      intro B
+      obtain ⟨m,hm,hmod⟩ := ha B
+      refine ⟨m,hm,?_⟩
+      filter_upwards [hmod] with i hi
+      have hz := Int.modEq_iff_dvd.mp hi.symm
+      rw [sub_neg_eq_add] at hz
+      exact_mod_cast hz
+    refine tendsto_atTop.mpr fun K => ?_
+    filter_upwards [tendsto_atTop.mp (tendsto_dyadicPowerWidthCubic_of_unbounded_succ_exponent hsucc) K]
+      with i hi
+    exact hi.trans (Set.ncard_le_ncard (fun _ h => h.1) (cubicArmRepresentations_finite (2^(e i))))
+  · apply tendsto_cubicArmRepresentations_along_two_powers_of_unbounded_exponent_agreement (r := r.toNat) he
+    intro B
+    obtain ⟨m,hm,hmod⟩ := ha B
+    refine ⟨m,hm,?_⟩
+    filter_upwards [hmod] with i hi
+    rw [← Int.toNat_of_nonneg hr'] at hi
+    exact Int.natCast_modEq_iff.mp hi
 
 end CyclotomicDyadicPeriods
 
