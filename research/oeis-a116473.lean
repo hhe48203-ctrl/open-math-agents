@@ -21125,6 +21125,45 @@ end MersenneLift
 
 section CubicDivisorInput
 
+private theorem exists_cubic_arm_of_unit_period {n z q : ℕ}
+    (hz : 0 < z) (hq : 1 < q) (hsize : z*(q+1) ≤ n)
+    (hmodN : n ≡ z [MOD q]) (hmod : q ≡ 1 [MOD 2*z-1]) :
+    ∃ c t : ℕ, q=(2*z-1)*t+1 ∧ (2*z-1,c,t) ∈ cubicArmRepresentations n := by
+  let b := 2*z-1
+  have hzle : z ≤ n :=
+    (Nat.le_mul_of_pos_right _ (Nat.succ_pos _)).trans hsize
+  obtain ⟨k,hk⟩ := (Nat.modEq_iff_dvd' hzle).mp hmodN.symm
+  change n-z=q*k at hk
+  have hqk : q*z ≤ q*k := by
+    change z*(q+1) ≤ n at hsize
+    rw [Nat.mul_add,mul_one,mul_comm z q] at hsize
+    omega
+  have hzk : z ≤ k := Nat.le_of_mul_le_mul_left hqk (by omega : 0 < q)
+  obtain ⟨t,ht⟩ := (Nat.modEq_iff_dvd' hq.le).mp hmod.symm
+  change q-1=b*t at ht
+  have hqt : q=b*t+1 := by omega
+  have htp : 0 < t := by
+    by_contra! h
+    rw [Nat.eq_zero_of_le_zero h,mul_zero,zero_add] at hqt
+    exact hq.ne' hqt
+  let c := 2*k
+  have hbc : b < c := by
+    dsimp only [b,c]
+    omega
+  have hp : (b+c)%2=1 := by
+    have hb : b=2*(z-1)+1 := by dsimp only [b]; omega
+    rw [hb]
+    dsimp only [c]
+    omega
+  have heq : 2*n = 1+b+c+b*c*t := by
+    have hh : n=z+q*k := by omega
+    have hb : 1+b=2*z := by dsimp only [b]; omega
+    rw [hh,hqt]
+    dsimp only [c]
+    rw [show 1+b+2*k+b*(2*k)*t = (1+b)+(2*k+b*(2*k)*t) by ring, hb]
+    ring
+  exact ⟨c,t,hqt,by dsimp only [b]; omega,hbc,hp,htp,heq⟩
+
 /-- Each compatible center and unit period yields one exact cubic witness
 when the minimal width fits the target. -/
 theorem card_le_cubicArmRepresentations_of_unit_periods
@@ -21137,42 +21176,7 @@ theorem card_le_cubicArmRepresentations_of_unit_periods
       ∃ c t : ℕ, u.val.2 = (2*u.val.1-1)*t+1 ∧
         (2*u.val.1-1,c,t) ∈ cubicArmRepresentations n := by
     obtain ⟨hz,hq,hsize,hmodN,hmod⟩ := hS _ u.property
-    let z := u.val.1
-    let q := u.val.2
-    let b := 2*z-1
-    have hzle : z ≤ n :=
-      (Nat.le_mul_of_pos_right _ (Nat.succ_pos _)).trans hsize
-    obtain ⟨k,hk⟩ := (Nat.modEq_iff_dvd' hzle).mp hmodN.symm
-    change n-z=q*k at hk
-    have hqk : q*z ≤ q*k := by
-      change z*(q+1) ≤ n at hsize
-      rw [Nat.mul_add,mul_one,mul_comm z q] at hsize
-      omega
-    have hzk : z ≤ k := Nat.le_of_mul_le_mul_left hqk (by omega : 0 < q)
-    obtain ⟨t,ht⟩ := (Nat.modEq_iff_dvd' hq.le).mp hmod.symm
-    change q-1=b*t at ht
-    have hqt : q=b*t+1 := by omega
-    have htp : 0 < t := by
-      by_contra! h
-      rw [Nat.eq_zero_of_le_zero h,mul_zero,zero_add] at hqt
-      exact hq.ne' hqt
-    let c := 2*k
-    have hbc : b < c := by
-      dsimp only [b,c]
-      omega
-    have hp : (b+c)%2=1 := by
-      have hb : b=2*(z-1)+1 := by dsimp only [b]; omega
-      rw [hb]
-      dsimp only [c]
-      omega
-    have heq : 2*n = 1+b+c+b*c*t := by
-      have hh : n=z+q*k := by omega
-      have hb : 1+b=2*z := by dsimp only [b]; omega
-      rw [hh,hqt]
-      dsimp only [c]
-      rw [show 1+b+2*k+b*(2*k)*t = (1+b)+(2*k+b*(2*k)*t) by ring, hb]
-      ring
-    exact ⟨c,t,hqt,by dsimp only [b]; omega,hbc,hp,htp,heq⟩
+    exact exists_cubic_arm_of_unit_period hz hq hsize hmodN hmod
   choose c t he using hex
   let f (u : (S : Set (ℕ × ℕ))) : cubicArmRepresentations n :=
     ⟨(2*u.val.1-1,c u,t u),(he u).2⟩
@@ -21293,6 +21297,259 @@ theorem tendsto_cubicArmRepresentations_of_affine_exponent_agreement
     (unbounded_eventual_agreement_of_affine_exponent_agreement ha hz hz' hshape hagr)
 
 end CubicDivisorInput
+
+section DyadicPowerWidthPeriods
+
+/-- Eligible periods at the width `2^(r+1)-1`, including their possible
+power-of-two factors. -/
+def dyadicPowerWidthPeriods (e r : ℕ) : Finset ℕ :=
+  ((2^r*(2^(e-r)-1)).divisors.erase 1).filter fun q =>
+    q < 2^(e-r) ∧ q ≡ 1 [MOD 2^(r+1)-1]
+
+/-- Cubic representations whose first coordinate is one less than a power of two. -/
+def dyadicPowerWidthCubicRepresentations (e : ℕ) : Set (ℕ × ℕ × ℕ) :=
+  {u ∈ cubicArmRepresentations (2^e) | ∃ r < e, u.1=2^(r+1)-1}
+
+private theorem cubic_middle_unique {n b c c' t : ℕ}
+    (h : (b,c,t) ∈ cubicArmRepresentations n)
+    (h' : (b,c',t) ∈ cubicArmRepresentations n) : c=c' := by
+  have hc : 2*n=1+b+c+b*c*t := h.2.2.2.2
+  have hc' : 2*n=1+b+c'+b*c'*t := h'.2.2.2.2
+  have hf : c*(b*t+1)=c'*(b*t+1) := by
+    apply Nat.add_left_cancel (n := 1+b)
+    calc
+      1+b+c*(b*t+1)=2*n := by rw [hc]; ring
+      _=1+b+c'*(b*t+1) := by rw [hc']; ring
+  exact Nat.eq_of_mul_eq_mul_right (Nat.succ_pos _) hf
+
+private theorem dyadic_period_data {e r q : ℕ} (hr : r < e)
+    (hq : q ∈ dyadicPowerWidthPeriods e r) :
+    1 < q ∧ 2^r*(q+1) ≤ 2^e ∧ (2:ℕ)^e ≡ 2^r [MOD q] ∧
+      q ≡ 1 [MOD 2*2^r-1] := by
+  let z := (2:ℕ)^r
+  let Y := (2:ℕ)^(e-r)
+  have hpow : (2:ℕ)^e=z*Y := by
+    dsimp only [z,Y]
+    conv_lhs => rw [show e=r+(e-r) by omega,pow_add]
+  have hsub : (2:ℕ)^e-z=z*(Y-1) := by rw [hpow,Nat.mul_sub,mul_one]
+  obtain ⟨hq',hlt,hmod⟩ := Finset.mem_filter.mp hq
+  obtain ⟨hqne,hqd⟩ := Finset.mem_erase.mp hq'
+  have hp := Nat.pos_of_mem_divisors hqd
+  change q < Y at hlt
+  refine ⟨by omega,?_,?_,by simpa only [pow_succ'] using hmod⟩
+  · rw [hpow]
+    exact Nat.mul_le_mul_left z (by omega)
+  · have hz : z ≤ 2^e := Nat.pow_le_pow_right (by decide) hr.le
+    apply Nat.ModEq.symm
+    apply (Nat.modEq_iff_dvd' hz).mpr
+    rw [hsub]
+    exact Nat.dvd_of_mem_divisors hqd
+
+private theorem period_mem_of_dyadic_cubic {e r c t : ℕ} (hr : r < e)
+    (hc : (2^(r+1)-1,c,t) ∈ cubicArmRepresentations (2^e)) :
+    (2^(r+1)-1)*t+1 ∈ dyadicPowerWidthPeriods e r := by
+  let z := (2:ℕ)^r
+  let b := (2:ℕ)^(r+1)-1
+  let q := b*t+1
+  let Y := (2:ℕ)^(e-r)
+  obtain ⟨hb,hbc,hodd,ht,he⟩ := hc
+  change 0 < b at hb
+  change b < c at hbc
+  change (b+c)%2=1 at hodd
+  change 0 < t at ht
+  change 2*2^e=1+b+c+b*c*t at he
+  have h2z : b+1=2*z := by
+    dsimp only [b,z]
+    rw [pow_succ']
+    have hp : 0 < (2:ℕ)^r := by positivity
+    omega
+  have hceven : c=2*(c/2) := by omega
+  have hcz : z ≤ c/2 := by omega
+  have hq1 : 1 < q := by have := Nat.mul_pos hb ht; dsimp only [q]; omega
+  have hN : (2:ℕ)^e=z+q*(c/2) := by
+    apply Nat.eq_of_mul_eq_mul_left (by decide : 0 < (2:ℕ))
+    calc
+      _ = 1+b+c+b*c*t := he
+      _ = (b+1)+(b*t+1)*c := by ring
+      _ = 2*(z+q*(c/2)) := by
+        rw [h2z,show b*t+1=q from rfl]
+        conv_lhs => rw [hceven]
+        ring
+  have hpow : (2:ℕ)^e=z*Y := by
+    dsimp only [z,Y]
+    conv_lhs => rw [show e=r+(e-r) by omega,pow_add]
+  have hk : z*(Y-1)=q*(c/2) := by
+    rw [Nat.mul_sub,mul_one,← hpow,hN,Nat.add_sub_cancel_left]
+  have hqY : q ≤ Y-1 := by
+    apply Nat.le_of_mul_le_mul_left _ (show 0 < z by dsimp only [z]; positivity)
+    rw [hk,mul_comm z q]
+    exact Nat.mul_le_mul_left q hcz
+  have hY : 1 < Y := one_lt_pow₀ (by decide : 1 < (2:ℕ)) (by
+    have : 0 < e-r := by omega
+    exact this.ne')
+  have hZ : 0 < z*(Y-1) := Nat.mul_pos (by dsimp only [z]; positivity) (by omega)
+  have hlt : q < Y := by omega
+  have hmod : q ≡ 1 [MOD b] :=
+    ((Nat.modEq_iff_dvd' hq1.le).mpr ⟨t,by dsimp only [q]; omega⟩).symm
+  exact Finset.mem_filter.mpr ⟨Finset.mem_erase.mpr ⟨hq1.ne',
+    Nat.mem_divisors.mpr ⟨⟨c/2,hk⟩,hZ.ne'⟩⟩,hlt,hmod⟩
+
+/-- This finite divisor sum counts exactly the cubic witnesses at dyadic
+targets whose first coordinate is one less than a power of two. -/
+theorem ncard_dyadic_power_width_cubic_eq_period_sum (e : ℕ) :
+    (dyadicPowerWidthCubicRepresentations e).ncard =
+      ∑ r ∈ Finset.range e, (dyadicPowerWidthPeriods e r).card := by
+  classical
+  let U := (Finset.range e).sigma (dyadicPowerWidthPeriods e)
+  let V := dyadicPowerWidthCubicRepresentations e
+  let rb (u : (U : Set (Σ _ : ℕ, ℕ))) : ℕ := 2^(u.val.1+1)-1
+  have hu (u : (U : Set (Σ _ : ℕ, ℕ))) :
+      u.val.1 < e ∧ u.val.2 ∈ dyadicPowerWidthPeriods e u.val.1 := by
+    obtain ⟨h1,h2⟩ := Finset.mem_sigma.mp u.property
+    exact ⟨Finset.mem_range.mp h1,h2⟩
+  have hex (u : (U : Set (Σ _ : ℕ, ℕ))) :
+      ∃ c t, u.val.2=rb u*t+1 ∧ (rb u,c,t) ∈ cubicArmRepresentations (2^e) := by
+    obtain ⟨h1,h2,h3,h4⟩ := dyadic_period_data (hu u).1 (hu u).2
+    simpa only [rb,pow_succ'] using exists_cubic_arm_of_unit_period
+      (z := (2:ℕ)^u.val.1) (by positivity) h1 h2 h3 h4
+  choose c t hct using hex
+  let f (u : (U : Set (Σ _ : ℕ, ℕ))) : V :=
+    ⟨(rb u,c u,t u),(hct u).2,u.val.1,(hu u).1,rfl⟩
+  have hf : Function.Bijective f := by
+    constructor
+    · intro u v h
+      have hb : rb u=rb v := congrArg (fun u : V => u.val.1) h
+      have ht : t u=t v := congrArg (fun u : V => u.val.2.2) h
+      have hq : u.val.2=v.val.2 := (hct u).1.trans (hb ▸ ht ▸ (hct v).1.symm)
+      have hr : u.val.1=v.val.1 := by
+        have ha : (2:ℕ)^(u.val.1+1)=2^(v.val.1+1) := by
+          have hl : 0 < (2:ℕ)^(u.val.1+1) := by positivity
+          have hr : 0 < (2:ℕ)^(v.val.1+1) := by positivity
+          dsimp only [rb] at hb
+          omega
+        exact Nat.succ.inj (Nat.pow_right_injective (by decide : 1 < (2:ℕ)) ha)
+      exact Subtype.ext (Sigma.ext hr (heq_of_eq hq))
+    · rintro ⟨⟨b,d,L⟩,hw,r,hr,hb⟩
+      change b=2^(r+1)-1 at hb
+      subst b
+      let q := (2^(r+1)-1)*L+1
+      let u : (U : Set (Σ _ : ℕ, ℕ)) := ⟨⟨r,q⟩,
+        Finset.mem_sigma.mpr ⟨Finset.mem_range.mpr hr,period_mem_of_dyadic_cubic hr hw⟩⟩
+      have he : rb u=2^(r+1)-1 := rfl
+      have ht : t u=L := by
+        have hh := (hct u).1
+        change (2^(r+1)-1)*L+1=rb u*t u+1 at hh
+        rw [he] at hh
+        have hpos : 0 < (2:ℕ)^(r+1)-1 := by
+          have hp : 1 < (2:ℕ)^(r+1) := one_lt_pow₀ (by decide) (by omega)
+          omega
+        exact (Nat.eq_of_mul_eq_mul_left hpos (Nat.add_right_cancel hh)).symm
+      have hmem := (hct u).2
+      rw [he,ht] at hmem
+      have hd := cubic_middle_unique hmem hw
+      exact ⟨u,Subtype.ext (Prod.ext he (Prod.ext hd ht))⟩
+  simpa only [Nat.card_coe_set_eq,Set.ncard_coe_finset,Finset.card_sigma,U,V] using
+    (Nat.card_congr (Equiv.ofBijective f hf)).symm
+
+/-- A period in the power-width family cannot match a dyadic target that
+is the inverse of two modulo the period's odd part. -/
+theorem not_mem_dyadicPowerWidthPeriods_of_inverse_two {e r q : ℕ} (hr : r < e)
+    (hinv : (2:ℕ)^(e+1) ≡ 1 [MOD ordCompl[2] q]) :
+    q ∉ dyadicPowerWidthPeriods e r := by
+  intro hq
+  let z := (2:ℕ)^r
+  let b := 2*z-1
+  let w := ordCompl[2] q
+  let k := q.factorization 2
+  obtain ⟨hq1,_,hmatch,hphase⟩ := dyadic_period_data hr hq
+  change q ≡ 1 [MOD b] at hphase
+  change (2:ℕ)^(e+1) ≡ 1 [MOD w] at hinv
+  have hwq : w ∣ q := Nat.ordCompl_dvd q 2
+  have hmw : 2*z ≡ 1 [MOD w] := by
+    have h := ((hmatch.of_dvd hwq).mul_left 2).symm
+    rw [pow_succ'] at hinv
+    exact h.trans hinv
+  have hz : 0 < z := by dsimp only [z]; positivity
+  have hwb : w ∣ b := (Nat.modEq_iff_dvd' (show 1 ≤ 2*z by omega)).mp hmw.symm
+  have hcop : q.Coprime b := Nat.coprime_of_mul_modEq_one 1 (by simpa only [mul_one] using hphase)
+  have hw1 : w=1 := Nat.dvd_one.mp (hcop.gcd_eq_one ▸ Nat.dvd_gcd hwq hwb)
+  have heq : 2^k=q := by
+    have h := Nat.ordProj_mul_ordCompl_eq_self q 2
+    change 2^k*w=q at h
+    rwa [hw1,mul_one] at h
+  let Y := (2:ℕ)^(e-r)
+  have hqdiv : q ∣ z*(Y-1) := Nat.dvd_of_mem_divisors (Finset.mem_erase.mp (Finset.mem_filter.mp hq).1).2
+  have hodd : (2:ℕ).Coprime (Y-1) := by
+    have hp : 0 < e-r := by omega
+    have htwo : 2 ∣ Y := dvd_pow_self _ hp.ne'
+    exact (coprime_of_modEq_right (m := 2)
+      (by
+        have hz : Y % 2 = 0 := Nat.mod_eq_zero_of_dvd htwo
+        have hp : 0 < Y := by dsimp only [Y]; positivity
+        change (Y-1)%2=1%2
+        omega) (Nat.coprime_one_left _)).symm
+  have hzq : q ∣ z := by
+    rw [← heq] at hqdiv ⊢
+    exact (hodd.pow_left k).dvd_of_dvd_mul_right hqdiv
+  have hle : q ≤ z := Nat.le_of_dvd (by dsimp only [z]; positivity) hzq
+  have hdiv : b ∣ q-1 := (Nat.modEq_iff_dvd' hq1.le).mp hphase.symm
+  have hb := Nat.le_of_dvd (by omega : 0 < q-1) hdiv
+  dsimp only [b] at hb
+  omega
+
+open Filter in
+/-- Exponents tending to minus one modulo every fixed modulus eventually
+exclude each fixed period at each fixed power width. -/
+theorem eventually_not_dyadicPowerWidthPeriod_at_neg_one
+    {ι : Type*} {l : Filter ι} {e : ι → ℕ}
+    (he : Tendsto e l atTop)
+    (ha : ∀ m : ℕ, 0 < m → ∀ᶠ i in l, m ∣ e i+1) (r q : ℕ) :
+    ∀ᶠ i in l, q ∉ dyadicPowerWidthPeriods (e i) r := by
+  rcases le_or_gt q 1 with hq | hq
+  · apply Eventually.of_forall
+    intro i hi
+    obtain ⟨h1,h2⟩ := Finset.mem_erase.mp (Finset.mem_filter.mp hi).1
+    have hp := Nat.pos_of_mem_divisors h2
+    omega
+  let w := ordCompl[2] q
+  have hqpos : 0 < q := Nat.zero_lt_one.trans hq
+  have hw : 0 < w := Nat.ordCompl_pos 2 hqpos.ne'
+  have hwt : 0 < w.totient := Nat.totient_pos.mpr hw
+  have hcop : (2:ℕ).Coprime w := Nat.coprime_ordCompl Nat.prime_two hqpos.ne'
+  have heuler := Nat.ModEq.pow_totient hcop
+  have hr : ∀ᶠ i in l, r < e i := (tendsto_atTop.mp he (r+1)).mono fun _ h => h
+  filter_upwards [hr,ha _ hwt] with i hi hd
+  apply not_mem_dyadicPowerWidthPeriods_of_inverse_two hi
+  obtain ⟨j,hj⟩ := hd
+  rw [hj,pow_mul]
+  simpa only [one_pow] using heuler.pow j
+
+open Filter in
+/-- The exclusion of bounded periods is uniform over all power widths. -/
+theorem eventually_no_small_dyadicPowerWidthPeriod_at_neg_one
+    {ι : Type*} {l : Filter ι} {e : ι → ℕ}
+    (he : Tendsto e l atTop)
+    (ha : ∀ m : ℕ, 0 < m → ∀ᶠ i in l, m ∣ e i+1) (B : ℕ) :
+    ∀ᶠ i in l, ∀ r q : ℕ, q ∈ dyadicPowerWidthPeriods (e i) r → B < q := by
+  let Q := Finset.range (B+1)
+  have hQ : ∀ᶠ i in l, ∀ r ∈ Q, ∀ q ∈ Q, q ∉ dyadicPowerWidthPeriods (e i) r :=
+    (eventually_all_finset Q).mpr fun r _ =>
+      (eventually_all_finset Q).mpr fun q _ =>
+        eventually_not_dyadicPowerWidthPeriod_at_neg_one he ha r q
+  filter_upwards [hQ] with i hi r q hq
+  by_contra! hb
+  obtain ⟨hq',_,hmod⟩ := Finset.mem_filter.mp hq
+  obtain ⟨hne,hn⟩ := Finset.mem_erase.mp hq'
+  have hqpos := Nat.pos_of_mem_divisors hn
+  have hql : 1 < q := by omega
+  have hd : 2^(r+1)-1 ∣ q-1 := (Nat.modEq_iff_dvd' hql.le).mp hmod.symm
+  have hle := Nat.le_of_dvd (by omega : 0 < q-1) hd
+  have hp : r+1 < (2:ℕ)^(r+1) := Nat.lt_pow_self (by decide)
+  have hrQ : r ∈ Q := Finset.mem_range.mpr (by omega)
+  have hqQ : q ∈ Q := Finset.mem_range.mpr (by omega)
+  exact hi r hrQ q hqQ hq
+
+end DyadicPowerWidthPeriods
 
 section DyadicExponentPlusOne
 
