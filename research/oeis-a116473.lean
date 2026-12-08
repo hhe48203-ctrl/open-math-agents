@@ -22361,4 +22361,337 @@ theorem tendsto_cubicArmRepresentations_of_exponent_prime_factor_count
 
 end CubicExponentPrimeFactors
 
+section AllCubicWidths
+
+open Nat
+
+/-- The complementary width must be even when the given width is odd. -/
+def cubicWidthScale (b : ℕ) : ℕ := if Even b then 1 else 2
+
+/-- The integer whose unit divisors give cubic periods at width `b`. -/
+def cubicWidthDividend (n b : ℕ) : ℕ := (2*n-1-b)/cubicWidthScale b
+
+/-- All nontrivial unit periods at a positive width, before ordering the
+two widths. This does not discard the large complementary divisor. -/
+def cubicWidthPeriods (n b : ℕ) : Finset ℕ :=
+  if b=0 then ∅ else (cubicWidthDividend n b).divisors.filter
+    (fun q => 1 < q ∧ q ≡ 1 [MOD b])
+
+private theorem cubicWidthDividend_mul {n b : ℕ} (hb : b < n) :
+    cubicWidthScale b * cubicWidthDividend n b = 2*n-1-b := by
+  by_cases he : Even b
+  · simp [cubicWidthScale,cubicWidthDividend,he]
+  · have ho := Nat.not_even_iff_odd.mp he
+    obtain ⟨j,hj⟩ := ho
+    have hf : 2*n-1-b=2*(n-j-1) := by omega
+    simp [cubicWidthScale,cubicWidthDividend,he,hf]
+
+/-- The exact cubic equation before choosing the smaller width. -/
+private def orientedCubicRepresentations (n : ℕ) : Set (ℕ × ℕ × ℕ) :=
+  {z | 0 < z.1 ∧ 0 < z.2.1 ∧ (z.1+z.2.1)%2=1 ∧ 0 < z.2.2 ∧
+    2*n=1+z.1+z.2.1+z.1*z.2.1*z.2.2}
+
+private theorem oriented_cubic_width_lt {n b c t : ℕ}
+    (h : (b,c,t) ∈ orientedCubicRepresentations n) : b < n := by
+  obtain ⟨hb,hc,_,ht,he⟩ := h
+  change 0 < b at hb
+  change 0 < c at hc
+  change 0 < t at ht
+  change 2*n=1+b+c+b*c*t at he
+  have hprod : b ≤ b*c*t := by
+    calc
+      b = b*1*1 := by simp
+      _ ≤ b*c*t := Nat.mul_le_mul (Nat.mul_le_mul_left b hc) ht
+  omega
+
+private theorem oriented_cubic_eq_twice (n : ℕ) :
+    (orientedCubicRepresentations n).ncard = 2*(cubicArmRepresentations n).ncard := by
+  classical
+  let T := cubicArmRepresentations n
+  let U := orientedCubicRepresentations n
+  let : Finite T := (cubicArmRepresentations_finite n).to_subtype
+  let f (u : Bool × T) : U :=
+    ⟨if u.1 then (u.2.val.2.1,u.2.val.1,u.2.val.2.2) else u.2.val, by
+      obtain ⟨o,⟨⟨b,c,t⟩,h⟩⟩ := u
+      obtain ⟨hb,hbc,hpar,ht,he⟩ := h
+      change 0 < b at hb
+      change b < c at hbc
+      change (b+c)%2=1 at hpar
+      change 0 < t at ht
+      change 2*n=1+b+c+b*c*t at he
+      cases o
+      · exact ⟨hb,hb.trans hbc,hpar,ht,he⟩
+      · change (c,b,t) ∈ U
+        refine ⟨hb.trans hbc,hb,by rwa [add_comm],ht,?_⟩
+        change 2*n=1+c+b+c*b*t
+        rw [he]
+        ring⟩
+  have hf : Function.Bijective f := by
+    constructor
+    · rintro ⟨o,⟨⟨b,c,t⟩,hu⟩⟩ ⟨o',⟨⟨b',c',t'⟩,hv⟩⟩ h
+      have hbc : b < c := hu.2.1
+      have hbc' : b' < c' := hv.2.1
+      have hh := congrArg Subtype.val h
+      cases o <;> cases o'
+      · change (b,c,t) = (b',c',t') at hh
+        exact Prod.ext rfl (Subtype.ext hh)
+      · change (b,c,t) = (c',b',t') at hh
+        simp only [Prod.mk.injEq] at hh
+        omega
+      · change (c,b,t) = (b',c',t') at hh
+        simp only [Prod.mk.injEq] at hh
+        omega
+      · change (c,b,t) = (c',b',t') at hh
+        simp only [Prod.mk.injEq] at hh
+        exact Prod.ext rfl (Subtype.ext (Prod.ext hh.2.1 (Prod.ext hh.1 hh.2.2)))
+    · rintro ⟨⟨b,c,t⟩,hu⟩
+      obtain ⟨hb,hc,hpar,ht,he⟩ := hu
+      change 0 < b at hb
+      change 0 < c at hc
+      change (b+c)%2=1 at hpar
+      change 0 < t at ht
+      change 2*n=1+b+c+b*c*t at he
+      have hne : b ≠ c := by rintro rfl; omega
+      rcases lt_or_gt_of_ne hne with h | h
+      · exact ⟨(false,⟨(b,c,t),hb,h,hpar,ht,he⟩),rfl⟩
+      · refine ⟨(true,⟨(c,b,t),hc,h,by rwa [add_comm],ht,?_⟩),rfl⟩
+        change 2*n=1+c+b+c*b*t
+        rw [he]
+        ring
+  have hBool : Nat.card Bool = 2 := by simp [Nat.card_eq_fintype_card]
+  simpa only [Nat.card_coe_set_eq,Nat.card_prod,hBool,T,U] using
+    Nat.card_congr (Equiv.ofBijective f hf).symm
+
+private theorem cubicWidth_of_period {n b q : ℕ} (hb : b < n)
+    (hq : q ∈ cubicWidthPeriods n b) :
+    ∃ c t : ℕ, q=b*t+1 ∧ (b,c,t) ∈ orientedCubicRepresentations n := by
+  have hb0 : b ≠ 0 := by
+    rintro rfl
+    simp [cubicWidthPeriods] at hq
+  unfold cubicWidthPeriods at hq
+  rw [if_neg hb0] at hq
+  obtain ⟨hd,hq1,hmod⟩ := Finset.mem_filter.mp hq
+  obtain ⟨hdiv,hY⟩ := Nat.mem_divisors.mp hd
+  let Y := cubicWidthDividend n b
+  let s := cubicWidthScale b
+  let c := s*(Y/q)
+  obtain ⟨t,ht⟩ := (Nat.modEq_iff_dvd' hq1.le).mp hmod.symm
+  have htq : q=b*t+1 := by omega
+  have hYq : q*(Y/q)=Y := Nat.mul_div_cancel' hdiv
+  have hprod : c*q = 2*n-1-b := by
+    calc
+      c*q = s*(q*(Y/q)) := by dsimp only [c]; ring
+      _ = 2*n-1-b := by rw [hYq]; exact cubicWidthDividend_mul hb
+  have hc : 0 < c := by
+    by_contra! h
+    rw [Nat.eq_zero_of_le_zero h,zero_mul] at hprod
+    omega
+  have ht0 : 0 < t := by
+    by_contra! h
+    rw [Nat.eq_zero_of_le_zero h,mul_zero,zero_add] at htq
+    omega
+  have he : 2*n=1+b+c+b*c*t := by
+    rw [htq,show c*(b*t+1) = c+b*c*t by ring] at hprod
+    omega
+  have hpar : (b+c)%2=1 := by
+    by_cases hEven : Even b
+    · obtain ⟨j,hj⟩ := hEven
+      have hqodd : q=2*(j*t)+1 := by rw [htq,hj]; ring
+      have hcq : c*q=2*(c*(j*t))+c := by rw [hqodd]; ring
+      rw [hcq] at hprod
+      omega
+    · have hcEven : c=2*(Y/q) := by simp [c,s,cubicWidthScale,hEven]
+      have hbodd := Nat.not_even_iff_odd.mp hEven
+      obtain ⟨j,hj⟩ := hbodd
+      omega
+  exact ⟨c,t,htq,Nat.pos_of_ne_zero hb0,hc,hpar,ht0,he⟩
+
+private theorem cubicWidth_period_of_oriented {n b c t : ℕ}
+    (h : (b,c,t) ∈ orientedCubicRepresentations n) :
+    b*t+1 ∈ cubicWidthPeriods n b := by
+  obtain ⟨hb,hc,hpar,ht,he⟩ := h
+  change 0 < b at hb
+  change 0 < c at hc
+  change (b+c)%2=1 at hpar
+  change 0 < t at ht
+  change 2*n=1+b+c+b*c*t at he
+  let q := b*t+1
+  have hq : 1 < q := by dsimp [q]; exact Nat.succ_lt_succ (Nat.mul_pos hb ht)
+  have hmul : q*c=2*n-1-b := by
+    have h := show q*c = c+b*c*t by dsimp only [q]; ring
+    omega
+  have hd : ∃ v > 0, cubicWidthDividend n b = q*v := by
+    by_cases hEven : Even b
+    · exact ⟨c,hc,by simpa [cubicWidthDividend,cubicWidthScale,hEven] using hmul.symm⟩
+    · have hbodd := Nat.not_even_iff_odd.mp hEven
+      obtain ⟨j,hj⟩ := hbodd
+      have hc' : Even c := Nat.even_iff.mpr (by omega)
+      obtain ⟨v,hv⟩ := hc'
+      have hv' : c = 2*v := by omega
+      refine ⟨v,by omega,?_⟩
+      rw [cubicWidthDividend,cubicWidthScale,if_neg hEven,← hmul,hv',
+        show q*(2*v)=(q*v)*2 by ring, Nat.mul_div_cancel _ (by decide : 0 < 2)]
+  obtain ⟨v,hv,hd⟩ := hd
+  have hpos : cubicWidthDividend n b ≠ 0 := by rw [hd]; exact Nat.mul_ne_zero (by omega) hv.ne'
+  have hm : q ≡ 1 [MOD b] := by
+    simpa only [q,add_comm,mul_comm] using modEq_add_mul_right 1 t b
+  rw [cubicWidthPeriods,if_neg hb.ne']
+  exact Finset.mem_filter.mpr ⟨Nat.mem_divisors.mpr ⟨⟨v,hd⟩,hpos⟩,hq,hm⟩
+
+/-- Summing the shifted unit-divisor counts over all widths counts each
+cubic representation twice, once for each order of its widths. -/
+theorem twice_ncard_cubicArmRepresentations_eq_width_period_sum (n : ℕ) :
+    2*(cubicArmRepresentations n).ncard =
+      ∑ b ∈ Finset.range n, (cubicWidthPeriods n b).card := by
+  classical
+  rw [← oriented_cubic_eq_twice]
+  let U := orientedCubicRepresentations n
+  let T := (Finset.range n).sigma (fun b => cubicWidthPeriods n b)
+  let f (u : U) : (T : Set (Σ _ : ℕ, ℕ)) :=
+    ⟨⟨u.val.1,u.val.1*u.val.2.2+1⟩, Finset.mem_sigma.mpr
+      ⟨Finset.mem_range.mpr (oriented_cubic_width_lt u.property),
+        cubicWidth_period_of_oriented u.property⟩⟩
+  have hinj : Function.Injective f := by
+    rintro ⟨⟨b,c,t⟩,hu⟩ ⟨⟨b',c',t'⟩,hv⟩ h
+    have h' := congrArg Subtype.val h
+    have hb : b=b' := congrArg Sigma.fst h'
+    subst b'
+    have htq : b*t+1=b*t'+1 := congrArg (fun v : Σ _ : ℕ, ℕ => v.2) h'
+    have hbpos : 0 < b := hu.1
+    have ht : t=t' := Nat.eq_of_mul_eq_mul_left hbpos (Nat.add_right_cancel htq)
+    subst t'
+    have h1 : 2*n=1+b+c*(b*t+1) := by
+      have h := hu.2.2.2.2
+      change 2*n=1+b+c+b*c*t at h
+      rw [h]
+      ring
+    have h2 : 2*n=1+b+c'*(b*t+1) := by
+      have h := hv.2.2.2.2
+      change 2*n=1+b+c'+b*c'*t at h
+      rw [h]
+      ring
+    have hc := Nat.eq_of_mul_eq_mul_right (Nat.succ_pos (b*t))
+      (Nat.add_left_cancel (h1.symm.trans h2))
+    exact Subtype.ext (Prod.ext rfl (Prod.ext hc rfl))
+  have hsurj : Function.Surjective f := by
+    rintro ⟨⟨b,q⟩,h⟩
+    obtain ⟨hb,hq⟩ := Finset.mem_sigma.mp h
+    obtain ⟨c,t,ht,hu⟩ := cubicWidth_of_period (Finset.mem_range.mp hb) hq
+    exact ⟨⟨(b,c,t),hu⟩,Subtype.ext (congrArg (fun v => (⟨b,v⟩ : Σ _ : ℕ, ℕ)) ht.symm)⟩
+  simpa only [Nat.card_coe_set_eq,Set.ncard_coe_finset,Finset.card_sigma,U,T] using
+    Nat.card_congr (Equiv.ofBijective f ⟨hinj,hsurj⟩)
+
+
+/-- Each width contributes separately to the total bound. A budget of
+one can contribute even if its only divisor gives the larger width. -/
+theorem sum_exponential_cubic_width_lower_bounds {n : ℕ} (K : ℕ → ℕ)
+    (hK : ∀ b ∈ Finset.range n, 0 < b →
+      b.totient*K b ≤ ((cubicWidthDividend n b).primeFactors.filter
+        (fun q => q.Coprime b)).card) (hzero : K 0 = 0) :
+    (∑ b ∈ Finset.range n, (2^(K b)-1)) ≤ 2*(cubicArmRepresentations n).ncard := by
+  rw [twice_ncard_cubicArmRepresentations_eq_width_period_sum]
+  refine Finset.sum_le_sum fun b hb => ?_
+  by_cases he : b = 0
+  · subst b
+    simp [hzero]
+  have hbp := Nat.pos_of_ne_zero he
+  obtain ⟨V,hV,hV1,hprop⟩ := exists_exponentially_many_unit_divisors hbp (hK b hb hbp)
+  have hsub : V.erase 1 ⊆ cubicWidthPeriods n b := by
+    intro q hq
+    obtain ⟨hne,hqV⟩ := Finset.mem_erase.mp hq
+    obtain ⟨hp,hdiv,hmod⟩ := hprop q hqV
+    have hY : cubicWidthDividend n b ≠ 0 := by
+      have h := cubicWidthDividend_mul (Finset.mem_range.mp hb)
+      intro hY
+      rw [hY,mul_zero] at h
+      have hb' := Finset.mem_range.mp hb
+      omega
+    rw [cubicWidthPeriods,if_neg he]
+    exact Finset.mem_filter.mpr ⟨Nat.mem_divisors.mpr ⟨hdiv,hY⟩,by omega,hmod⟩
+  simpa only [Finset.card_erase_of_mem hV1,hV] using Finset.card_le_card hsub
+
+/-- The only possible smaller width beside `c` is the Euclidean remainder
+of `2*n-1` modulo `c`. The quotient determines the remaining parameter. -/
+def cubicLargerWidths (n : ℕ) : Finset ℕ :=
+  (Finset.range n).filter fun c =>
+    let N := 2*n-1
+    let b := N%c
+    0 < b ∧ (b+c)%2=1 ∧ 1 < N/c ∧ b ∣ N/c-1
+
+private theorem cubic_quotient_remainder {n b c t : ℕ}
+    (h : (b,c,t) ∈ cubicArmRepresentations n) :
+    (2*n-1)%c=b ∧ (2*n-1)/c=b*t+1 := by
+  have hbc : b < c := h.2.1
+  have he : 2*n=1+b+c+b*c*t := h.2.2.2.2
+  have hN : 2*n-1=b+c*(b*t+1) := by
+    rw [show c*(b*t+1)=c+b*c*t by ring]
+    omega
+  rw [hN,Nat.add_mul_mod_self_left,Nat.mod_eq_of_lt hbc,
+    Nat.add_mul_div_left _ _ (by omega),Nat.div_eq_of_lt hbc,zero_add]
+  exact ⟨rfl,rfl⟩
+
+/-- The cubic fiber also has a one-variable test using only Euclidean
+division. At a fixed larger width there is at most one exact witness. -/
+theorem ncard_cubicArmRepresentations_eq_larger_width_count (n : ℕ) :
+    (cubicArmRepresentations n).ncard = (cubicLargerWidths n).card := by
+  classical
+  let T := cubicArmRepresentations n
+  let W := cubicLargerWidths n
+  let f (z : T) : (W : Set ℕ) := ⟨z.val.2.1,by
+    rcases z with ⟨⟨b,c,t⟩,hz⟩
+    have hbc : b < c := hz.2.1
+    have hb : 0 < b := hz.1
+    have ht : 0 < t := hz.2.2.2.1
+    have he : 2*n=1+b+c+b*c*t := hz.2.2.2.2
+    have hprod : c ≤ b*c*t := by
+      calc
+        c = 1*c*1 := by simp
+        _ ≤ b*c*t := Nat.mul_le_mul (Nat.mul_le_mul_right c hb) ht
+    have hc : c < n := by omega
+    obtain ⟨hr,hq⟩ := cubic_quotient_remainder hz
+    apply Finset.mem_filter.mpr
+    refine ⟨Finset.mem_range.mpr hc,?_⟩
+    dsimp only
+    rw [hr,hq,Nat.add_sub_cancel]
+    exact ⟨hb,hz.2.2.1,by have := Nat.mul_pos hb ht; omega,dvd_mul_right _ _⟩⟩
+  have hinj : Function.Injective f := by
+    rintro ⟨⟨b,c,t⟩,h⟩ ⟨⟨b',c',t'⟩,h'⟩ hh
+    have hc : c=c' := congrArg Subtype.val hh
+    subst c'
+    obtain ⟨hr,hq⟩ := cubic_quotient_remainder h
+    obtain ⟨hr',hq'⟩ := cubic_quotient_remainder h'
+    have hb : b=b' := hr.symm.trans hr'
+    rw [← hb] at hq'
+    have hpos : 0 < b := h.1
+    have ht := Nat.eq_of_mul_eq_mul_left hpos (Nat.add_right_cancel (hq.symm.trans hq'))
+    exact Subtype.ext (Prod.ext hb (Prod.ext rfl ht))
+  have hsurj : Function.Surjective f := by
+    rintro ⟨c,hc⟩
+    obtain ⟨hc,hb,hpar,hq,hdiv⟩ := Finset.mem_filter.mp hc
+    let b := (2*n-1)%c
+    have hcpos : 0 < c := by
+      by_contra! h
+      have he : c = 0 := by omega
+      subst c
+      change 1 < (2*n-1)/0 at hq
+      simp at hq
+    have hbc : b < c := Nat.mod_lt _ hcpos
+    obtain ⟨t,ht⟩ := hdiv
+    have hqt : (2*n-1)/c=b*t+1 := by
+      change (2*n-1)/c-1=b*t at ht
+      omega
+    have htpos : 0 < t := by
+      by_contra! h
+      rw [Nat.eq_zero_of_le_zero h,mul_zero,zero_add] at hqt
+      omega
+    have hre := Nat.mod_add_div (2*n-1) c
+    change b+c*((2*n-1)/c)=2*n-1 at hre
+    rw [hqt,show c*(b*t+1)=c+b*c*t by ring] at hre
+    have hn := Finset.mem_range.mp hc
+    exact ⟨⟨(b,c,t),hb,hbc,hpar,htpos,by change 2*n=1+b+c+b*c*t; omega⟩,rfl⟩
+  simpa only [Nat.card_coe_set_eq,Set.ncard_coe_finset,T,W] using
+    Nat.card_congr (Equiv.ofBijective f ⟨hinj,hsurj⟩)
+
+end AllCubicWidths
+
 end A116473FirstRow
