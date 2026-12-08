@@ -22618,6 +22618,12 @@ def cubicLargerWidths (n : ℕ) : Finset ℕ :=
     let b := N%c
     0 < b ∧ (b+c)%2=1 ∧ 1 < N/c ∧ b ∣ N/c-1
 
+private theorem cubic_division_of_prod_add {N b c q : ℕ}
+    (h : N=b+c*q) (hbc : b < c) : N%c=b ∧ N/c=q := by
+  rw [h,Nat.add_mul_mod_self_left,Nat.mod_eq_of_lt hbc,
+    Nat.add_mul_div_left _ _ (by omega),Nat.div_eq_of_lt hbc,zero_add]
+  exact ⟨rfl,rfl⟩
+
 private theorem cubic_quotient_remainder {n b c t : ℕ}
     (h : (b,c,t) ∈ cubicArmRepresentations n) :
     (2*n-1)%c=b ∧ (2*n-1)/c=b*t+1 := by
@@ -22626,9 +22632,7 @@ private theorem cubic_quotient_remainder {n b c t : ℕ}
   have hN : 2*n-1=b+c*(b*t+1) := by
     rw [show c*(b*t+1)=c+b*c*t by ring]
     omega
-  rw [hN,Nat.add_mul_mod_self_left,Nat.mod_eq_of_lt hbc,
-    Nat.add_mul_div_left _ _ (by omega),Nat.div_eq_of_lt hbc,zero_add]
-  exact ⟨rfl,rfl⟩
+  exact cubic_division_of_prod_add hN hbc
 
 /-- The cubic fiber also has a one-variable test using only Euclidean
 division. At a fixed larger width there is at most one exact witness. -/
@@ -22691,6 +22695,285 @@ theorem ncard_cubicArmRepresentations_eq_larger_width_count (n : ℕ) :
     exact ⟨⟨(b,c,t),hb,hbc,hpar,htpos,by change 2*n=1+b+c+b*c*t; omega⟩,rfl⟩
   simpa only [Nat.card_coe_set_eq,Set.ncard_coe_finset,T,W] using
     Nat.card_congr (Equiv.ofBijective f ⟨hinj,hsurj⟩)
+
+/-- The widths of a cubic representation cannot both stay small near
+minus one, except for three explicit pairs. -/
+theorem cubic_small_width_pair_of_succ_divisible {n B b c t : ℕ}
+    (hdiv : ∀ m : ℕ, 0 < m → m ≤ B^2 → m ∣ n+1) (hcB : c ≤ B)
+    (h : (b,c,t) ∈ cubicArmRepresentations n) :
+    (b=1 ∧ c=2) ∨ (b=1 ∧ c=4) ∨ (b=2 ∧ c=5) := by
+  have hb : 0 < b := h.1
+  have hbc : b < c := h.2.1
+  have hpar : (b+c)%2=1 := h.2.2.1
+  have he : 2*n=1+b+c+b*c*t := h.2.2.2.2
+  have hc : 0 < c := hb.trans hbc
+  have hm := hdiv (b*c) (Nat.mul_pos hb hc)
+    (by rw [pow_two]; exact Nat.mul_le_mul (hbc.le.trans hcB) hcB)
+  have hd : b*c ∣ b+c+3 := by
+    have hdoub : b*c ∣ 2*(n+1) := dvd_mul_of_dvd_right hm 2
+    have heq : 2*(n+1)=b+c+3+b*c*t := by omega
+    rw [heq] at hdoub
+    simpa only [Nat.add_sub_cancel] using Nat.dvd_sub hdoub (dvd_mul_right (b*c) t)
+  have hle := Nat.le_of_dvd (by omega : 0 < b+c+3) hd
+  by_cases h1 : b=1
+  · subst b
+    rw [one_mul,show 1+c+3=c+4 by omega] at hd
+    have hd4 : c ∣ 4 := by
+      simpa only [Nat.add_sub_cancel_left] using Nat.dvd_sub hd (dvd_refl c)
+    have hc4 := Nat.le_of_dvd (by decide : 0 < 4) hd4
+    omega
+  have hprod : (b-1)*(c-1) ≤ 4 := by
+    have hrewrite : b*c=(b-1)*(c-1)+(b-1)+(c-1)+1 := by
+      conv_lhs => rw [show b=b-1+1 by omega,show c=c-1+1 by omega]
+      ring
+    omega
+  have hcle : c ≤ 5 := by
+    have h := Nat.le_mul_of_pos_left (c-1) (show 0 < b-1 by omega)
+    omega
+  have hble : b ≤ 4 := by omega
+  interval_cases b <;> interval_cases c <;> (try norm_num at hd hpar ⊢) <;> omega
+
+/-- At targets agreeing with minus one on small moduli, every bounded
+period gives one of the two smallest parameter pairs. -/
+theorem cubic_small_period_pair_of_succ_divisible {n B b c t : ℕ}
+    (hdiv : ∀ m : ℕ, 0 < m → m ≤ B → m ∣ n+1) (h4 : 4 ∣ n+1) (hqB : b*t+1 ≤ B)
+    (h : (b,c,t) ∈ cubicArmRepresentations n) :
+    (b=1 ∧ t=1) ∨ (b=2 ∧ t=2) := by
+  have hb : 0 < b := h.1
+  have hbc : b < c := h.2.1
+  have hpar : (b+c)%2=1 := h.2.2.1
+  have ht : 0 < t := h.2.2.2.1
+  have he : 2*n=1+b+c+b*c*t := h.2.2.2.2
+  have hq : b*t+1 ∣ n+1 := hdiv _ (Nat.succ_pos _) hqB
+  have hd : b*t+1 ∣ b+3 := by
+    have hdoub : b*t+1 ∣ 2*(n+1) := dvd_mul_of_dvd_right hq 2
+    have heq : 2*(n+1)=b+3+c*(b*t+1) := by
+      rw [show c*(b*t+1)=c+b*c*t by ring]
+      omega
+    rw [heq] at hdoub
+    simpa only [Nat.add_sub_cancel] using Nat.dvd_sub hdoub (dvd_mul_left (b*t+1) c)
+  have hle := Nat.le_of_dvd (by omega : 0 < b+3) hd
+  have ht4 : t ≤ 4 := by
+    have hmul : b*t=b*(t-1)+b := by
+      rw [← Nat.mul_succ,show (t-1).succ = t by omega]
+    have ht' := Nat.le_mul_of_pos_left (t-1) hb
+    omega
+  have hb2 : b ≤ 2 := by
+    by_contra! he'
+    by_cases h1 : t=1
+    · subst t
+      rw [mul_one,show b+3=(b+1)+2 by omega] at hd
+      have h2 : b+1 ∣ 2 := by
+        simpa only [Nat.add_sub_cancel_left] using Nat.dvd_sub hd (dvd_refl (b+1))
+      have := Nat.le_of_dvd (by decide : 0 < 2) h2
+      omega
+    · have hmul := Nat.mul_le_mul_left b (show 2 ≤ t by omega)
+      omega
+  obtain ⟨j,hj⟩ := h4
+  interval_cases b <;> interval_cases t <;> (try norm_num at hd he hpar ⊢) <;> omega
+
+
+/-- The two Euclidean tests at each divisor up to `sqrt (2*n-1)`.
+The Boolean coordinate specifies whether the smaller value is the
+period rather than the larger width. -/
+def cubicSmallEuclideanTests (n : ℕ) : Finset (ℕ × Bool) :=
+  let N := 2*n-1
+  ((Finset.range (N.sqrt+1)).product Finset.univ).filter fun p =>
+    let d := p.1
+    let b := N%d
+    let e := N/d
+    0 < b ∧ if p.2 then d < e ∧ (b+e)%2=1 ∧ 1 < d ∧ b ∣ d-1
+      else d ≤ e ∧ (b+d)%2=1 ∧ 1 < e ∧ b ∣ e-1
+
+private theorem cubicLargerWidth_mem_of_division {n b c q : ℕ}
+    (hN : 2*n-1=b+c*q) (hb : 0 < b) (hbc : b < c)
+    (hpar : (b+c)%2=1) (hq : 1 < q) (hdiv : b ∣ q-1) :
+    c ∈ cubicLargerWidths n := by
+  obtain ⟨hr,hquo⟩ := cubic_division_of_prod_add hN hbc
+  have hle := Nat.mul_le_mul_left c (show 2 ≤ q by omega)
+  have hle' : 2*c ≤ c*q := by simpa only [mul_comm c 2] using hle
+  refine Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (by omega),?_⟩
+  dsimp only
+  rw [hr,hquo]
+  exact ⟨hb,hpar,hq,hdiv⟩
+
+/-- The full cubic fiber can be counted by Euclidean division at integers
+at most the square root of the odd target. -/
+theorem ncard_cubicArmRepresentations_eq_small_euclidean_count (n : ℕ) :
+    (cubicArmRepresentations n).ncard = (cubicSmallEuclideanTests n).card := by
+  classical
+  rw [ncard_cubicArmRepresentations_eq_larger_width_count]
+  let W := cubicLargerWidths n
+  let S := cubicSmallEuclideanTests n
+  let N := 2*n-1
+  let code (c : ℕ) : ℕ × Bool := (min c (N/c),decide (N/c<c))
+  have hcode (c : ℕ) (hc : c ∈ W) : code c ∈ S := by
+    obtain ⟨_,hb,hpar,hq,hdiv⟩ := Finset.mem_filter.mp hc
+    let b := N%c
+    let q := N/c
+    change 0 < b at hb
+    change (b+c)%2=1 at hpar
+    change 1 < q at hq
+    change b ∣ q-1 at hdiv
+    have hcpos : 0 < c := by
+      by_contra! h
+      have he : c=0 := by omega
+      simp [q,he] at hq
+    have hN : N=b+c*q := (Nat.mod_add_div N c).symm
+    have hbq : b < q := by
+      have hle := Nat.le_of_dvd (Nat.sub_pos_of_lt hq) hdiv
+      omega
+    have hbase : min c q ≤ N.sqrt := by
+      apply Nat.le_sqrt.mpr
+      have hle := Nat.mul_le_mul (min_le_left c q) (min_le_right c q)
+      omega
+    have hmem : code c ∈ (Finset.range (N.sqrt+1)).product Finset.univ :=
+      Finset.mem_product.mpr ⟨Finset.mem_range.mpr (Nat.lt_succ_of_le hbase),Finset.mem_univ _⟩
+    refine Finset.mem_filter.mpr ⟨hmem,?_⟩
+    by_cases h : q<c
+    · obtain ⟨hr,hquo⟩ := cubic_division_of_prod_add
+        (show N=b+q*c by rw [hN,mul_comm q c]) hbq
+      have hval : code c = (q,true) := by
+        change (min c q,decide (q<c)) = (q,true)
+        rw [min_eq_right h.le,decide_eq_true h]
+      rw [hval]
+      change 0 < N%q ∧ q < N/q ∧ (N%q+N/q)%2=1 ∧ 1 < q ∧ N%q ∣ q-1
+      rw [hr,hquo]
+      exact ⟨hb,h,hpar,hq,hdiv⟩
+    · have hcq : c ≤ q := le_of_not_gt h
+      have hval : code c = (c,false) := by
+        change (min c q,decide (q<c)) = (c,false)
+        rw [min_eq_left hcq,decide_eq_false h]
+      rw [hval]
+      exact ⟨hb,hcq,hpar,hq,hdiv⟩
+  let f (c : (W : Set ℕ)) : (S : Set (ℕ × Bool)) := ⟨code c.val,hcode _ c.property⟩
+  let decode (p : ℕ × Bool) : ℕ := if p.2 then N/p.1 else p.1
+  have hdecode (c : (W : Set ℕ)) : decode (f c).val=c.val := by
+    obtain ⟨_,hb,_,hq,hdiv⟩ := Finset.mem_filter.mp c.property
+    let b := N%c.val
+    let q := N/c.val
+    change 0 < b at hb
+    change 1 < q at hq
+    change b ∣ q-1 at hdiv
+    change (if decide (q<c.val) then N/min c.val q else min c.val q)=c.val
+    by_cases h : q<c.val
+    · have hbq : b < q := by have := Nat.le_of_dvd (Nat.sub_pos_of_lt hq) hdiv; omega
+      have hN : N=b+q*c.val := by
+        rw [mul_comm q c.val]
+        exact (Nat.mod_add_div N c.val).symm
+      obtain ⟨_,hquo⟩ := cubic_division_of_prod_add hN hbq
+      rw [min_eq_right h.le,decide_eq_true h,if_pos rfl,hquo]
+    · rw [min_eq_left (le_of_not_gt h),decide_eq_false h,if_neg Bool.false_ne_true]
+  have hinj : Function.Injective f := fun a b h =>
+    Subtype.ext ((hdecode a).symm.trans ((congrArg (fun s : (S : Set (ℕ × Bool)) =>
+      decode s.val) h).trans (hdecode b)))
+  have hsurj : Function.Surjective f := by
+    rintro ⟨⟨d,flag⟩,hd⟩
+    obtain ⟨_,hb,hp⟩ := Finset.mem_filter.mp hd
+    let b := N%d
+    let e := N/d
+    change 0 < b at hb
+    have hN : N=b+d*e := (Nat.mod_add_div N d).symm
+    have hdpos : 0 < d := by
+      by_contra! h
+      have he : d=0 := by omega
+      subst d
+      cases flag <;> simp at hp
+    have hbd := Nat.mod_lt N hdpos
+    cases flag
+    · change d ≤ e ∧ (b+d)%2=1 ∧ 1 < e ∧ b ∣ e-1 at hp
+      obtain ⟨hle,hpar,he,hdiv⟩ := hp
+      refine ⟨⟨d,cubicLargerWidth_mem_of_division hN hb hbd hpar he hdiv⟩,Subtype.ext ?_⟩
+      change (min d e,decide (e<d))=(d,false)
+      rw [min_eq_left hle,decide_eq_false hle.not_gt]
+    · change d < e ∧ (b+e)%2=1 ∧ 1 < d ∧ b ∣ d-1 at hp
+      obtain ⟨hlt,hpar,hd1,hdiv⟩ := hp
+      have hN' : N=b+e*d := by simpa only [mul_comm d e] using hN
+      have hbe := hbd.trans hlt
+      obtain ⟨_,hquo⟩ := cubic_division_of_prod_add hN' hbe
+      refine ⟨⟨e,cubicLargerWidth_mem_of_division hN' hb hbe hpar hd1 hdiv⟩,Subtype.ext ?_⟩
+      change (min e (N/e),decide (N/e<e))=(d,true)
+      rw [hquo,min_eq_right hlt.le,decide_eq_true hlt]
+  simpa only [Nat.card_coe_set_eq,Set.ncard_coe_finset,W,S] using
+    Nat.card_congr (Equiv.ofBijective f ⟨hinj,hsurj⟩)
+
+
+/-- On sufficiently deep classes around minus one, exactly five cubic
+representations have their larger width or their period below a fixed
+cutoff of at least five. -/
+theorem ncard_cubic_small_width_or_period_eq_five
+    {n B : ℕ} (hB : 5 ≤ B)
+    (hdiv : ∀ m : ℕ, 0 < m → m ≤ B^2 → m ∣ n+1) :
+    {v ∈ cubicArmRepresentations n | v.2.1 ≤ B ∨ v.1*v.2.2+1 ≤ B}.ncard = 5 := by
+  classical
+  have hB2 : 5*B ≤ B^2 := by rw [pow_two]; exact Nat.mul_le_mul_right B hB
+  obtain ⟨j,hj⟩ := hdiv 20 (by decide) (by omega)
+  let P : Finset (ℕ × ℕ × ℕ) := {(1,2,n-2),(1,4,(n-3)/2),(2,5,(n-4)/5)}
+  let Q : Finset (ℕ × ℕ × ℕ) := {(1,n-1,1),(2,(2*n-3)/5,2)}
+  have hPcard : P.card = 3 := by
+    unfold P
+    rw [Finset.card_insert_of_notMem, Finset.card_insert_of_notMem, Finset.card_singleton] <;> simp
+  have hQcard : Q.card = 2 := by
+    unfold Q
+    rw [Finset.card_insert_of_notMem, Finset.card_singleton]; simp
+  have hPQ : Disjoint P Q := by
+    refine Finset.disjoint_left.mpr fun v hv hu => ?_
+    simp only [P,Finset.mem_insert,Finset.mem_singleton] at hv
+    simp only [Q,Finset.mem_insert,Finset.mem_singleton] at hu
+    rcases hv with rfl | rfl | rfl <;> (simp only [Prod.mk.injEq] at hu; omega)
+  have heq : {v ∈ cubicArmRepresentations n | v.2.1 ≤ B ∨ v.1*v.2.2+1 ≤ B} =
+      ((P ∪ Q : Finset (ℕ × ℕ × ℕ)) : Set (ℕ × ℕ × ℕ)) := by
+    ext v
+    rcases v with ⟨b,c,t⟩
+    constructor
+    · rintro ⟨hr,hsmall⟩
+      have he : 2*n=1+b+c+b*c*t := hr.2.2.2.2
+      change c ≤ B ∨ b*t+1 ≤ B at hsmall
+      apply Finset.mem_coe.mpr
+      rcases hsmall with hc | hq
+      · apply Finset.mem_union_left
+        rcases cubic_small_width_pair_of_succ_divisible hdiv hc hr with ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩
+        · have ht : t=n-2 := by omega
+          simp [P,ht]
+        · have ht : t=(n-3)/2 := by omega
+          simp [P,ht]
+        · have ht : t=(n-4)/5 := by omega
+          simp [P,ht]
+      · apply Finset.mem_union_right
+        have h4 : 4 ∣ n+1 := ⟨5*j,by omega⟩
+        have hcut (m : ℕ) (hm : 0 < m) (hle : m ≤ B) : m ∣ n+1 :=
+          hdiv m hm (by omega)
+        rcases cubic_small_period_pair_of_succ_divisible hcut h4 hq hr with ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩
+        · have hc : c=n-1 := by omega
+          simp [Q,hc]
+        · have hc : c=(2*n-3)/5 := by omega
+          simp [Q,hc]
+    · intro h
+      rcases Finset.mem_union.mp (Finset.mem_coe.mp h) with hP | hQ
+      · simp only [P,Finset.mem_insert,Finset.mem_singleton] at hP
+        rcases hP with h | h | h
+        · cases h
+          refine ⟨⟨by change 0 < 1; decide,by change 1 < 2; decide,by change 3%2=1; decide,
+            by change 0 < n-2; omega,by change 2*n=4+2*(n-2); omega⟩,Or.inl ?_⟩
+          change 2 ≤ B
+          omega
+        · cases h
+          refine ⟨⟨by change 0 < 1; decide,by change 1 < 4; decide,by change 5%2=1; decide,
+            by change 0 < (n-3)/2; omega,by change 2*n=6+4*((n-3)/2); omega⟩,Or.inl ?_⟩
+          change 4 ≤ B
+          omega
+        · cases h
+          exact ⟨⟨by change 0 < 2; decide,by change 2 < 5; decide,by change 7%2=1; decide,
+            by change 0 < (n-4)/5; omega,by change 2*n=8+10*((n-4)/5); omega⟩,Or.inl hB⟩
+      · simp only [Q,Finset.mem_insert,Finset.mem_singleton] at hQ
+        rcases hQ with h | h <;> cases h
+        · exact ⟨⟨by change 0 < 1; decide,by change 1<n-1; omega,by change (1+(n-1))%2=1; omega,
+            by change 0 < 1; decide,by change 2*n=1+1+(n-1)+1*(n-1)*1; omega⟩,
+            Or.inr (by change 2≤B; omega)⟩
+        · exact ⟨⟨by change 0 < 2; decide,by change 2<(2*n-3)/5; omega,
+            by change (2+(2*n-3)/5)%2=1; omega,by change 0 < 2; decide,
+            by change 2*n=1+2+(2*n-3)/5+2*((2*n-3)/5)*2; omega⟩,Or.inr hB⟩
+  rw [heq,Set.ncard_coe_finset,Finset.card_union_of_disjoint hPQ,hPcard,hQcard]
 
 end AllCubicWidths
 
