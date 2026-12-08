@@ -21555,15 +21555,15 @@ section DyadicExponentPlusOne
 
 /-- Each nontrivial odd divisor of `e+1` supplies an exact cubic
 representation of `2^e`, using a period with a moving power of two. -/
-theorem oddpart_succ_exponent_divisor_lower_bound_at_two_pow (e : ℕ) :
-    (ordCompl[2] (e+1)).divisors.card-1 ≤ (cubicArmRepresentations (2^e)).ncard := by
+theorem oddpart_succ_exponent_divisor_lower_bound_at_power_width (e : ℕ) :
+    (ordCompl[2] (e+1)).divisors.card-1 ≤ (dyadicPowerWidthCubicRepresentations e).ncard := by
   classical
   let D := (ordCompl[2] (e+1)).divisors
   let S := D.erase 1
   let d (s : ℕ) := (e+1)/s
   let z (s : ℕ) := (2:ℕ)^(d s-1)
   let q (s : ℕ) := z s*(2^(d s)+1)
-  let g (s : ℕ) := (z s,q s)
+  let g (s : ℕ) : (Σ _ : ℕ, ℕ) := ⟨d s-1,q s⟩
   have hdata (s : ℕ) (hs : s ∈ S) : 1 < s ∧ Odd s ∧ 0 < d s ∧ d s*s=e+1 := by
     obtain ⟨hs1,hsD⟩ := Finset.mem_erase.mp hs
     have hdiv := Nat.dvd_of_mem_divisors hsD
@@ -21577,13 +21577,13 @@ theorem oddpart_succ_exponent_divisor_lower_bound_at_two_pow (e : ℕ) :
     exact ⟨by omega,hodd,Nat.pos_of_mul_pos_right hpos,hprod⟩
   have hinj : Set.InjOn g S := by
     intro s hs t ht h
-    have hz : (2:ℕ)^(d s-1)=2^(d t-1) := congrArg Prod.fst h
+    have he : d s-1=d t-1 := congrArg Sigma.fst h
     obtain ⟨_,_,hspos,hsprod⟩ := hdata s hs
     obtain ⟨_,_,htpos,htprod⟩ := hdata t ht
-    have he := Nat.pow_right_injective (by decide : 1 < (2:ℕ)) hz
     have hd : d s=d t := by omega
     exact Nat.eq_of_mul_eq_mul_left hspos (hsprod.trans (hd ▸ htprod).symm)
-  have hc := card_le_cubicArmRepresentations_of_unit_periods (n := 2^e) (S.image g) (by
+  let U := (Finset.range e).sigma (dyadicPowerWidthPeriods e)
+  have hsub : S.image g ⊆ U := by
     intro u hu
     obtain ⟨s,hs,rfl⟩ := Finset.mem_image.mp hu
     obtain ⟨hs1,hsOdd,hdpos,hprod⟩ := hdata s hs
@@ -21653,17 +21653,36 @@ theorem oddpart_succ_exponent_divisor_lower_bound_at_two_pow (e : ℕ) :
       change q s ∣ z s*((2:ℕ)^(e-a)-1) at hd
       rw [he] at hd
       exact ((Nat.modEq_iff_dvd' (Nat.pow_le_pow_right (by decide) (by omega))).mpr hd).symm
-    exact ⟨hapos,hq1,hsize,hcount,hperiod⟩)
+    have haLt : a < e := by
+      have hpos := Nat.mul_pos (show 0 < 2*d s by omega) hkpos
+      omega
+    have hm : q s ∈ dyadicPowerWidthPeriods e a := by
+      obtain ⟨c,t,hq,hr⟩ := exists_cubic_arm_of_unit_period hapos hq1 hsize hcount hperiod
+      have hw : 2*z s-1=2^(a+1)-1 := by
+        change 2*2^a-1=2^(a+1)-1
+        rw [pow_succ']
+      rw [hw] at hq hr
+      rw [hq]
+      exact period_mem_of_dyadic_cubic haLt hr
+    exact Finset.mem_sigma.mpr ⟨Finset.mem_range.mpr haLt,hm⟩
+  have hc := Finset.card_le_card hsub
+  rw [ncard_dyadic_power_width_cubic_eq_period_sum]
   have h1 : 1 ∈ D := Nat.one_mem_divisors.mpr (Nat.ordCompl_pos 2 (Nat.succ_ne_zero e)).ne'
-  simpa only [Finset.card_image_of_injOn hinj,S,Finset.card_erase_of_mem h1,D] using hc
+  simpa only [Finset.card_image_of_injOn hinj,S,Finset.card_erase_of_mem h1,D,U,Finset.card_sigma] using hc
+
+/-- The power-width witnesses also give a lower bound for the whole cubic fiber. -/
+theorem oddpart_succ_exponent_divisor_lower_bound_at_two_pow (e : ℕ) :
+    (ordCompl[2] (e+1)).divisors.card-1 ≤ (cubicArmRepresentations (2^e)).ncard :=
+  (oddpart_succ_exponent_divisor_lower_bound_at_power_width e).trans
+    (Set.ncard_le_ncard (fun _ h => h.1) (cubicArmRepresentations_finite (2^e)))
 
 open Filter in
 /-- Unbounded eventual agreement of the exponent with minus one at odd
 moduli forces exact cubic growth at the powers of two. -/
-theorem tendsto_cubicArmRepresentations_along_two_powers_of_unbounded_odd_succ_exponent
+theorem tendsto_dyadicPowerWidthCubic_of_unbounded_odd_succ_exponent
     {ι : Type*} {l : Filter ι} {e : ι → ℕ}
     (h : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ Odd m ∧ ∀ᶠ i in l, m ∣ e i+1) :
-    Tendsto (fun i => (cubicArmRepresentations (2^(e i))).ncard) l atTop := by
+    Tendsto (fun i => (dyadicPowerWidthCubicRepresentations (e i)).ncard) l atTop := by
   have hbudget (K : ℕ) :
       ∃ m : ℕ, 0 < m ∧ Odd m ∧ K+1 ≤ m.divisors.card ∧ ∀ᶠ i in l, m ∣ e i+1 := by
     induction K with
@@ -21695,7 +21714,31 @@ theorem tendsto_cubicArmRepresentations_along_two_powers_of_unbounded_odd_succ_e
     (Nat.ordCompl_pos 2 (Nat.succ_ne_zero (e i))).ne' hd)
   change m.divisors.card ≤ (ordCompl[2] (e i+1)).divisors.card at hle
   exact (show K ≤ (ordCompl[2] (e i+1)).divisors.card-1 by omega).trans
-    (oddpart_succ_exponent_divisor_lower_bound_at_two_pow (e i))
+    (oddpart_succ_exponent_divisor_lower_bound_at_power_width (e i))
+
+open Filter in
+/-- The growth result for the power-width family extends to the full cubic fiber. -/
+theorem tendsto_cubicArmRepresentations_along_two_powers_of_unbounded_odd_succ_exponent
+    {ι : Type*} {l : Filter ι} {e : ι → ℕ}
+    (h : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ Odd m ∧ ∀ᶠ i in l, m ∣ e i+1) :
+    Tendsto (fun i => (cubicArmRepresentations (2^(e i))).ncard) l atTop := by
+  apply tendsto_atTop.mpr
+  intro K
+  filter_upwards [tendsto_atTop.mp (tendsto_dyadicPowerWidthCubic_of_unbounded_odd_succ_exponent h) K] with i hi
+  exact hi.trans (Set.ncard_le_ncard (fun _ h => h.1) (cubicArmRepresentations_finite (2^(e i))))
+
+open Filter in
+/-- Near minus one every bounded collection of periods is eventually absent,
+even though the power-width cubic representation count diverges. -/
+theorem dyadicPowerWidthCubic_growth_with_moving_periods_at_neg_one
+    {ι : Type*} {l : Filter ι} {e : ι → ℕ}
+    (he : Tendsto e l atTop)
+    (ha : ∀ m : ℕ, 0 < m → ∀ᶠ i in l, m ∣ e i+1) :
+    Tendsto (fun i => (dyadicPowerWidthCubicRepresentations (e i)).ncard) l atTop ∧
+      ∀ B : ℕ, ∀ᶠ i in l, ∀ r q : ℕ, q ∈ dyadicPowerWidthPeriods (e i) r → B < q := by
+  refine ⟨tendsto_dyadicPowerWidthCubic_of_unbounded_odd_succ_exponent ?_,
+    eventually_no_small_dyadicPowerWidthPeriod_at_neg_one he ha⟩
+  exact fun B => ⟨2*B+1,by omega,⟨B,by ring⟩,ha _ (by omega)⟩
 
 open Filter in
 /-- Convergence of the exponent to minus one in one odd prime component
@@ -21738,6 +21781,56 @@ theorem tendsto_cubicArmRepresentations_along_two_powers_of_affine_succ_exponent
   refine ⟨m,hm,heq.mono fun i hi => ?_⟩
   rw [← Nat.sub_add_cancel hz] at hi
   exact Nat.ModEq.add_right_cancel' 1 hi
+
+/-- When the successor exponent is a multiple of every small modulus,
+a power-width period must exceed their cutoff. -/
+theorem dyadicPowerWidthPeriod_gt_of_succ_multiple_of_small {e r q B : ℕ}
+    (h : ∀ m : ℕ, 0 < m → m ≤ B → m ∣ e+1)
+    (hq : q ∈ dyadicPowerWidthPeriods e r) : B < q := by
+  by_contra! hqB
+  obtain ⟨hq',hlt,_⟩ := Finset.mem_filter.mp hq
+  have hpos := Nat.pos_of_mem_divisors (Finset.mem_erase.mp hq').2
+  have hr : r < e := by
+    by_contra! he
+    rw [Nat.sub_eq_zero_of_le he,pow_zero] at hlt
+    omega
+  let w := ordCompl[2] q
+  have hw : 0 < w := Nat.ordCompl_pos 2 hpos.ne'
+  have hwq : w ≤ q := Nat.le_of_dvd hpos (Nat.ordCompl_dvd q 2)
+  have hcop : (2:ℕ).Coprime w := Nat.coprime_ordCompl Nat.prime_two hpos.ne'
+  obtain ⟨k,hk⟩ := h w.totient (Nat.totient_pos.mpr hw)
+    ((Nat.totient_le w).trans (hwq.trans hqB))
+  apply not_mem_dyadicPowerWidthPeriods_of_inverse_two hr _ hq
+  rw [hk,pow_mul]
+  simpa only [one_pow] using (Nat.ModEq.pow_totient hcop).pow k
+
+/-- At the factorial exponent minus one, a linear number of cubic witnesses
+have power widths, and every period in that family exceeds the factorial index. -/
+theorem factorial_dyadic_power_width_moving_lower_bound (j : ℕ) :
+    j/3 ≤ (dyadicPowerWidthCubicRepresentations (j.factorial-1)).ncard ∧
+      ∀ r q : ℕ, q ∈ dyadicPowerWidthPeriods (j.factorial-1) r → j < q := by
+  have hEq : j.factorial-1+1=j.factorial := Nat.sub_add_cancel (Nat.factorial_pos _)
+  refine ⟨?_,fun r q hq => dyadicPowerWidthPeriod_gt_of_succ_multiple_of_small
+    (fun m hm hle => hEq.symm ▸ Nat.dvd_factorial hm hle) hq⟩
+  have h3 : (3:ℕ).Prime := by decide
+  have hp (k : ℕ) : (3:ℕ)^k ∣ (3*k).factorial := by
+    induction k with
+    | zero => simp
+    | succ k ih =>
+      rw [pow_succ,Nat.mul_succ]
+      exact (mul_dvd_mul ih (by decide : 3 ∣ (3:ℕ).factorial)).trans
+        (Nat.factorial_mul_factorial_dvd_factorial_add _ _)
+  have hle : 3*(j/3) ≤ j := by simpa only [mul_comm] using Nat.div_mul_le_self j 3
+  have hdiv : 3^(j/3) ∣ j.factorial := (hp (j/3)).trans (Nat.factorial_dvd_factorial hle)
+  have hod : Odd ((3:ℕ)^(j/3)) := (by decide : Odd (3:ℕ)).pow
+  have hd := Nat.dvd_ordCompl_of_dvd_not_dvd hdiv (fun he =>
+    (Nat.not_even_iff_odd.mpr hod) (even_iff_two_dvd.mpr he))
+  have hcard := Finset.card_le_card (Nat.divisors_subset_of_dvd
+    (Nat.ordCompl_pos 2 (Nat.factorial_pos j).ne').ne' hd)
+  rw [Nat.divisors_prime_pow h3,Finset.card_map,Finset.card_range] at hcard
+  have h := oddpart_succ_exponent_divisor_lower_bound_at_power_width (j.factorial-1)
+  rw [hEq] at h
+  omega
 
 end DyadicExponentPlusOne
 
