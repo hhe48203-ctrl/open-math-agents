@@ -32,7 +32,7 @@ import Mathlib.Data.Nat.Choose.Vandermonde
 import Mathlib.Data.Nat.Factorial.BigOperators
 import Mathlib.NumberTheory.SumPrimeReciprocals
 import Mathlib.NumberTheory.LSeries.PrimesInAP
-import Mathlib.NumberTheory.LegendreSymbol.QuadraticReciprocity
+import Mathlib.NumberTheory.LegendreSymbol.JacobiSymbol
 import Mathlib.Data.Nat.Squarefree
 import Mathlib.Data.Nat.Factorization.Induction
 import Mathlib.NumberTheory.Divisors
@@ -25322,6 +25322,207 @@ theorem tendsto_rank_five_fiber_of_negative_integer_away_finite_primes {ι : Typ
     Tendsto (fun i => Set.ncard {ν : YoungDiagram |
       subdiagramCount ν = f i ∧ durfeeRank ν = 5}) l atTop :=
   tendsto_ternary_rank_fiber_of_negative_integer_away_finite_primes 0 R P hP hf ha
+
+private theorem rankFive_core_moments :
+    subdiagramCount (clippedRectangle 4 2) = 55 ∧
+    rowBinomialMoment (clippedRectangle 4 2) 1 = 205 ∧
+    rowBinomialMoment (clippedRectangle 4 2) 2 = 326 ∧
+    rowBinomialMoment (clippedRectangle 4 2) 3 = 270 := by
+  have h0 := clippedRectangle_count_add_one 4 2
+  rw [rectangle_count] at h0
+  have h1 := rowBinomialMoment_clippedRectangle 4 2 1
+  have h2 := rowBinomialMoment_clippedRectangle 4 2 2
+  have h3 := rowBinomialMoment_clippedRectangle 4 2 3
+  change subdiagramCount (clippedRectangle 4 2)+1 = (8:ℕ).choose 3 at h0
+  change rowBinomialMoment (clippedRectangle 4 2) 1+5 = 3*(8:ℕ).choose 4 at h1
+  change rowBinomialMoment (clippedRectangle 4 2) 2+(5:ℕ).choose 2 =
+      (4:ℕ).choose 2*(8:ℕ).choose 5 at h2
+  change rowBinomialMoment (clippedRectangle 4 2) 3+(5:ℕ).choose 3 =
+      (5:ℕ).choose 2*(8:ℕ).choose 6 at h3
+  have e0 : (8:ℕ).choose 3 = 56 := by decide
+  have e1 : 3*(8:ℕ).choose 4 = 210 := by decide
+  have e2 : (4:ℕ).choose 2*(8:ℕ).choose 5 = 336 := by decide
+  have e3 : (5:ℕ).choose 2*(8:ℕ).choose 6 = 280 := by decide
+  have e4 : (5:ℕ).choose 2 = 10 := by decide
+  have e5 : (5:ℕ).choose 3 = 10 := by decide
+  rw [e0] at h0
+  rw [e1] at h1
+  rw [e2,e4] at h2
+  rw [e3,e5] at h3
+  omega
+
+private theorem rankFive_core_polynomials (τ : YoungDiagram)
+    (hs : dropFirstRow (dropFirstRow τ) = clippedRectangle 4 2) :
+    let x : ℤ := (τ.rowLen 0:ℤ)+1
+    let y : ℤ := ((dropFirstRow τ).rowLen 0:ℤ)+1
+    2*(subdiagramCount τ:ℤ) = 2*(55*y-205)*x-55*y*(y-1)+652 ∧
+    6*(firstRowSum τ:ℤ) = 3*(55*y-205)*x*(x-1)-55*y*(y-1)*(y-2)+1620 := by
+  intro x y
+  let ψ := dropFirstRow τ
+  let σ := dropFirstRow ψ
+  let a := τ.rowLen 0
+  let b := ψ.rowLen 0
+  have hb : σ.rowLen 0 ≤ b := dropFirstRow_fits ψ
+  have ha : b ≤ a := dropFirstRow_fits τ
+  have e : prependRow b σ hb = ψ := prepend_dropFirstRow rfl hb
+  have eb : (prependRow b σ hb).rowLen 0 ≤ a := by rw [rowLen_prependRow]; exact ha
+  have ea : prependRow a (prependRow b σ hb) eb = τ :=
+    (prependRow_congr eb ha e rfl).trans (prepend_dropFirstRow rfl ha)
+  obtain ⟨h0,h1,h2,h3⟩ := rankFive_core_moments
+  have facts := prependedTwoRows_moment_polynomials σ hb ha
+  dsimp only at facts
+  rw [ea,show σ=clippedRectangle 4 2 from hs,h0,h1,h2,h3] at facts
+  have hcx : (x:ℚ) = (a:ℚ)+1 := by dsimp only [x,a]; push_cast; rfl
+  have hcy : (y:ℚ) = (b:ℚ)+1 := by dsimp only [y,b,ψ]; push_cast; rfl
+  rw [← hcx,← hcy] at facts
+  constructor
+  · have h : 2*(subdiagramCount τ:ℚ) =
+        2*(55*(y:ℚ)-205)*(x:ℚ)-55*(y:ℚ)*((y:ℚ)-1)+652 := by
+      rw [facts.1]
+      norm_num [twoRowCountPolynomial]
+      ring
+    exact_mod_cast h
+  · have h : 6*(firstRowSum τ:ℚ) =
+        3*(55*(y:ℚ)-205)*(x:ℚ)*((x:ℚ)-1)-55*(y:ℚ)*((y:ℚ)-1)*((y:ℚ)-2)+1620 := by
+      rw [facts.2]
+      norm_num [twoRowMomentPolynomial]
+      ring
+    exact_mod_cast h
+
+private theorem square_discriminant_of_rankFive_period {τ : YoungDiagram} {p : ℕ}
+    [Fact p.Prime] (hp5 : p ≠ 5)
+    (hs : dropFirstRow (dropFirstRow τ) = clippedRectangle 4 2)
+    (hd : p ∣ subdiagramCount τ)
+    (hr : 121*(tailBase τ:ℤ) ≡ 2135 [ZMOD (subdiagramCount τ:ℤ)]) :
+    IsSquare (43081537 : ZMod p) := by
+  let x : ZMod p := (τ.rowLen 0:ZMod p)+1
+  let y : ZMod p := ((dropFirstRow τ).rowLen 0:ZMod p)+1
+  let C : ZMod p := subdiagramCount τ
+  let F : ZMod p := firstRowSum τ
+  let T := 55*y-205
+  let W := 55*y*(y-1)-652
+  have h0 : C=0 := (ZMod.natCast_eq_zero_iff _ _).mpr hd
+  have hbase : (tailBase τ:ZMod p)+F=0 := by
+    have he := (ZMod.natCast_eq_natCast_iff _ _ p).mpr
+      (tailBase_add_firstRowSum_modEq_zero τ hd)
+    push_cast at he
+    exact he
+  have hsZ : 121*(tailBase τ:ZMod p)=2135 := by
+    have hp := hr.of_dvd (show (p:ℤ) ∣ (subdiagramCount τ:ℤ) by exact_mod_cast hd)
+    have e := (ZMod.intCast_eq_intCast_iff _ _ p).mpr hp
+    push_cast at e
+    exact e
+  have hF : 121*F = -2135 := by linear_combination 121*hbase-hsZ
+  obtain ⟨hqc,hqf⟩ := rankFive_core_polynomials τ hs
+  have hcZ := congrArg (fun z : ℤ => (z:ZMod p)) hqc
+  have hfZ := congrArg (fun z : ℤ => (z:ZMod p)) hqf
+  push_cast at hcZ hfZ
+  change 2*C = 2*T*x-55*y*(y-1)+652 at hcZ
+  change 6*F = 3*T*x*(x-1)-55*y*(y-1)*(y-2)+1620 at hfZ
+  have hx : 2*T*x=W := by dsimp only [W]; linear_combination -hcZ+2*h0
+  have hf : 121*(3*W*(W-2*T)-4*T*55*y*(y-1)*(y-2)+4*T*1620)+
+      4*T*12810 = 0 := by
+    rw [← hx]
+    linear_combination (-121*4*T)*hfZ+(24*T)*hF
+  let u := 11*y-41
+  have hδ : (50*u^2+27635)^2 = 25*(43081537:ZMod p) := by
+    dsimp only [u,T,W] at hf ⊢
+    linear_combination -100*hf
+  have hn : (5:ZMod p) ≠ 0 := by
+    change ((5:ℕ):ZMod p) ≠ 0
+    exact fun h => hp5 ((Nat.prime_dvd_prime_iff_eq (Fact.out : p.Prime) (by decide : Nat.Prime 5)).mp
+      ((ZMod.natCast_eq_zero_iff _ _).mp h))
+  refine ⟨(50*u^2+27635)/5,?_⟩
+  field_simp [hn]
+  linear_combination -hδ
+
+private theorem infinite_rankFive_anchor_tails (P : ℕ) (hP : 0 < P) :
+    {τ : YoungDiagram | dropFirstRow (dropFirstRow τ) = clippedRectangle 4 2 ∧
+      subdiagramCount τ ≡ 1 [MOD P] ∧
+      121*(tailBase τ:ℤ) ≡ 2135 [ZMOD (subdiagramCount τ:ℤ)]}.Infinite := by
+  obtain ⟨h0,h1,h2,h3⟩ := rankFive_core_moments
+  have hn : ¬ IsSquare (twoRowPellDiscriminant (305/22)) := by
+    apply pell_discriminant_of_unit_denominator
+    have hr : (305/22:ℚ) = Rat.divInt 305 22 := by rw [Rat.divInt_eq_div]; norm_num
+    intro he
+    have hd : (3:ℤ) ∣ ((305/22:ℚ).den:ℤ) := by exact_mod_cast he
+    exact (by decide : ¬ (3:ℤ) ∣ 22) (hd.trans (hr ▸ Rat.den_dvd 305 22))
+  intro hfin
+  obtain ⟨C,hC⟩ := (hfin.image (fun τ => τ.rowLen 0)).bddAbove
+  obtain ⟨τ,hw,hs,hm,hr⟩ :=
+    exists_scaled_residue_tail_of_unit_pell_seed (clippedRectangle 4 2) 121 P (C+1)
+      (by decide) hP (-2135) 4 3 (-890) (305/22) (30/11)
+      (by norm_num) hn (by rw [h0,h1,h2]; norm_num)
+      (by rw [h0,h1,h2,h3]; norm_num)
+      (by rw [h0,h1]; norm_num)
+      (by rw [h0,h1]; norm_num)
+      (by norm_num)
+      (by rw [h0,h1,h2]; norm_num [twoRowCountPolynomial])
+      (by rw [h0,h1,h2,h3]; norm_num [twoRowMomentPolynomial])
+  have ht := hC (Set.mem_image_of_mem (fun τ : YoungDiagram => τ.rowLen 0)
+    (show τ ∈ {t : YoungDiagram | dropFirstRow (dropFirstRow t) = clippedRectangle 4 2 ∧
+      subdiagramCount t ≡ 1 [MOD P] ∧
+      121*(tailBase t:ℤ) ≡ 2135 [ZMOD (subdiagramCount t:ℤ)]}
+      from ⟨hs,hm,by simpa only [Nat.cast_ofNat,neg_neg] using hr⟩))
+  change τ.rowLen 0 ≤ C at ht
+  omega
+
+open Filter in
+/-- Exact rank-five multiplicity grows at the rational anchor 2135/121 when
+agreement is assumed only at moduli supported on primes splitting the
+period discriminant. -/
+theorem tendsto_rank_five_fiber_on_square_supported_moduli {ι : Type*}
+    {l : Filter ι} {f : ι → ℕ} (P : ℕ) (hP : 0 < P) (hf : Tendsto f l atTop)
+    (ha : ∀ m : ℕ, 0 < m → m.Coprime (605*P) →
+      (∀ p : ℕ, p.Prime → p ∣ m → IsSquare (43081537 : ZMod p)) →
+      ∀ᶠ i in l, 121*(f i:ℤ) ≡ 2135 [ZMOD (m:ℤ)]) :
+    Tendsto (fun i => Set.ncard {ν : YoungDiagram |
+      subdiagramCount ν = f i ∧ durfeeRank ν = 5}) l atTop := by
+  apply tendsto_exact_rank_fiber_of_eventual_tail_matches (h := 3) (by decide) hf
+    (infinite_rankFive_anchor_tails (605*P) (Nat.mul_pos (by decide) hP))
+    (fun τ hτ => hτ.1)
+  intro τ hτ
+  have hc : (subdiagramCount τ).Coprime (605*P) :=
+    Nat.coprime_of_mul_modEq_one 1 (by simpa only [Nat.mul_one] using hτ.2.1)
+  have h121 := hc.coprime_dvd_right (dvd_mul_of_dvd_left (by decide : 121 ∣ 605) P)
+  have h5 := hc.coprime_dvd_right (dvd_mul_of_dvd_left (by decide : 5 ∣ 605) P)
+  have hloc (p : ℕ) (hp : p.Prime) (hd : p ∣ subdiagramCount τ) :
+      IsSquare (43081537 : ZMod p) := by
+    let : Fact p.Prime := ⟨hp⟩
+    have hneq : p ≠ 5 := by
+      intro he
+      subst p
+      exact (Nat.prime_five.coprime_iff_not_dvd.mp h5.symm) hd
+    exact square_discriminant_of_rankFive_period hneq hτ.1 hd hτ.2.2
+  filter_upwards [ha _ (count_pos τ) hc hloc] with i hi
+  exact tailMatches_of_scaled_modEq h121 hτ.2.2 hi
+
+/-- The square-prime restriction omits infinitely many primes. -/
+theorem exists_prime_nonsquare_rank_five_discriminant_above (M : ℕ) :
+    ∃ p > M, p.Prime ∧ ¬ IsSquare (43081537 : ZMod p) := by
+  obtain ⟨p,hM,hp,hm⟩ := Nat.forall_exists_prime_gt_and_modEq (max M 2)
+    (q := 43081537) (a := 13) (by decide) (by decide)
+  have hodd : Odd p := hp.odd_of_ne_two (by omega)
+  have e : jacobiSym (p:ℤ) 43081537 = jacobiSym 13 43081537 := by
+    apply jacobiSym.mod_left'
+    exact_mod_cast (show p % 43081537 = 13 from hm)
+  have h13 : jacobiSym 13 43081537 = -1 := by
+    let : Fact (Nat.Prime 13) := ⟨by decide⟩
+    change jacobiSym ((13:ℕ):ℤ) 43081537 = -1
+    rw [jacobiSym.quadratic_reciprocity_one_mod_four (a := 13) (b := 43081537)
+      (by decide) (by decide)]
+    apply (ZMod.nonsquare_iff_jacobiSym_eq_neg_one (p := 13)).mpr
+    change ¬ IsSquare ((43081537:ℤ):ZMod 13)
+    have he : ((43081537:ℤ):ZMod 13)=5 := by decide
+    rw [he]
+    rintro ⟨x,hx⟩
+    fin_cases x <;> revert hx <;> decide
+  have hns : jacobiSym 43081537 p = -1 := by
+    have hh := jacobiSym.quadratic_reciprocity_one_mod_four
+      (a := 43081537) (b := p) (by decide) hodd
+    simpa only [Nat.cast_ofNat] using hh.trans (e.trans h13)
+  refine ⟨p,by omega,hp,?_⟩
+  simpa only [Int.cast_ofNat] using ZMod.nonsquare_of_jacobiSym_eq_neg_one hns
 
 end HighRankPell
 
