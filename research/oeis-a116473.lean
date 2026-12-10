@@ -32,6 +32,7 @@ import Mathlib.Data.Nat.Choose.Vandermonde
 import Mathlib.Data.Nat.Factorial.BigOperators
 import Mathlib.NumberTheory.SumPrimeReciprocals
 import Mathlib.NumberTheory.LSeries.PrimesInAP
+import Mathlib.NumberTheory.LegendreSymbol.QuadraticReciprocity
 import Mathlib.Data.Nat.Squarefree
 import Mathlib.Data.Nat.Factorization.Induction
 import Mathlib.NumberTheory.Divisors
@@ -23804,53 +23805,56 @@ private theorem twoRowPell_identity (L μ v g R α β x y : ℚ)
   dsimp [twoRowCountPolynomial, twoRowMomentPolynomial]
   linear_combination hβ / 3
 
+private def twoRowPellDiscriminant (α : ℚ) : ℤ :=
+  9*(2*α.num-(α.den:ℤ))^2+3*(α.den:ℤ)^2
+
+private theorem pell_discriminant_scaled (α : ℚ) :
+    (twoRowPellDiscriminant α : ℚ) =
+      ((6*α.den : ℕ):ℚ)^2*((α-1/2)^2+1/12) := by
+  have hbQ : 0 < (α.den : ℚ) := by exact_mod_cast α.pos
+  dsimp only [twoRowPellDiscriminant]
+  push_cast
+  calc
+    _ = (6*(α.den:ℚ))^2*((((α.num:ℚ)/α.den)-1/2)^2+1/12) := by
+      field_simp
+      ring
+    _ = _ := by rw [Rat.num_div_den]
+
 private theorem pell_discriminant_of_unit_denominator (α : ℚ)
-    (hα : ¬ 3 ∣ α.den) :
-    ∃ m : ℕ, 0 < m ∧ ∃ D : ℤ, 0 < D ∧ ¬ IsSquare D ∧
-      (D : ℚ) = (m : ℚ)^2*((α-1/2)^2+1/12) := by
+    (hα : ¬ 3 ∣ α.den) : ¬ IsSquare (twoRowPellDiscriminant α) := by
   let a := α.num
   let b := α.den
-  let m := 6*b
   let D := 9*(2*a-b)^2+3*(b:ℤ)^2
-  have hb : 0 < b := α.pos
-  have hbZ : 0 < (b:ℤ) := by exact_mod_cast hb
-  have hbQ : 0 < (b:ℚ) := by exact_mod_cast hb
-  refine ⟨m, Nat.mul_pos (by decide) hb, D, by dsimp [D]; positivity, ?_, ?_⟩
-  · have hb3 : (b:ℤ)%3 ≠ 0 := by
-      intro he
-      exact hα (Nat.dvd_of_mod_eq_zero (by exact_mod_cast he))
-    rintro ⟨d, hd⟩
-    have hd3 : (3:ℤ) ∣ d := by
-      apply Int.dvd_of_emod_eq_zero
-      have ht : (d*d)%3 = 0 := by rw [← hd]; simp [D, Int.add_emod, Int.mul_emod]
-      rw [Int.mul_emod] at ht
-      have hrem := Int.emod_nonneg d (by decide : (3:ℤ) ≠ 0)
-      have hlt := Int.emod_lt_of_pos d (by decide : (0:ℤ) < 3)
-      have hs : d%3 = 0 ∨ d%3 = 1 ∨ d%3 = 2 := by omega
-      rcases hs with hs | hs | hs
-      · exact hs
-      · rw [hs] at ht; norm_num at ht
-      · rw [hs] at ht; norm_num at ht
-    obtain ⟨e, he⟩ := hd3
-    have hmul : (b:ℤ)^2 = 3*(e^2-(2*a-b)^2) := by
-      rw [he] at hd
-      dsimp [D] at hd
-      nlinarith only [hd]
-    have ht : ((b:ℤ)*(b:ℤ))%3 = 0 := by rw [← sq, hmul]; simp
+  change ¬ IsSquare D
+  have hb3 : (b:ℤ)%3 ≠ 0 := by
+    intro he
+    exact hα (Nat.dvd_of_mod_eq_zero (by exact_mod_cast he))
+  rintro ⟨d, hd⟩
+  have hd3 : (3:ℤ) ∣ d := by
+    apply Int.dvd_of_emod_eq_zero
+    have ht : (d*d)%3 = 0 := by rw [← hd]; simp [D, Int.add_emod, Int.mul_emod]
     rw [Int.mul_emod] at ht
-    have hrem := Int.emod_nonneg (b:ℤ) (by decide : (3:ℤ) ≠ 0)
-    have hlt := Int.emod_lt_of_pos (b:ℤ) (by decide : (0:ℤ) < 3)
-    have hs : (b:ℤ)%3 = 0 ∨ (b:ℤ)%3 = 1 ∨ (b:ℤ)%3 = 2 := by omega
+    have hrem := Int.emod_nonneg d (by decide : (3:ℤ) ≠ 0)
+    have hlt := Int.emod_lt_of_pos d (by decide : (0:ℤ) < 3)
+    have hs : d%3 = 0 ∨ d%3 = 1 ∨ d%3 = 2 := by omega
     rcases hs with hs | hs | hs
-    · exact hb3 hs
+    · exact hs
     · rw [hs] at ht; norm_num at ht
     · rw [hs] at ht; norm_num at ht
-  · dsimp only [D, m]
-    push_cast
-    have he : α = (a:ℚ)/(b:ℚ) := (Rat.num_div_den α).symm
-    rw [he]
-    field_simp
-    ring
+  obtain ⟨e, he⟩ := hd3
+  have hmul : (b:ℤ)^2 = 3*(e^2-(2*a-b)^2) := by
+    rw [he] at hd
+    dsimp [D] at hd
+    nlinarith only [hd]
+  have ht : ((b:ℤ)*(b:ℤ))%3 = 0 := by rw [← sq, hmul]; simp
+  rw [Int.mul_emod] at ht
+  have hrem := Int.emod_nonneg (b:ℤ) (by decide : (3:ℤ) ≠ 0)
+  have hlt := Int.emod_lt_of_pos (b:ℤ) (by decide : (0:ℤ) < 3)
+  have hs : (b:ℤ)%3 = 0 ∨ (b:ℤ)%3 = 1 ∨ (b:ℤ)%3 = 2 := by omega
+  rcases hs with hs | hs | hs
+  · exact hb3 hs
+  · rw [hs] at ht; norm_num at ht
+  · rw [hs] at ht; norm_num at ht
 
 private theorem rational_pell_orbit_of_negative_norm (D U Z : ℚ)
     (hD : 0 < D) (hZ : 0 < Z) (hneg : U^2 < D*Z^2)
@@ -23941,19 +23945,19 @@ private theorem rational_pell_orbit_of_negative_norm (D U Z : ℚ)
       linear_combination hn
     exact sub_eq_zero.mp ((mul_eq_zero.mp he).resolve_left (by positivity))
 
-/-- An integral point of negative Pell norm yields arbitrarily wide ordered rows,
+/-- A point of negative Pell norm yields arbitrarily wide ordered rows,
 while preserving their congruence classes. The initial point may use signed widths. -/
-private theorem twoRowPell_lift (L μ v g R α β : ℚ) (x₀ y₀ j₀ : ℤ)
-    (hα : 2 ≤ α) (ha : ¬ 3 ∣ α.den) (hv : 1/12 < α*v)
+private theorem twoRowPell_lift (L μ v g R α β : ℚ) (x₀ y₀ : ℤ) (j₀ : ℚ)
+    (hα : 2 ≤ α) (ha : ¬ IsSquare (twoRowPellDiscriminant α)) (hv : 1/12 < α*v)
     (hβ : L*(g+3*(μ-1)*v-3*β*v) = 6*R)
     (hL : L ≠ 0) (ht₀ : (y₀:ℚ)-μ ≠ 0)
-    (hj₀ : (j₀:ℚ) = α*((y₀:ℚ)-μ)+β) (hZ₀ : (0:ℚ) < (x₀:ℚ)-1/2-j₀)
+    (hj₀ : j₀ = α*((y₀:ℚ)-μ)+β) (hZ₀ : (0:ℚ) < (x₀:ℚ)-1/2-j₀)
     (hs : twoRowMomentPolynomial L μ v g x₀ y₀ -
       j₀*twoRowCountPolynomial L μ v x₀ y₀ = R)
     (P : ℕ) (hP : 0 < P) (N : ℕ) :
-    ∃ x y j : ℤ, (N:ℤ) ≤ y ∧ y ≤ x ∧
+    ∃ x y jShift : ℤ, (N:ℤ) ≤ y ∧ y ≤ x ∧
       x ≡ x₀ [ZMOD (P:ℤ)] ∧ y ≡ y₀ [ZMOD (P:ℤ)] ∧
-      twoRowMomentPolynomial L μ v g x y - j*twoRowCountPolynomial L μ v x y = R := by
+      twoRowMomentPolynomial L μ v g x y - (j₀+jShift)*twoRowCountPolynomial L μ v x y = R := by
   let t₀ := (y₀:ℚ)-μ
   let Z₀ := (x₀:ℚ)-1/2-j₀
   let A := α-1/2
@@ -23973,14 +23977,22 @@ private theorem twoRowPell_lift (L μ v g R α β : ℚ) (x₀ y₀ j₀ : ℤ)
       linear_combination (A^2+1/12)*he₀
     have hp : 0 < D*(α*v-1/12) := by positivity
     nlinarith only [he,hp,sq_nonneg E]
-  obtain ⟨m,hm,d,hd,hns,hscale⟩ := pell_discriminant_of_unit_denominator α ha
+  let m := 6*α.den
+  let d := twoRowPellDiscriminant α
+  have hm : 0 < m := Nat.mul_pos (by decide) α.pos
+  have hd : 0 < d := by
+    have hpos : (0:ℤ) < (α.den:ℤ) := by exact_mod_cast α.pos
+    dsimp [d,twoRowPellDiscriminant]
+    positivity
+  have hscale : (d:ℚ) = (m:ℚ)^2*D := pell_discriminant_scaled α
   let T := max (N:ℚ) (|μ|+|β|+1) + |μ| + 1
   obtain ⟨k,l,hsize,hpos,hnorm⟩ :=
-    rational_pell_orbit_of_negative_norm D U₀ Z₀ hD hZ₀ hneg m hm d hd hns hscale
+    rational_pell_orbit_of_negative_norm D U₀ Z₀ hD hZ₀ hneg m hm d hd ha hscale
       α.den P α.pos hP (D*T+A*E)
   let y : ℤ := y₀ + (m:ℤ)^2*α.den*P*k
-  let j : ℤ := j₀ + (m:ℤ)^2*α.num*P*k
-  let x : ℤ := x₀ + (j-j₀)+(m:ℤ)*d*α.den*P*l
+  let jShift : ℤ := (m:ℤ)^2*α.num*P*k
+  let j : ℚ := j₀ + jShift
+  let x : ℤ := x₀ + jShift+(m:ℤ)*d*α.den*P*l
   let t := (y:ℚ)-μ
   let Z := (x:ℚ)-1/2-j
   have ht : t = t₀+(m:ℚ)^2*α.den*P*k := by dsimp [t,t₀,y]; push_cast; ring
@@ -23988,10 +24000,10 @@ private theorem twoRowPell_lift (L μ v g R α β : ℚ) (x₀ y₀ j₀ : ℤ)
     have hden := Rat.num_div_den α
     field_simp at hden
     rw [ht]
-    dsimp only [j,t₀]
+    dsimp only [j,jShift,t₀]
     push_cast
     linear_combination hj₀+(m:ℚ)^2*P*k*hden
-  have hZ : Z = Z₀+(m:ℚ)*d*α.den*P*l := by dsimp [Z,Z₀,x]; push_cast; ring
+  have hZ : Z = Z₀+(m:ℚ)*d*α.den*P*l := by dsimp [Z,Z₀,x,j,jShift]; push_cast; ring
   have htbound : T ≤ t := by
     apply (mul_le_mul_iff_right₀ hD).mp
     rw [ht]
@@ -24030,10 +24042,10 @@ private theorem twoRowPell_lift (L μ v g R α β : ℚ) (x₀ y₀ j₀ : ℤ)
   change 2*(twoRowMomentPolynomial L μ v g x y - j*twoRowCountPolynomial L μ v x y - R) =
     L*t*(Z^2-((A*t+E)^2+t^2/12+α*v-1/12)) at hf
   rw [hz,sub_self,mul_zero] at hf
-  refine ⟨x,y,j,hy,hfit,?_,?_,by linarith only [hf]⟩
+  refine ⟨x,y,jShift,hy,hfit,?_,?_,by linarith only [hf]⟩
   · apply Int.modEq_iff_dvd.mpr
     refine ⟨-((m:ℤ)^2*α.num*k+(m:ℤ)*d*α.den*l),?_⟩
-    dsimp only [x,j]
+    dsimp only [x,jShift]
     ring
   · apply Int.modEq_iff_dvd.mpr
     refine ⟨-((m:ℤ)^2*α.den*k),?_⟩
@@ -24171,9 +24183,9 @@ private theorem prependedTwoRows_moment_polynomials (σ : YoungDiagram) {a b : �
 /-- A unit signed seed for the moment polynomials gives arbitrarily wide tails
 above the same core. Their complete periods can avoid any prescribed finite
 set of primes, since the periods can be kept congruent to one. -/
-private theorem exists_negative_residue_tail_of_unit_pell_seed
-    (σ : YoungDiagram) (R P B : ℕ) (hP : 0 < P)
-    (x₀ y₀ j₀ : ℤ) (α β : ℚ) :
+private theorem exists_scaled_residue_tail_of_unit_pell_seed
+    (σ : YoungDiagram) (d P B : ℕ) (hd : 0 < d) (hP : 0 < P)
+    (r x₀ y₀ J₀ : ℤ) (α β : ℚ) :
     let L : ℚ := subdiagramCount σ
     let S : ℚ := rowBinomialMoment σ 1
     let V : ℚ := rowBinomialMoment σ 2
@@ -24181,15 +24193,17 @@ private theorem exists_negative_residue_tail_of_unit_pell_seed
     let μ := S/L
     let v := (2*V+S)/L-μ^2
     let g := (6*G+6*V+S)/L-3*μ*(2*V+S)/L+2*μ^3
-    2 ≤ α → (¬ 3 ∣ α.den) → 1/12 < α*v →
+    let R := (r:ℚ)/d
+    let j₀ := (J₀:ℚ)/d
+    2 ≤ α → (¬ IsSquare (twoRowPellDiscriminant α)) → 1/12 < α*v →
     L*(g+3*(μ-1)*v-3*β*v) = 6*R → (y₀:ℚ)-μ ≠ 0 →
-    (j₀:ℚ) = α*((y₀:ℚ)-μ)+β → (0:ℚ) < (x₀:ℚ)-1/2-j₀ →
+    j₀ = α*((y₀:ℚ)-μ)+β → (0:ℚ) < (x₀:ℚ)-1/2-j₀ →
     twoRowCountPolynomial L μ v x₀ y₀ = 1 →
     twoRowMomentPolynomial L μ v g x₀ y₀ - j₀ = R →
     ∃ τ : YoungDiagram, B ≤ τ.rowLen 0 ∧
       dropFirstRow (dropFirstRow τ) = σ ∧
-      subdiagramCount τ ≡ 1 [MOD P] ∧ subdiagramCount τ ∣ tailBase τ + R := by
-  intro L S V G μ v g ha had hv hb ht hj hz hC hF
+      subdiagramCount τ ≡ 1 [MOD P] ∧ (d:ℤ)*(tailBase τ:ℤ) ≡ -r [ZMOD (subdiagramCount τ:ℤ)] := by
+  intro L S V G μ v g R j₀ ha had hv hb ht hj hz hC hF
   have hL : L ≠ 0 := by dsimp [L]; exact_mod_cast (count_pos σ).ne'
   obtain ⟨x,y,j,hy,hfit,hxm,hym,h⟩ := twoRowPell_lift L μ v g R α β x₀ y₀ j₀
     ha had hv hb hL ht hj hz (by rwa [hC,mul_one]) (2*P) (Nat.mul_pos (by decide) hP)
@@ -24236,20 +24250,50 @@ private theorem exists_negative_residue_tail_of_unit_pell_seed
   have hperiod : subdiagramCount τ ≡ 1 [MOD P] := by
     rw [hQxy,hQ₀,← mul_one (2:ℤ)] at hmod
     exact Int.natCast_modEq_iff.mp (Int.ModEq.mul_left_cancel' (by decide) hmod)
-  have hdiv : (subdiagramCount τ : ℤ) ∣ (firstRowSum τ : ℤ)-(R:ℤ) := by
+  have hdiv : (subdiagramCount τ : ℤ) ∣ (d:ℤ)*(firstRowSum τ : ℤ)-r := by
     rw [← hsum,← hcount] at h
-    refine ⟨j,?_⟩
-    have he : (firstRowSum τ:ℚ)-(R:ℚ) = (subdiagramCount τ:ℚ)*(j:ℚ) := by linarith only [h]
+    refine ⟨J₀+d*j,?_⟩
+    have hdQ : (d:ℚ) ≠ 0 := by exact_mod_cast hd.ne'
+    have hr : (d:ℚ)*R = (r:ℚ) := by dsimp [R]; field_simp
+    have hJ : (d:ℚ)*j₀ = (J₀:ℚ) := by dsimp [j₀]; field_simp
+    have he : (d:ℚ)*(firstRowSum τ:ℚ)-(r:ℚ) =
+        (subdiagramCount τ:ℚ)*((J₀:ℚ)+d*j) := by
+      linear_combination (d:ℚ)*h+hr+((subdiagramCount τ:ℚ))*hJ
     exact_mod_cast he
-  obtain hmatch := tailBase_scaled_modEq (d := 1) (R := R) τ (by simpa only [one_mul] using hdiv)
-  rw [one_mul,Int.modEq_iff_dvd,show -(R:ℤ)-(tailBase τ:ℤ) =
-    -((tailBase τ:ℤ)+(R:ℤ)) by ring,Int.dvd_neg,← Int.natCast_add,
-    Int.natCast_dvd_natCast] at hmatch
-  refine ⟨τ,?_,?_,hperiod,hmatch⟩
+  refine ⟨τ,?_,?_,hperiod,tailBase_scaled_modEq τ hdiv⟩
   · dsimp only [τ]
     rw [rowLen_prependRow]
     omega
   · simp only [τ,ρ,dropFirstRow_prependRow]
+
+private theorem exists_negative_residue_tail_of_unit_pell_seed
+    (σ : YoungDiagram) (R P B : ℕ) (hP : 0 < P)
+    (x₀ y₀ j₀ : ℤ) (α β : ℚ) :
+    let L : ℚ := subdiagramCount σ
+    let S : ℚ := rowBinomialMoment σ 1
+    let V : ℚ := rowBinomialMoment σ 2
+    let G : ℚ := rowBinomialMoment σ 3
+    let μ := S/L
+    let v := (2*V+S)/L-μ^2
+    let g := (6*G+6*V+S)/L-3*μ*(2*V+S)/L+2*μ^3
+    2 ≤ α → (¬ 3 ∣ α.den) → 1/12 < α*v →
+    L*(g+3*(μ-1)*v-3*β*v) = 6*R → (y₀:ℚ)-μ ≠ 0 →
+    (j₀:ℚ) = α*((y₀:ℚ)-μ)+β → (0:ℚ) < (x₀:ℚ)-1/2-j₀ →
+    twoRowCountPolynomial L μ v x₀ y₀ = 1 →
+    twoRowMomentPolynomial L μ v g x₀ y₀ - j₀ = R →
+    ∃ τ : YoungDiagram, B ≤ τ.rowLen 0 ∧
+      dropFirstRow (dropFirstRow τ) = σ ∧
+      subdiagramCount τ ≡ 1 [MOD P] ∧ subdiagramCount τ ∣ tailBase τ + R := by
+  intro L S V G μ v g ha had hv hb ht hj hz hc hf
+  obtain ⟨τ,hwidth,hshape,hperiod,hres⟩ :=
+    exists_scaled_residue_tail_of_unit_pell_seed σ 1 P B (by decide) hP R x₀ y₀ j₀ α β
+      ha (pell_discriminant_of_unit_denominator α had) hv (by simpa using hb) ht
+      (by simpa using hj) (by simpa using hz) hc (by simpa using hf)
+  simp only [Nat.cast_one,one_mul] at hres
+  rw [Int.modEq_iff_dvd,show -(R:ℤ)-(tailBase τ:ℤ) =
+    -((tailBase τ:ℤ)+(R:ℤ)) by ring,Int.dvd_neg,← Int.natCast_add,
+    Int.natCast_dvd_natCast] at hres
+  exact ⟨τ,hwidth,hshape,hperiod,hres⟩
 
 private theorem sum_range_choose_above_diagonal (w h k : ℕ) :
     (∑ r ∈ Finset.range (w+1), (r+h).choose (h+k)) = (w+h+1).choose (h+k+1) := by
@@ -24470,7 +24514,7 @@ private theorem three_not_dvd_twoRow_slope_den (L S V G y j R : ℤ)
 set_option maxRecDepth 2500 in
 set_option maxHeartbeats 1000000 in
 private theorem clipped_twoRow_signed_seed (h B : ℚ) (hh : 3 ≤ h) (hB : 32 ≤ B) (R : ℚ)
-    (hR : 0 ≤ R) :
+    (hR : -B/4 ≤ R) :
     let L := B-1
     let S := B*h*(h+2)/(h+1)-(h+2)
     let V := (B*h*(h+1)-(h+2)*(h+1))/2
@@ -24550,19 +24594,32 @@ private theorem clipped_twoRow_signed_seed (h B : ℚ) (hh : 3 ≤ h) (hB : 32 �
       simpa only [one_mul] using mul_le_mul hu.1 hu₂.1 (by norm_num) (by linarith [hu.1])
     linarith only [hp,hp',hu₃]
   have hμh : h ≤ μ := by rw [hμ]; linarith [hu.2]
-  have hβ : μ-5-R/2 ≤ β := by
+  have hLb : 4 ≤ L*v :=
+    le_trans (by dsimp only [L]; linarith : 4 ≤ L)
+      (by simpa using mul_le_mul_of_nonneg_left huv hL.le)
+  have h3v : 0 < 3*v := by linarith
+  have hgDiv : -4 ≤ g/(3*v) := by
+    apply (le_div_iff₀ h3v).mpr
+    linarith
+  have hβEq : β = μ-1+g/(3*v)-2*R/(L*v) := by
     dsimp only [β]
-    have h3v : 0 < 3*v := by linarith
-    have hLb : 4 ≤ L*v :=
-      le_trans (by dsimp only [L]; linarith : 4 ≤ L) (by simpa using mul_le_mul_of_nonneg_left huv hL.le)
-    have hdiv : (μ-5-R/2)-(μ-1) ≤ (g-6*R/L)/(3*v) := by
-      apply (le_div_iff₀ h3v).mpr
-      have hRv : 6*R/L ≤ (3*R/2)*v := by
-        apply (div_le_iff₀ hL).mpr
-        have hp := mul_le_mul_of_nonneg_left hLb (show 0 ≤ 3*R/2 by positivity)
-        nlinarith only [hp]
-      linarith only [hRv,hug,huv]
-    linarith only [hdiv]
+    field_simp [hL.ne', show v ≠ 0 by linarith] <;> ring
+  have hRFactor : 0 ≤ 1-2/(L*v) ∧ 1-2/(L*v) ≤ 1 := by
+    have hp : 0 < L*v := by positivity
+    have hupper : 2/(L*v) ≤ 1 := (div_le_iff₀ hp).mpr (by linarith)
+    exact ⟨by linarith,by linarith [show 0 ≤ 2/(L*v) by positivity]⟩
+  have hβ : μ-5-B/4 ≤ β+R := by
+    have he : -B/4 ≤ R*(1-2/(L*v)) := by
+      rcases le_or_gt 0 R with hpos | hneg
+      · have hp := mul_nonneg hpos hRFactor.1
+        linarith
+      · have hp := mul_le_mul_of_nonpos_left hRFactor.2 hneg.le
+        rw [mul_one] at hp
+        linarith only [hp,hR]
+    rw [hβEq]
+    calc
+      _ ≤ μ-1+g/(3*v)+R*(1-2/(L*v)) := by linarith only [hgDiv,he]
+      _ = _ := by ring
   have hF : F ≤ h-B/2 := by
     dsimp only [F]
     have he : B/2 ≤ h*B/(h+3) := by
@@ -24578,7 +24635,7 @@ private theorem clipped_twoRow_signed_seed (h B : ℚ) (hh : 3 ≤ h) (hB : 32 �
     dsimp only [α]
     apply (le_div_iff_of_neg htn).mpr
     dsimp only [j]
-    linarith only [hF,hβ,hμh,hB,hR,ht.1]
+    linarith only [hF,hβ,hμh,hB,ht.1]
   refine ⟨?_,?_,ha,?_,?_,htn.ne,?_,?_⟩
   · dsimp only [twoRowCountPolynomial,L,μ,v,S,V]
     field_simp [hB1, hhp.ne', hht.ne'] <;> ring
@@ -24689,7 +24746,7 @@ theorem infinite_clipped_ternary_height_negative_residue_tails (k R P : ℕ) (hP
   change V=(B*h*(h+1)-(h+2)*(h+1))/2 at hV
   change G=(B*h^2*(h+1)*(h+2)/(h+3)-(h+2)*(h+1)*h)/6 at hG
   have hhQ : (3:ℚ) ≤ h := by exact_mod_cast hh
-  have hc := clipped_twoRow_signed_seed (h:ℚ) B hhQ hBQ R (by positivity)
+  have hc := clipped_twoRow_signed_seed (h:ℚ) B hhQ hBQ R (by linarith [show (0:ℚ) ≤ R by positivity])
   dsimp only at hc
   have hj : (j:ℚ) = (h:ℚ)-(h:ℚ)*B/(h+3)-R := by
     have hraw := twoRowMomentPolynomial_raw L S V G ((h:ℚ)+1) h (by rw [hL]; linarith)
@@ -24753,6 +24810,481 @@ private theorem durfeeRank_of_three_rows_over_clipped_height {ν : YoungDiagram}
   have h2 : ¬ h+2 < durfeeRank ν := fun hlt => hhi ((mem_diag_iff_lt_durfeeRank ν (h+2)).mpr hlt)
   omega
 
+open Nat in
+/-- Arbitrarily large primes on which thirteen is a quadratic nonresidue. -/
+private theorem exists_prime_nonsquare_thirteen_above (M : ℕ) :
+    ∃ p > M, ∃ _hp : p.Prime, ¬ IsSquare (13 : ZMod p) := by
+  obtain ⟨p, hbig, hp, hmod⟩ := Nat.forall_exists_prime_gt_and_modEq (max M 13)
+    (q := 13) (a := 5) (by decide) (by decide)
+  let : Fact p.Prime := ⟨hp⟩
+  let : Fact (Nat.Prime 13) := ⟨by decide⟩
+  have hp2 : p ≠ 2 := by omega
+  have h5 : ¬ IsSquare (5 : ZMod 13) := by
+    rintro ⟨x, hx⟩
+    fin_cases x <;> revert hx <;> decide
+  have hleg : legendreSym 13 (p:ℤ) = -1 := by
+    have he : (p:ℤ) % 13 = 5 := by exact_mod_cast (show p % 13 = 5 from hmod)
+    rw [legendreSym.mod]
+    change legendreSym 13 ((p:ℤ) % 13) = -1
+    rw [he]
+    exact (legendreSym.eq_neg_one_iff (p := 13)).mpr h5
+  have hqr := legendreSym.quadratic_reciprocity_one_mod_four (p := 13) (q := p)
+    (by decide) hp2
+  refine ⟨p, by omega, hp, ?_⟩
+  simpa only [Int.cast_ofNat] using
+    (legendreSym.eq_neg_one_iff (p := p) (a := 13)).mp (hqr.trans hleg)
+
+private theorem central_choose_cast_append_digit {p a : ℕ} [Fact p.Prime]
+    (c : ℕ) (ha : 2*a < p) :
+    (((2*(p*c+a)).choose (p*c+a) : ℕ) : ZMod p) =
+      ((2*a).choose a : ℕ) * ((2*c).choose c : ℕ) := by
+  have hp : 0 < p := (Fact.out : p.Prime).pos
+  have ha' : a < p := by omega
+  have h := Choose.choose_modEq_choose_mod_mul_choose_div_nat
+    (n := 2*(p*c+a)) (k := p*c+a) (p := p)
+  have he : 2*(p*c+a) = p*(2*c)+2*a := by ring
+  rw [he, Nat.mul_add_mod_self_left, Nat.mul_add_mod_self_left,
+    Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt ha', Nat.mul_add_div hp, Nat.mul_add_div hp,
+    Nat.div_eq_of_lt ha, Nat.div_eq_of_lt ha', add_zero, add_zero] at h
+  rw [he]
+  simpa only [Nat.cast_mul] using (ZMod.natCast_eq_natCast_iff _ _ p).mpr h
+
+private theorem exists_clipped_height_with_third_count {p : ℕ} [Fact p.Prime]
+    (hp : 6 < p) (M : ℕ) :
+    ∃ h > M, (h : ZMod p) = 0 ∧
+      (3 : ZMod p)*(((2*h+2).choose h : ℕ) : ZMod p) = 1 := by
+  have hp' : 0 < p := (Fact.out : p.Prime).pos
+  have h6 : (6 : ZMod p) ≠ 0 := by
+    change ((6:ℕ):ZMod p) ≠ 0
+    intro he
+    exact hp.not_ge (Nat.le_of_dvd (by decide) ((ZMod.natCast_eq_zero_iff 6 p).mp he))
+  have hdigit (t : ℕ) : ∃ a > 0,
+      (((2*a).choose a : ℕ) : ZMod p) = 2*6^t := by
+    induction t with
+    | zero => exact ⟨1, by decide, by norm_num⟩
+    | succ t ih =>
+      obtain ⟨a, ha, he⟩ := ih
+      refine ⟨p*a+2, by omega,?_⟩
+      rw [central_choose_cast_append_digit (a := 2) a (by omega), he, pow_succ]
+      rw [show (4:ℕ).choose 2 = 6 by decide, Nat.cast_ofNat]
+      ring
+  obtain ⟨a, ha, he⟩ := hdigit (p-2)
+  have hcentral (k : ℕ) :
+      (((2*(p^k*a)).choose (p^k*a) : ℕ) : ZMod p) =
+        ((2*a).choose a : ℕ) := by
+    induction k with
+    | zero => simp
+    | succ k ih =>
+      rw [show p^(k+1)*a = p*(p^k*a)+0 by rw [pow_succ]; ring,
+        central_choose_cast_append_digit (a := 0) (p^k*a) hp',ih]
+      simp
+  let c := p^M*a
+  let h := p*c
+  have hc : M < c := (Nat.lt_pow_self (by omega : 1 < p)).trans_le
+    (Nat.le_mul_of_pos_right _ ha)
+  have hh : M < h := hc.trans_le (Nat.le_mul_of_pos_left _ hp')
+  have hz : (h : ZMod p) = 0 := by simp [h]
+  refine ⟨h, hh, hz, ?_⟩
+  have hchoose := Choose.choose_modEq_choose_mod_mul_choose_div_nat
+    (n := 2*h+2) (k := h) (p := p)
+  rw [show 2*h+2 = p*(2*c)+2 by dsimp [h]; ring, show h = p*c by rfl,
+    Nat.mul_add_mod_self_left, Nat.mod_eq_of_lt (by omega : 2 < p), Nat.mul_mod_right,
+    Nat.choose_zero_right, one_mul, Nat.mul_div_cancel_left _ hp',
+    Nat.mul_add_div hp', Nat.div_eq_of_lt (by omega : 2 < p),add_zero] at hchoose
+  have hz' := (ZMod.natCast_eq_natCast_iff _ _ p).mpr hchoose
+  rw [show 2*h+2=p*(2*c)+2 by dsimp [h]; ring,show h=p*c by rfl,
+    hz',show c=p^M*a by rfl,hcentral,he]
+  calc
+    (3 : ZMod p)*(2*6^(p-2)) = 6^(p-1) := by
+      rw [show p-1 = (p-2)+1 by omega,pow_succ]
+      ring
+    _ = 1 := ZMod.pow_card_sub_one_eq_one h6
+
+/-- Computing the slope in a residue field only needs an unreduced fraction.
+The Pell discriminant uses the square of its reduced denominator as a scale. -/
+private theorem pell_discriminant_nonsquare_of_fraction {p : ℕ} [Fact p.Prime]
+    (hp : 6 < p) (h13 : ¬ IsSquare (13 : ZMod p))
+    (α : ℚ) (N D : ℤ) (hfrac : α = Rat.divInt N D)
+    (hD : (D : ZMod p) ≠ 0) (hratio : 9*(N:ZMod p) = 2*(D:ZMod p)) :
+    ¬ IsSquare (twoRowPellDiscriminant α) := by
+  have h2 : (2:ZMod p) ≠ 0 := by
+    change ((2:ℕ):ZMod p) ≠ 0
+    exact fun h => (show ¬ p ∣ 2 from fun hd => by
+      have := Nat.le_of_dvd (by decide : 0 < 2) hd
+      omega) ((ZMod.natCast_eq_zero_iff _ _).mp h)
+  have hD0 : D ≠ 0 := fun h => hD (by simp [h])
+  have hDQ : (D:ℚ) ≠ 0 := by exact_mod_cast hD0
+  have hdenQ : (α.den:ℚ) ≠ 0 := by exact_mod_cast α.pos.ne'
+  have hden : (α.den:ZMod p) ≠ 0 := by
+    intro hzero
+    apply hD
+    have hdiv : (p:ℤ) ∣ (α.den:ℤ) := by
+      exact_mod_cast (ZMod.natCast_eq_zero_iff _ _).mp hzero
+    have hdivD : (p:ℤ) ∣ D := hdiv.trans (hfrac ▸ Rat.den_dvd N D)
+    exact (CharP.intCast_eq_zero_iff (ZMod p) p D).mpr hdivD
+  have hcross : α.num*D = (α.den:ℤ)*N := by
+    have he' : (α.num:ℚ)*(D:ℚ) = (α.den:ℚ)*(N:ℚ) := by
+      -- Do not rewrite the numerator and denominator by the fraction itself.
+      have hh : (α.num:ℚ)/(α.den:ℚ) = (N:ℚ)/(D:ℚ) :=
+        (Rat.num_div_den α).trans (hfrac.trans (Rat.divInt_eq_div _ _))
+      field_simp at hh
+      linear_combination hh
+    exact_mod_cast he'
+  have hcrossZ : (α.num:ZMod p)*(D:ZMod p) = (α.den:ZMod p)*(N:ZMod p) := by
+    simpa only [Int.cast_mul,Int.cast_natCast] using
+      congrArg (fun x : ℤ => (x:ZMod p)) hcross
+  have hsmall : 9*(α.num:ZMod p) = 2*(α.den:ZMod p) := by
+    apply mul_right_cancel₀ hD
+    calc
+      _ = (α.den:ZMod p)*(9*(N:ZMod p)) := by linear_combination 9*hcrossZ
+      _ = _ := by rw [hratio]; ring
+  have hdisc : 9*(twoRowPellDiscriminant α:ZMod p) =
+      13*(2*(α.den:ZMod p))^2 := by
+    dsimp only [twoRowPellDiscriminant]
+    push_cast
+    have he : (9:ZMod p)*(2*(α.num:ZMod p)-(α.den:ZMod p)) = -5*(α.den:ZMod p) := by
+      linear_combination 2*hsmall
+    calc
+      _ = ((9:ZMod p)*(2*(α.num:ZMod p)-(α.den:ZMod p)))^2 +
+          27*(α.den:ZMod p)^2 := by ring
+      _ = _ := by rw [he]; ring
+  rintro ⟨k,hk⟩
+  have hkZ : (twoRowPellDiscriminant α:ZMod p) = (k:ZMod p)*(k:ZMod p) := by
+    simpa only [Int.cast_mul] using congrArg (fun x : ℤ => (x:ZMod p)) hk
+  rw [hkZ] at hdisc
+  apply h13
+  let w := 3*(k:ZMod p)/(2*(α.den:ZMod p))
+  refine ⟨w,?_⟩
+  have hb : (2:ZMod p)*(α.den:ZMod p) ≠ 0 := mul_ne_zero h2 hden
+  apply mul_right_cancel₀ (pow_ne_zero 2 hb)
+  dsimp only [w]
+  calc
+    _ = 13*(2*(α.den:ZMod p))^2 := rfl
+    _ = _ := by rw [← hdisc]; field_simp [hb]; ring
+
+private theorem signed_slope_nonsquare_of_moment_residues {p : ℕ} [Fact p.Prime]
+    (hp : 6 < p) (h13 : ¬ IsSquare (13 : ZMod p))
+    (L S V G y J r d : ℤ) (hL : 3*(L:ZMod p) = -2)
+    (hS : (S:ZMod p) = -2) (hV : (V:ZMod p) = -1) (hG : (G:ZMod p) = 0)
+    (hy : (y:ZMod p) = 0) (hJ : (J:ZMod p) = -(r:ZMod p)) (hd : (d:ZMod p) ≠ 0) :
+    let μ : ℚ := (S:ℚ)/L
+    let v := (2*(V:ℚ)+S)/L-μ^2
+    let g := (6*(G:ℚ)+6*V+S)/L-3*μ*(2*(V:ℚ)+S)/L+2*μ^3
+    let R : ℚ := (r:ℚ)/d
+    let β := μ-1+(g-6*R/L)/(3*v)
+    let α := ((J:ℚ)/d-β)/((y:ℚ)-μ)
+    ¬ IsSquare (twoRowPellDiscriminant α) := by
+  intro μ v g R β α
+  let H := L*(2*V+S)-S^2
+  let T := L*y-S
+  let K := (6*G+6*V+S)*L^2-3*S*(2*V+S)*L+2*S^3
+  let N := 3*((J*L-d*S+d*L)*H+2*r*L^2)-d*K
+  let D := 3*d*H*T
+  have that (k : ℕ) (hk : 0 < k) (hkp : k < p) : (k:ZMod p) ≠ 0 :=
+    fun h => hkp.not_ge (Nat.le_of_dvd hk ((ZMod.natCast_eq_zero_iff _ _).mp h))
+  have h2 : (2:ZMod p) ≠ 0 := that 2 (by decide) (by omega)
+  have h3 : (3:ZMod p) ≠ 0 := that 3 (by decide) (by omega)
+  have h4 : (4:ZMod p) ≠ 0 := that 4 (by decide) (by omega)
+  have h8 : (8:ZMod p) ≠ 0 := by
+    rw [show (8:ZMod p) = 2*4 by norm_num]
+    exact mul_ne_zero h2 h4
+  have hLz : (L:ZMod p) = -2/3 := by
+    apply (eq_div_iff h3).mpr
+    simpa only [mul_comm] using hL
+  have hHz : (H:ZMod p) = -4/3 := by
+    dsimp only [H]
+    push_cast
+    rw [hLz,hS,hV]
+    field_simp [h3]
+    ring
+  have hTz : (T:ZMod p) = 2 := by
+    dsimp only [T]
+    push_cast
+    simp [hy,hS]
+  have hDz : (D:ZMod p) = -8*(d:ZMod p) := by
+    dsimp only [D]
+    push_cast
+    rw [hHz,hTz]
+    field_simp [h3]
+    ring
+  have hD : (D:ZMod p) ≠ 0 := by rw [hDz]; exact mul_ne_zero (neg_ne_zero.mpr h8) hd
+  have hN : 9*(N:ZMod p) = 2*(D:ZMod p) := by
+    dsimp only [N,K]
+    push_cast
+    rw [hLz,hS,hV,hG,hJ,hHz,hDz]
+    field_simp [h3]
+    ring
+  have nz (u : ℤ) (hu : (u : ZMod p) ≠ 0) : (u:ℚ) ≠ 0 := by
+    have hn : u ≠ 0 := fun he => hu (by simp [he])
+    exact_mod_cast hn
+  have hLQ : (L:ℚ) ≠ 0 := nz L (by rw [hLz]; exact div_ne_zero (neg_ne_zero.mpr h2) h3)
+  have hHQ : (H:ℚ) ≠ 0 := nz H (by rw [hHz]; exact div_ne_zero (neg_ne_zero.mpr h4) h3)
+  have hTQ : (T:ℚ) ≠ 0 := nz T (hTz ▸ h2)
+  have hdQ : (d:ℚ) ≠ 0 := nz d hd
+  have hv : v = (H:ℚ)/(L:ℚ)^2 := by
+    dsimp only [v,μ,H]
+    push_cast
+    field_simp
+  have ht : (y:ℚ)-μ = (T:ℚ)/(L:ℚ) := by dsimp [T,μ]; push_cast; field_simp
+  have hg : g = (K:ℚ)/(L:ℚ)^3 := by
+    dsimp only [g,μ,K]
+    push_cast
+    field_simp
+  have he : α = Rat.divInt N D := by
+    dsimp only [α, β, R]
+    rw [Rat.divInt_eq_div,hg,hv,ht]
+    dsimp only [μ,D,N]
+    push_cast
+    field_simp
+    ring
+  exact pell_discriminant_nonsquare_of_fraction hp h13 α N D he hD hN
+
+private theorem clipped_moments_of_count_third_mod_prime {p : ℕ} [Fact p.Prime]
+    (hp : 6 < p) (h : ℕ) (hh : 0 < h) (hhZ : (h:ZMod p)=0)
+    (hBZ : 3*(((2*h+2).choose h:ℕ):ZMod p)=1) :
+    let σ := clippedRectangle (h+1) (h-1)
+    3*(subdiagramCount σ:ZMod p) = -2 ∧
+      (rowBinomialMoment σ 1:ZMod p)= -2 ∧
+      (rowBinomialMoment σ 2:ZMod p)= -1 ∧
+      (rowBinomialMoment σ 3:ZMod p)=0 := by
+  intro σ
+  let B := (2*h+2).choose h
+  have nz (k : ℕ) (h₀ : 0 < k) (h₁ : k < p) : (k:ZMod p) ≠ 0 :=
+    fun e => h₁.not_ge (Nat.le_of_dvd h₀ ((ZMod.natCast_eq_zero_iff _ _).mp e))
+  have h2 : (2:ZMod p) ≠ 0 := nz 2 (by decide) (by omega)
+  have h3 : (3:ZMod p) ≠ 0 := nz 3 (by decide) (by omega)
+  have h6 : (6:ZMod p) ≠ 0 := nz 6 (by decide) hp
+  obtain ⟨hL,hS,hV,hG⟩ := clipped_height_plus_two_moment_ratios h hh
+  change (subdiagramCount σ:ℚ) = (B:ℚ)-1 at hL
+  change (rowBinomialMoment σ 1:ℚ) = B*h*(h+2)/(h+1)-(h+2) at hS
+  change (rowBinomialMoment σ 2:ℚ) = (B*h*(h+1)-(h+2)*(h+1))/2 at hV
+  change (rowBinomialMoment σ 3:ℚ) =
+    (B*h^2*(h+1)*(h+2)/(h+3)-(h+2)*(h+1)*h)/6 at hG
+  have hLi : (subdiagramCount σ:ℤ) = (B:ℤ)-1 := by exact_mod_cast hL
+  have hSi : ((rowBinomialMoment σ 1:ℤ)+(h+2))*(h+1) = (B:ℤ)*h*(h+2) := by
+    have e : ((rowBinomialMoment σ 1:ℚ)+(h+2))*(h+1) = (B:ℚ)*h*(h+2) := by
+      rw [hS]
+      field_simp
+      ring
+    exact_mod_cast e
+  have hVi : 2*(rowBinomialMoment σ 2:ℤ) = B*h*(h+1)-(h+2)*(h+1) := by
+    have e : 2*(rowBinomialMoment σ 2:ℚ) = B*h*(h+1)-(h+2)*(h+1) := by linarith only [hV]
+    exact_mod_cast e
+  have hGi : (6*(rowBinomialMoment σ 3:ℤ)+(h+2)*(h+1)*h)*(h+3) =
+      B*(h:ℤ)^2*(h+1)*(h+2) := by
+    have e : (6*(rowBinomialMoment σ 3:ℚ)+(h+2)*(h+1)*h)*(h+3) =
+        B*(h:ℚ)^2*(h+1)*(h+2) := by
+      rw [hG]
+      field_simp
+      ring
+    exact_mod_cast e
+  have hLz := congrArg (fun u : ℤ => (u:ZMod p)) hLi
+  have hSz := congrArg (fun u : ℤ => (u:ZMod p)) hSi
+  have hVz := congrArg (fun u : ℤ => (u:ZMod p)) hVi
+  have hGz := congrArg (fun u : ℤ => (u:ZMod p)) hGi
+  push_cast at hLz hSz hVz hGz
+  change (3:ZMod p)*(B:ZMod p)=1 at hBZ
+  refine ⟨by linear_combination 3*hLz+hBZ,?_,?_,?_⟩
+  · simp only [hhZ, zero_add, mul_zero, zero_mul, mul_one] at hSz
+    linear_combination hSz
+  · simp only [hhZ, zero_add, mul_zero, zero_sub, mul_one] at hVz
+    apply mul_left_cancel₀ h2
+    linear_combination hVz
+  · simp only [hhZ, zero_add, mul_zero, zero_mul, add_zero, zero_pow (by decide : 2 ≠ 0)] at hGz
+    exact ((mul_eq_zero.mp hGz).resolve_right h3 |> mul_eq_zero.mp).resolve_left h6
+
+/-- Every rational residue has infinitely many matching tails above a common
+clipped core of arbitrarily large height. Their periods can avoid any finite
+set of primes, including the prime divisors of the denominator. -/
+theorem exists_large_clipped_height_rational_residue_tails
+    (d P H : ℕ) (hd : 0 < d) (hP : 0 < P) (z : ℤ) :
+    ∃ h : ℕ, 3 ≤ h ∧ H < h ∧
+      {τ : YoungDiagram | dropFirstRow (dropFirstRow τ) = clippedRectangle (h+1) (h-1) ∧
+        subdiagramCount τ ≡ 1 [MOD P] ∧
+        (d:ℤ)*(tailBase τ:ℤ) ≡ z [ZMOD (subdiagramCount τ:ℤ)]}.Infinite := by
+  let r := -z
+  let R : ℚ := (r:ℚ)/d
+  have hdQ : (d:ℚ) ≠ 0 := by exact_mod_cast hd.ne'
+  obtain ⟨p,hpbig,hp,h13⟩ := exists_prime_nonsquare_thirteen_above (max d 6)
+  let : Fact p.Prime := ⟨hp⟩
+  have hp6 : 6 < p := by omega
+  have hdZ : ((d:ℤ):ZMod p) ≠ 0 := by
+    rw [Int.cast_natCast]
+    exact fun he => (show d<p by omega).not_ge
+      (Nat.le_of_dvd hd ((ZMod.natCast_eq_zero_iff _ _).mp he))
+  obtain ⟨M,hM⟩ := exists_nat_gt (-4*R)
+  obtain ⟨h,hh,hhd,hBd⟩ := exists_clipped_height_with_third_count hp6 (max (max H 3) M)
+  have hh3 : 3 ≤ h := by omega
+  have hH : H < h := by omega
+  let σ := clippedRectangle (h+1) (h-1)
+  let B : ℚ := (2*h+2:ℕ).choose h
+  let L : ℚ := subdiagramCount σ
+  let S : ℚ := rowBinomialMoment σ 1
+  let V : ℚ := rowBinomialMoment σ 2
+  let G : ℚ := rowBinomialMoment σ 3
+  let μ := S/L
+  let v := (2*V+S)/L-μ^2
+  let g := (6*G+6*V+S)/L-3*μ*(2*V+S)/L+2*μ^3
+  let β := μ-1+(g-6*R/L)/(3*v)
+  let F₀ : ℤ := ((subdiagramCount σ:ℤ)*h-rowBinomialMoment σ 1)*
+      ((h+1).choose 2:ℕ)-(subdiagramCount σ:ℤ)*(h.choose 3:ℕ)+rowBinomialMoment σ 3
+  let J : ℤ := (d:ℤ)*F₀-r
+  let j : ℚ := (J:ℚ)/d
+  let α := (j-β)/((h:ℚ)-μ)
+  have hBQ : 32 ≤ B := by dsimp only [B]; exact_mod_cast clippedPell_rectangle_count_ge h hh3
+  have hhBQ : (h:ℚ) ≤ B := by
+    dsimp only [B]
+    exact_mod_cast
+      (show h ≤ (2*h+2).choose h from
+        (show h ≤ (h+1).choose h by rw [Nat.choose_succ_self_right]; omega).trans
+          (Nat.choose_le_choose _ (by omega)))
+  have hR : -B/4 ≤ R := by
+    have hm : (M:ℚ) ≤ h := by exact_mod_cast (show M ≤ h by omega)
+    linarith only [hM,hm,hhBQ]
+  obtain ⟨hL,hS,hV,hG⟩ := clipped_height_plus_two_moment_ratios h (by omega)
+  change L=B-1 at hL
+  change S=B*h*(h+2)/(h+1)-(h+2) at hS
+  change V=(B*h*(h+1)-(h+2)*(h+1))/2 at hV
+  change G=(B*h^2*(h+1)*(h+2)/(h+3)-(h+2)*(h+1)*h)/6 at hG
+  have hhQ : (3:ℚ) ≤ h := by exact_mod_cast hh3
+  have hc := clipped_twoRow_signed_seed (h:ℚ) B hhQ hBQ R hR
+  dsimp only at hc
+  have hF₀ : (F₀:ℚ) = (h:ℚ)-(h:ℚ)*B/(h+3) := by
+    have hraw := twoRowMomentPolynomial_raw L S V G ((h:ℚ)+1) h (by rw [hL]; linarith)
+    rw [hL,hS,hV,hG] at hraw
+    dsimp only at hraw
+    rw [hc.2.1] at hraw
+    dsimp only [F₀]
+    push_cast
+    rw [cast_choose_two,cast_choose_three]
+    push_cast
+    change ((L*(h:ℚ)-S)*(((h:ℚ)+1)*((h:ℚ)+1-1)/2) -
+        L*((h:ℚ)*((h:ℚ)-1)*((h:ℚ)-2)/6)+G) = _
+    rw [hL,hS,hG]
+    linear_combination -hraw
+  have hj : j = (h:ℚ)-(h:ℚ)*B/(h+3)-R := by
+    dsimp only [j,J,R]
+    push_cast
+    rw [hF₀]
+    field_simp
+  have hFz : (F₀:ZMod p) = 0 := by
+    have heQ : ((F₀:ℚ)-(h:ℚ))*((h:ℚ)+3) =
+        -(h:ℚ)*((2*h+2).choose h:ℕ) := by
+      rw [hF₀]
+      dsimp only [B]
+      field_simp
+      ring
+    have he : (F₀-(h:ℤ))*((h:ℤ)+3) = -(h:ℤ)*((2*h+2).choose h:ℕ) := by exact_mod_cast heQ
+    have heZ := congrArg (fun u : ℤ => (u:ZMod p)) he
+    push_cast at heZ
+    simp only [hhd, sub_zero,zero_add, neg_zero,zero_mul] at heZ
+    exact (mul_eq_zero.mp heZ).resolve_right (by
+      change ((3:ℕ):ZMod p) ≠ 0
+      exact fun he => (show 3<p by omega).not_ge
+        (Nat.le_of_dvd (by decide) ((ZMod.natCast_eq_zero_iff _ _).mp he)))
+  have hJz : (J:ZMod p)= -(r:ZMod p) := by
+    dsimp only [J]
+    push_cast
+    simp only [hFz,mul_zero,zero_sub]
+  obtain ⟨hLm,hSm,hVm,hGm⟩ := clipped_moments_of_count_third_mod_prime hp6 h (by omega) hhd hBd
+  have had : ¬ IsSquare (twoRowPellDiscriminant α) := by
+    simpa only [α,β,μ,v,g,L,S,V,G,j,R,Int.cast_natCast] using
+      signed_slope_nonsquare_of_moment_residues hp6 h13 (subdiagramCount σ) (rowBinomialMoment σ 1)
+        (rowBinomialMoment σ 2) (rowBinomialMoment σ 3) h J r d
+        (by push_cast; exact hLm) (by push_cast; exact hSm) (by push_cast; exact hVm)
+        (by push_cast; exact hGm) (by push_cast; exact hhd) hJz hdZ
+  have spec : twoRowCountPolynomial L μ v ((h:ℚ)+1) h = 1 ∧
+      twoRowMomentPolynomial L μ v g ((h:ℚ)+1) h = (h:ℚ)-(h:ℚ)*B/(h+3) ∧
+      2 ≤ α ∧ 1/12 < α*v ∧ L*(g+3*(μ-1)*v-3*β*v)=6*R ∧
+      (h:ℚ)-μ ≠ 0 ∧ j=α*((h:ℚ)-μ)+β ∧ (0:ℚ) < ((h:ℚ)+1)-1/2-j := by
+    dsimp only [α,β,μ,v,g]
+    rw [hL,hS,hV,hG,hj]
+    exact hc
+  obtain ⟨hC,hF,ha,hv,he,ht,hj',hz⟩ := spec
+  refine ⟨h,hh3,hH,?_⟩
+  intro hfin
+  obtain ⟨M',hM'⟩ := (hfin.image (fun τ => τ.rowLen 0)).bddAbove
+  obtain ⟨τ,hwidth,hbelow,hmod,hmatch⟩ :=
+    exists_scaled_residue_tail_of_unit_pell_seed σ d P (M'+1) hd hP r ((h:ℤ)+1) h J α β
+      ha had hv he (by simpa only [Int.cast_natCast] using ht)
+      (by simpa only [Int.cast_natCast] using hj')
+      (by simpa only [Int.cast_add,Int.cast_one,Int.cast_natCast] using hz)
+      (by simpa only [Int.cast_add,Int.cast_one,Int.cast_natCast] using hC)
+      (by push_cast; change twoRowMomentPolynomial L μ v g ((h:ℚ)+1) h - j=R; rw [hF,hj]; ring)
+  have hn : -r=z := neg_neg z
+  have hm := hM' (Set.mem_image_of_mem (fun τ : YoungDiagram => τ.rowLen 0)
+    (show τ ∈ {t : YoungDiagram | dropFirstRow (dropFirstRow t) = σ ∧
+      subdiagramCount t ≡ 1 [MOD P] ∧ (d:ℤ)*(tailBase t:ℤ) ≡ z [ZMOD (subdiagramCount t:ℤ)]}
+      from ⟨hbelow,hmod,hn ▸ hmatch⟩))
+  change τ.rowLen 0 ≤ M' at hm
+  omega
+
+open Filter in
+private theorem tendsto_exact_rank_fiber_of_eventual_tail_matches {ι : Type*}
+    {l : Filter ι} {f : ι → ℕ} {h : ℕ} (hh : 3 ≤ h) (hf : Tendsto f l atTop)
+    {S : Set YoungDiagram} (hS : S.Infinite)
+    (hshape : ∀ τ ∈ S, dropFirstRow (dropFirstRow τ) = clippedRectangle (h+1) (h-1))
+    (hmatch : ∀ τ ∈ S, ∀ᶠ i in l, tailMatches τ (f i)) :
+    Tendsto (fun i => Set.ncard {ν : YoungDiagram |
+      subdiagramCount ν = f i ∧ durfeeRank ν = h+2}) l atTop := by
+  classical
+  apply tendsto_atTop.mpr
+  intro K
+  obtain ⟨T,hT,hK⟩ := hS.exists_subset_card_eq K
+  have hb : ∀ᶠ i in l, T.sup tailBase ≤ f i := (tendsto_atTop.mp hf) _
+  have hm : ∀ᶠ i in l, ∀ τ ∈ T, tailMatches τ (f i) :=
+    (eventually_all_finset T).mpr fun τ hτ => hmatch τ (hT hτ)
+  filter_upwards [hb,hm] with i hi hmi
+  let F := {ν : YoungDiagram | subdiagramCount ν = f i ∧ durfeeRank ν = h+2}
+  let φ (τ : (T : Set YoungDiagram)) : F :=
+    ⟨extendTail (f i) τ.val,by
+      refine ⟨extendTail_count ((Finset.le_sup (f := tailBase) τ.property).trans hi)
+        (hmi τ.val τ.property),?_⟩
+      apply durfeeRank_of_three_rows_over_clipped_height hh
+      simpa only [extendTail,dropFirstRow_prependRow] using hshape τ.val (hT τ.property)⟩
+  let : Finite F := ((subdiagramCount_fiber_finite (f i)).subset fun ν (hν : ν ∈ F) => hν.1).to_subtype
+  have hφ : Function.Injective φ := fun τ υ he => Subtype.ext (by
+    simpa only [φ,extendTail,dropFirstRow_prependRow] using
+      congrArg (fun v : F => dropFirstRow v.val) he)
+  simpa only [F,Nat.card_coe_set_eq,Set.ncard_coe_finset,hK] using Nat.card_le_card_of_injective φ hφ
+
+/-- A compatible profile with a fixed rational residue outside a finite set
+of primes matches infinitely many tails, for every positive denominator. -/
+theorem infinite_profile_matches_of_rational_away_finite_primes
+    (R : ResidueProfile) (d P : ℕ) (z : ℤ) (hd : 0 < d) (hP : 0 < P)
+    (ha : ∀ m : ℕ, 0 < m → m.Coprime (d*P) →
+      (d:ℤ)*(R.value m:ℤ) ≡ z [ZMOD (m:ℤ)]) :
+    {τ : YoungDiagram | profileMatches R τ}.Infinite := by
+  obtain ⟨h,_,_,hS⟩ :=
+    exists_large_clipped_height_rational_residue_tails d (d*P) 0 hd (Nat.mul_pos hd hP) z
+  apply hS.mono
+  intro τ hτ
+  have hc : (subdiagramCount τ).Coprime (d*P) :=
+    Nat.coprime_of_mul_modEq_one 1 (by simpa only [Nat.mul_one] using hτ.2.1)
+  exact profileMatches_of_scaled_modEq R (Nat.coprime_mul_iff_right.mp hc).1
+    hτ.2.2 (ha _ (count_pos τ) hc)
+
+open Filter in
+/-- Along a growing sequence agreeing with a fixed rational away from a
+finite set of primes, the multiplicity diverges at arbitrarily high fixed
+exact Durfee ranks. The denominator may have arbitrary prime divisors. -/
+theorem exists_high_exact_rank_fiber_of_rational_away_finite_primes {ι : Type*}
+    {l : Filter ι} {f : ι → ℕ} (d P H : ℕ) (z : ℤ)
+    (hd : 0 < d) (hP : 0 < P) (hf : Tendsto f l atTop)
+    (ha : ∀ m : ℕ, 0 < m → m.Coprime (d*P) →
+      ∀ᶠ i in l, (d:ℤ)*(f i:ℤ) ≡ z [ZMOD (m:ℤ)]) :
+    ∃ k > H, Tendsto (fun i => Set.ncard {ν : YoungDiagram |
+      subdiagramCount ν = f i ∧ durfeeRank ν = k}) l atTop := by
+  obtain ⟨h,hh,hH,hS⟩ :=
+    exists_large_clipped_height_rational_residue_tails d (d*P) H hd (Nat.mul_pos hd hP) z
+  refine ⟨h+2,by omega,tendsto_exact_rank_fiber_of_eventual_tail_matches hh hf hS
+    (fun τ hτ => hτ.1) ?_⟩
+  intro τ hτ
+  have hc : (subdiagramCount τ).Coprime (d*P) :=
+    Nat.coprime_of_mul_modEq_one 1 (by simpa only [Nat.mul_one] using hτ.2.1)
+  filter_upwards [ha _ (count_pos τ) hc] with i hi
+  exact tailMatches_of_scaled_modEq (Nat.coprime_mul_iff_right.mp hc).1 hτ.2.2 hi
+
 open Filter in
 /-- Each rank of the form a positive power of three plus two has diverging
 multiplicity along sequences approaching a fixed negative integer away from
@@ -24763,37 +25295,17 @@ theorem tendsto_ternary_rank_fiber_of_negative_integer_away_finite_primes {ι : 
       ∀ᶠ i in l, m ∣ f i + R) :
     Tendsto (fun i => Set.ncard {ν : YoungDiagram |
       subdiagramCount ν = f i ∧ durfeeRank ν = 3^(k+1)+2}) l atTop := by
-  classical
   let h := (3:ℕ)^(k+1)
   have hh : 3 ≤ h := by dsimp [h]; rw [pow_succ]; exact Nat.le_mul_of_pos_left _ (by positivity)
-  apply tendsto_atTop.mpr
-  intro K
-  obtain ⟨T,hT,hK⟩ :=
-    (infinite_clipped_ternary_height_negative_residue_tails k R P hP).exists_subset_card_eq K
-  have hb : ∀ᶠ i in l, T.sup tailBase ≤ f i := (tendsto_atTop.mp hf) _
-  have hm : ∀ᶠ i in l, ∀ τ ∈ T, subdiagramCount τ ∣ f i + R := by
-    apply (eventually_all_finset T).mpr
-    intro τ hτ
-    have hmod := (hT hτ).2.1
-    have hc : (subdiagramCount τ).Coprime P := Nat.coprime_of_mul_modEq_one 1
-      (by simpa only [Nat.mul_one] using hmod)
-    exact ha _ (count_pos τ) hc
-  filter_upwards [hb,hm] with i hi hmi
-  let F := {ν : YoungDiagram | subdiagramCount ν = f i ∧ durfeeRank ν = h+2}
-  let φ (τ : (T : Set YoungDiagram)) : F :=
-    ⟨extendTail (f i) τ.val,by
-      have hτ := hT τ.property
-      have hmatch : tailMatches τ.val (f i) :=
-        Nat.ModEq.add_right_cancel' R
-          ((Nat.modEq_zero_iff_dvd.mpr hτ.2.2).trans (Nat.modEq_zero_iff_dvd.mpr (hmi _ τ.property)).symm)
-      refine ⟨extendTail_count ((Finset.le_sup (f := tailBase) τ.property).trans hi) hmatch,?_⟩
-      apply durfeeRank_of_three_rows_over_clipped_height hh
-      simpa only [extendTail,dropFirstRow_prependRow] using hτ.1⟩
-  let : Finite F := ((subdiagramCount_fiber_finite (f i)).subset fun ν (hν : ν ∈ F) => hν.1).to_subtype
-  have hφ : Function.Injective φ := fun τ υ he => Subtype.ext (by
-    simpa only [φ,extendTail,dropFirstRow_prependRow] using
-      congrArg (fun v : F => dropFirstRow v.val) he)
-  simpa only [F,h,Nat.card_coe_set_eq,Set.ncard_coe_finset,hK] using Nat.card_le_card_of_injective φ hφ
+  apply tendsto_exact_rank_fiber_of_eventual_tail_matches hh hf
+    (infinite_clipped_ternary_height_negative_residue_tails k R P hP) (fun τ hτ => hτ.1)
+  intro τ hτ
+  have hc : (subdiagramCount τ).Coprime P :=
+    Nat.coprime_of_mul_modEq_one 1 (by simpa only [Nat.mul_one] using hτ.2.1)
+  filter_upwards [ha _ (count_pos τ) hc] with i hi
+  exact Nat.ModEq.add_right_cancel' R
+    ((Nat.modEq_zero_iff_dvd.mpr hτ.2.2).trans (Nat.modEq_zero_iff_dvd.mpr hi).symm)
+
 
 /-- The five-by-three clipped core supplies the first ternary-height family. -/
 theorem infinite_clipped_rank_five_negative_residue_tails (R P : ℕ) (hP : 0 < P) :
