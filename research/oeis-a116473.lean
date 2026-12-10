@@ -23,6 +23,7 @@ import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Analysis.PSeries
 import Mathlib.Data.Nat.ChineseRemainder
+import Mathlib.Data.Nat.Pairing
 import Mathlib.Topology.Algebra.InfiniteSum.Real
 import Mathlib.Algebra.GCDMonoid.Finset
 import Mathlib.Data.Nat.Choose.Dvd
@@ -12481,12 +12482,10 @@ private theorem profile_agreesAt_false_of_lt_difference (R : ResidueProfile) (a 
   rw [Int.emod_eq_of_lt h₀.le h₁] at hh
   omega
 
-private theorem sparse_profile_avoids_large_primes (R : ResidueProfile)
-    (a : ℕ) (ha : 0 < a) (z : ℤ) {p : ℕ} (_hp : p.Prime)
-    (hR : ∀ k, R.value (p ^ (2 ^ k)) = sparseDigitPrefix p k)
+private theorem sqrt_residue_avoids_large_prime (R : ResidueProfile)
+    (a : ℕ) (ha : 0 < a) (z : ℤ) {p : ℕ}
+    (hs : R.value p = p.sqrt)
     (hlarge : (a + z.natAbs + 2)^2 < p) : ¬ R.agreesAt a z p := by
-  have hs : R.value p = p.sqrt := by
-    simpa only [pow_zero, pow_one, sparseDigitPrefix] using hR 0
   have hlow : a + z.natAbs + 2 ≤ p.sqrt := Nat.le_sqrt'.mpr hlarge.le
   have hsquare : p.sqrt * p.sqrt ≤ p := Nat.sqrt_le p
   have hza : -(z.natAbs : ℤ) ≤ z ∧ z ≤ (z.natAbs : ℤ) := by
@@ -12591,7 +12590,8 @@ theorem exists_profile_with_finite_rational_agreement :
   obtain ⟨R, hR⟩ := exists_profile_with_sparse_prime_digits
   refine ⟨R, fun a z ha => ?_⟩
   exact finite_agreement_of_prime_avoidance R a ((a + z.natAbs + 2)^2) z
-    (fun _ hp h => sparse_profile_avoids_large_primes R a ha z hp (hR _ hp) h)
+    (fun p hp h => sqrt_residue_avoids_large_prime R a ha z
+      (by simpa only [pow_zero,pow_one,sparseDigitPrefix] using hR p hp 0) h)
     (fun _ hp => sparse_profile_avoids_a_power R a ha z hp (hR _ hp))
 
 end FiniteRationalAgreement
@@ -12717,7 +12717,8 @@ theorem exists_dyadic_profile_with_infinite_matches_and_finite_rational_agreemen
     · intro p hp hpB
       have hB : 2 ≤ B :=
         (by decide : 2 ≤ (2:ℕ)^2).trans (Nat.pow_le_pow_left (by omega : 2 ≤ a+z.natAbs+2) 2)
-      exact sparse_profile_avoids_large_primes R a ha z hp (hodd p hp (by omega)) hpB
+      exact sqrt_residue_avoids_large_prime R a ha z
+        (by simpa only [pow_zero,pow_one,sparseDigitPrefix] using hodd p hp (by omega) 0) hpB
     · intro p hp
       by_cases hp2 : p = 2
       · subst p
@@ -26315,6 +26316,280 @@ theorem infinite_high_rank_zero_tails_with_exact_two_valuation (k H : ℕ) :
   rw [pow_succ] at hle
   have hp : (0:ℕ)<2^k := by positivity
   omega
+
+
+private theorem exists_sparse_extension_at_primes (e r : ℕ → ℕ)
+    (hr : ∀ p : ℕ, p.Prime → r p < p^e p) :
+    ∃ R : ResidueProfile, ∀ p : ℕ, p.Prime →
+      R.value (p^e p) = r p ∧
+      (e p = 0 → R.value p = p.sqrt) ∧
+      ∀ (a : ℕ) (z : ℤ), 0 < a → ∃ s : ℕ, ¬ R.agreesAt a z (p^s) := by
+  let E (p k : ℕ) := e p + 2^k
+  let v (p k : ℕ) := r p + p^e p * sparseDigitPrefix p k
+  have hbound (p : ℕ) (hp : p.Prime) (k : ℕ) : v p k < p^E p k := by
+    dsimp only [v,E]
+    rw [pow_add]
+    have hc := Nat.mul_le_mul_left (p^e p)
+      (Nat.succ_le_of_lt (sparseDigitPrefix_lt p k hp.one_lt))
+    rw [Nat.succ_eq_add_one,Nat.mul_add,Nat.mul_one] at hc
+    have h := hr p hp
+    omega
+  have hmod (p : ℕ) (_hp : p.Prime) (i j : ℕ) (hij : i ≤ j) :
+      v p j ≡ v p i [MOD p^E p i] := by
+    dsimp only [v,E]
+    rw [pow_add]
+    exact (Nat.ModEq.mul_left' (p^e p) (sparseDigitPrefix_modEq p hij)).add_left (r p)
+  obtain ⟨R,hR⟩ := exists_profile_of_prime_chains E v
+    (fun _ _ _ _ h => Nat.add_le_add_left (Nat.pow_le_pow_right (by decide) h) _)
+    hbound (fun p hp _ _ h => hmod p hp _ _ h)
+  obtain ⟨R₀,hR₀⟩ := exists_profile_with_sparse_prime_digits
+  refine ⟨R,fun p hp => ?_⟩
+  have hp0 (k : ℕ) : 0 < p^k := pow_pos hp.pos _
+  have hbase : R.value (p^e p) = r p := by
+    have hm := R.compatible (hp0 (E p 0)) (hp0 (e p)) (Nat.pow_dvd_pow p (by dsimp [E]; omega))
+    rw [hR p hp 0] at hm
+    exact (by simp [v,Nat.add_mod,Nat.mod_eq_of_lt (hr p hp)] :
+      v p 0 % p^e p = r p).symm.trans hm |>.symm
+  refine ⟨hbase, ?_, ?_⟩
+  · intro he
+    have hz : r p = 0 := by simpa [he] using hr p hp
+    simpa [E,v,he,hz,sparseDigitPrefix] using hR p hp 0
+  · intro a z ha
+    let a' := a*p^e p
+    let z' := z-(a:ℤ)*r p
+    have ha' : 0 < a' := Nat.mul_pos ha (hp0 _)
+    obtain ⟨s,hs⟩ := sparse_profile_avoids_a_power R₀ a' ha' z' hp (hR₀ p hp)
+    let k := s
+    have hk : s ≤ 2^k := (Nat.lt_pow_self (by decide : 1<2)).le
+    refine ⟨E p k,fun he => hs ?_⟩
+    apply profile_agreesAt_of_dvd R₀ (hp0 (2^k)) (hp0 s) (Nat.pow_dvd_pow _ hk)
+    unfold ResidueProfile.agreesAt at he
+    have hm := Int.ModEq.of_dvd
+      (Int.natCast_dvd_natCast.mpr (Nat.pow_dvd_pow p (by dsimp [E]; omega : 2^k ≤ E p k))) he
+    unfold ResidueProfile.agreesAt
+    rw [hR p hp k] at hm
+    rw [hR₀ p hp k]
+    have hz := hm.sub_right ((a:ℤ)*r p)
+    dsimp only [v] at hz
+    push_cast at hz ⊢
+    change ((a:ℤ)*(p:ℤ)^e p)*(sparseDigitPrefix p k:ℤ) ≡
+      z-(a:ℤ)*r p [ZMOD ((p:ℤ)^ (2^k))]
+    convert hz using 1
+    ring
+
+private theorem exists_rank_scheduled_disjoint_tails (level : ℕ → ℕ) :
+    ∃ τ : ℕ → YoungDiagram, Function.Injective τ ∧
+      (∀ i j : ℕ, i ≠ j → (subdiagramCount (τ i)).Coprime (subdiagramCount (τ j))) ∧
+      ∀ i : ℕ,
+        dropFirstRow (dropFirstRow (τ i)) = clippedRectangle (3^(level i+1)+1) (3^(level i+1)-1) ∧
+        profileMatches (integerResidueProfile (-((i:ℤ)+1))) (τ i) ∧
+        ∀ p : ℕ, p.Prime → p ∣ subdiagramCount (τ i) → (i+2)^3 < p := by
+  classical
+  have chooseTail (i m : ℕ) : ∃ τ : YoungDiagram, 1 < subdiagramCount τ ∧
+      dropFirstRow (dropFirstRow τ) = clippedRectangle (3^(level i+1)+1) (3^(level i+1)-1) ∧
+      profileMatches (integerResidueProfile (-((i:ℤ)+1))) τ ∧
+      (subdiagramCount τ).Coprime (max 1 m * ((i+2)^3).factorial) := by
+    let P := max 1 m * ((i+2)^3).factorial
+    have hP : 0 < P := Nat.mul_pos (lt_of_lt_of_le Nat.zero_lt_one (le_max_left _ _))
+      (Nat.factorial_pos _)
+    let S := {τ : YoungDiagram |
+      dropFirstRow (dropFirstRow τ) = clippedRectangle (3^(level i+1)+1) (3^(level i+1)-1) ∧
+      subdiagramCount τ ≡ 1 [MOD P] ∧ subdiagramCount τ ∣ tailBase τ+(i+1)}
+    have hs : S.Infinite := infinite_clipped_ternary_height_negative_residue_tails (level i) (i+1) P hP
+    obtain ⟨τ,hτ,hq⟩ : ∃ τ ∈ S, 1 < subdiagramCount τ := by
+      by_contra! hn
+      exact hs ((subdiagramCount_fiber_finite 1).subset fun τ hτ =>
+        Nat.le_antisymm (hn τ hτ) (count_pos τ))
+    refine ⟨τ,hq,hτ.1,?_,coprime_of_modEq_right hτ.2.1 (Nat.coprime_one_left _)⟩
+    apply (profileMatches_integer_iff _ _).mpr
+    apply Int.modEq_iff_dvd.mpr
+    have hd : (subdiagramCount τ:ℤ) ∣ (tailBase τ:ℤ)+(i:ℤ)+1 := by
+      exact_mod_cast (by simpa only [add_assoc] using hτ.2.2 : subdiagramCount τ ∣ tailBase τ+i+1)
+    simpa only [show -((i:ℤ)+1)-(tailBase τ:ℤ) = -((tailBase τ:ℤ)+(i:ℤ)+1) by ring] using
+      Int.dvd_neg.mpr hd
+  choose pick hpick using chooseTail
+  let M : ℕ → ℕ := Nat.rec 1 (fun i m => m*subdiagramCount (pick i m))
+  let τ (i : ℕ) := pick i (M i)
+  let q (i : ℕ) := subdiagramCount (τ i)
+  have hnext (i : ℕ) : M (i+1)=M i*q i := rfl
+  have hm (i : ℕ) : 1 ≤ M i := by
+    induction i with
+    | zero => exact le_rfl
+    | succ i ih =>
+      rw [hnext]
+      exact le_trans (Nat.succ_le_of_lt (count_pos _)) (Nat.le_mul_of_pos_left _ (by omega))
+  have hdvd {i j : ℕ} (hij : i ≤ j) : M i ∣ M j := by
+    induction j, hij using Nat.le_induction with
+    | base => exact dvd_refl _
+    | succ j hj ih =>
+      rw [hnext]
+      exact ih.trans (dvd_mul_right _ _)
+  have hcop (i : ℕ) : (q i).Coprime (M i * ((i+2)^3).factorial) := by
+    simpa only [q,τ,max_eq_right (hm i)] using (hpick i (M i)).2.2.2
+  have hpair (i j : ℕ) (hij : i < j) : (q i).Coprime (q j) := by
+    have hdiv : q i ∣ M j := by
+      apply dvd_trans _ (hdvd (Nat.succ_le_of_lt hij))
+      rw [hnext]
+      exact dvd_mul_left _ _
+    exact ((hcop j).of_dvd_right (dvd_mul_right _ _)).of_dvd_right hdiv |>.symm
+  have hpair' (i j : ℕ) (hij : i ≠ j) : (q i).Coprime (q j) := by
+    rcases lt_or_gt_of_ne hij with h | h
+    · exact hpair i j h
+    · exact (hpair j i h).symm
+  refine ⟨τ,?_,hpair',fun i => ⟨(hpick i (M i)).2.1,(hpick i (M i)).2.2.1,?_⟩⟩
+  · intro i j h
+    by_contra! hij
+    have heq : q i=q j := congrArg subdiagramCount h
+    have h₁ := Nat.eq_one_of_dvd_coprimes (hpair' i j hij) (dvd_refl (q i)) (heq ▸ dvd_refl (q i))
+    exact (ne_of_gt (hpick i (M i)).1) h₁
+  · intro p hp hpd
+    by_contra! hlarge
+    have hf := Nat.dvd_factorial hp.pos hlarge
+    exact hp.ne_one (Nat.eq_one_of_dvd_coprimes ((hcop i).of_dvd_right (dvd_mul_left _ _)) hpd hf)
+
+private theorem modEq_of_factorization {a b m : ℕ} (hm : 0 < m)
+    (h : ∀ p ∈ m.primeFactors, a ≡ b [MOD p^m.factorization p]) : a ≡ b [MOD m] := by
+  have hm' : (∏ p ∈ m.primeFactors, p^m.factorization p) = m := by
+    have hf := Nat.prod_factorization_pow_eq_self hm.ne'
+    simpa only [Finsupp.prod, Nat.support_factorization] using hf
+  rw [← hm']
+  apply modEq_of_pairwise_coprime_product _ _ _ _ ?_ h
+  intro p hp q hq hpq
+  have hpp := Nat.prime_of_mem_primeFactors hp
+  have hqq := Nat.prime_of_mem_primeFactors hq
+  have hc : p.Coprime q := (Nat.coprime_primes hpp hqq).mpr hpq
+  exact (hc.pow_left _).pow_right _
+
+/-- A single compatible profile matches infinitely many tails at each ternary
+core height, while agreeing with every fixed fraction at only finitely many moduli. -/
+theorem exists_profile_with_high_rank_matches_and_finite_rational_agreement :
+    ∃ R : ResidueProfile,
+      (∀ k : ℕ, let h := 3^(k+1)
+        {τ : YoungDiagram | dropFirstRow (dropFirstRow τ) = clippedRectangle (h+1) (h-1) ∧
+          profileMatches R τ}.Infinite) ∧
+      ∀ (a : ℕ) (z : ℤ), 0 < a → {m : ℕ | 0 < m ∧ R.agreesAt a z m}.Finite := by
+  classical
+  obtain ⟨τ,hinj,hcop,hτ⟩ := exists_rank_scheduled_disjoint_tails (fun i => (Nat.unpair i).1)
+  let q (i : ℕ) := subdiagramCount (τ i)
+  let A (i : ℕ) := integerResidueProfile (-((i:ℤ)+1))
+  let e (p : ℕ) : ℕ := if h : ∃ i, p ∣ q i then (q (Nat.find h)).factorization p else 0
+  let r (p : ℕ) : ℕ := if h : ∃ i, p ∣ q i then (A (Nat.find h)).value (p^e p) else 0
+  have hr (p : ℕ) (hp : p.Prime) : r p < p^e p := by
+    dsimp only [r]
+    split
+    · exact (A _).value_lt _ (pow_pos hp.pos _)
+    · exact pow_pos hp.pos _
+  obtain ⟨R,hR⟩ := exists_sparse_extension_at_primes e r hr
+  have hslot (i p : ℕ) (hp : p.Prime) (hpi : p ∣ q i) :
+      e p = (q i).factorization p ∧ r p = (A i).value (p^e p) := by
+    have he : ∃ j, p ∣ q j := ⟨i,hpi⟩
+    have hi : Nat.find he = i := by
+      by_contra! hne
+      exact hp.ne_one (Nat.eq_one_of_dvd_coprimes (hcop _ _ hne) (Nat.find_spec he) hpi)
+    refine ⟨?_,?_⟩
+    · dsimp only [e]
+      rw [dif_pos he,hi]
+    · dsimp only [r]
+      rw [dif_pos he,hi]
+  have hmatch (i : ℕ) : profileMatches R (τ i) := by
+    have hq : 0 < q i := count_pos _
+    have heq : R.value (q i) = (A i).value (q i) := by
+      apply Nat.ModEq.eq_of_lt_of_lt _ (R.value_lt _ hq) ((A i).value_lt _ hq)
+      apply modEq_of_factorization hq
+      intro p hpm
+      have hp := Nat.prime_of_mem_primeFactors hpm
+      have hdiv := Nat.dvd_of_mem_primeFactors hpm
+      obtain ⟨he,hr'⟩ := hslot i p hp hdiv
+      have hpp : 0 < p^e p := pow_pos hp.pos _
+      have hD : p^e p ∣ q i := by
+        rw [he]
+        exact hp.pow_dvd_iff_le_factorization hq.ne' |>.mpr le_rfl
+      rw [← he]
+      apply (profile_value_modEq_of_dvd R hq hpp hD).trans
+      rw [(hR p hp).1,hr']
+      exact (profile_value_modEq_of_dvd (A i) hq hpp hD).symm
+    unfold profileMatches
+    rw [heq]
+    exact (hτ i).2.1
+  refine ⟨R, ?_,?_⟩
+  · intro k
+    dsimp only
+    let f (j : ℕ) := τ (Nat.pair k j)
+    have hf : Function.Injective f := by
+      intro a b he
+      have h := congrArg (fun n => (Nat.unpair n).2) (hinj he)
+      simpa only [Nat.unpair_pair] using h
+    apply (Set.infinite_range_of_injective hf).mono
+    rintro _ ⟨j,rfl⟩
+    refine ⟨?_,hmatch _⟩
+    simpa only [f,Nat.unpair_pair] using (hτ (Nat.pair k j)).1
+  · intro a z ha
+    let T := a+z.natAbs+2
+    let B := max (T^2) (∑ i ∈ Finset.range T, q i)
+    apply finite_agreement_of_prime_avoidance R a B z _ (fun p hp => (hR p hp).2.2 a z ha)
+    intro p hp hB
+    by_cases he : ∃ i, p ∣ q i
+    · obtain ⟨i,hpd⟩ := he
+      have hi : T ≤ i := by
+        by_contra! hi
+        have hiq : q i ≤ ∑ j ∈ Finset.range T, q j :=
+          Finset.single_le_sum (fun j _ => Nat.zero_le (q j)) (Finset.mem_range.mpr hi)
+        exact (not_le_of_gt hB) (((Nat.le_of_dvd (count_pos _) hpd).trans hiq).trans (le_max_right _ _))
+      obtain ⟨he,hr'⟩ := hslot i p hp hpd
+      have hepos : 0 < e p := by
+        rw [he]
+        exact hp.factorization_pos_of_dvd (count_pos (τ i)).ne' hpd
+      have hdiv : p ∣ p^e p := dvd_pow_self p hepos.ne'
+      have heq : R.value p = (A i).value p := by
+        have h₁ := R.compatible (pow_pos hp.pos _) hp.pos hdiv
+        have h₂ := (A i).compatible (pow_pos hp.pos _) hp.pos hdiv
+        rw [(hR p hp).1,hr'] at h₁
+        exact h₁.symm.trans h₂
+      have hneg : ((A i).value p:ℤ) ≡ -((i:ℤ)+1) [ZMOD (p:ℤ)] := by
+        have hp' : (p:ℤ) ≠ 0 := by exact_mod_cast hp.ne_zero
+        dsimp only [A,integerResidueProfile]
+        rw [Int.toNat_of_nonneg (Int.emod_nonneg _ hp'),Int.ModEq,Int.emod_emod]
+      intro hm
+      unfold ResidueProfile.agreesAt at hm
+      rw [heq] at hm
+      have hz : (p:ℤ) ∣ (a:ℤ)*((i:ℤ)+1)+z := by
+        simpa only [show z-(a:ℤ)*(-((i:ℤ)+1)) = (a:ℤ)*((i:ℤ)+1)+z by ring] using
+          Int.modEq_iff_dvd.mp ((hneg.mul_left (a:ℤ)).symm.trans hm)
+      have hA : (a:ℤ) ≤ i := by exact_mod_cast (show a ≤ i by dsimp [T] at hi; omega)
+      have hZ : (z.natAbs:ℤ) ≤ i := by exact_mod_cast (show z.natAbs ≤ i by dsimp [T] at hi; omega)
+      have hzlo : -(z.natAbs:ℤ) ≤ z := by rw [Int.natCast_natAbs]; exact neg_abs_le _
+      have hzhi : z ≤ (z.natAbs:ℤ) := by rw [Int.natCast_natAbs]; exact le_abs_self _
+      have haI : (1:ℤ) ≤ a := by exact_mod_cast ha
+      have hiI : 0 ≤ (i:ℤ) := by positivity
+      have hlo : 0 < (a:ℤ)*((i:ℤ)+1)+z := by
+        have hp := mul_le_mul_of_nonneg_right haI (show (0:ℤ) ≤ (i:ℤ)+1 by positivity)
+        nlinarith only [hp,hZ,hzlo]
+      have hup : (a:ℤ)*((i:ℤ)+1)+z ≤ ((i:ℤ)+2)^3 := by
+        have hp := mul_le_mul_of_nonneg_right hA (show (0:ℤ) ≤ (i:ℤ)+1 by positivity)
+        have hsq : ((i:ℤ)+2)^2 ≤ ((i:ℤ)+2)^3 := by
+          exact pow_le_pow_right₀ (by omega) (by decide)
+        nlinarith only [hp,hZ,hzhi,hiI,hsq]
+      have hlt : ((i:ℤ)+2)^3 < (p:ℤ) := by exact_mod_cast (hτ i).2.2 p hp hpd
+      exact (not_le_of_gt (hup.trans_lt hlt)) (Int.le_of_dvd hlo hz)
+    · have h0 : e p = 0 := dif_neg he
+      exact sqrt_residue_avoids_large_prime R a ha z ((hR p hp).2.1 h0)
+        ((le_max_left _ _).trans_lt hB)
+
+open Filter in
+/-- Along every sequence tending to infinity through the constructed compatible
+profile, the exact-rank multiplicities grow for all ternary core heights. -/
+theorem exists_finite_rational_agreement_profile_with_all_ternary_rank_growth :
+    ∃ R : ResidueProfile,
+      (∀ (a : ℕ) (z : ℤ), 0 < a → {m : ℕ | 0 < m ∧ R.agreesAt a z m}.Finite) ∧
+      ∀ (f : ℕ → ℕ), Tendsto f atTop atTop →
+        (∀ m : ℕ, 0 < m → ∀ᶠ i in atTop, f i % m = R.value m) →
+        ∀ k : ℕ, Tendsto (fun i => Set.ncard {ν : YoungDiagram |
+          subdiagramCount ν = f i ∧ durfeeRank ν = 3^(k+1)+2}) atTop atTop := by
+  obtain ⟨R,hR,hfinite⟩ := exists_profile_with_high_rank_matches_and_finite_rational_agreement
+  refine ⟨R,hfinite,fun f hf hc k => ?_⟩
+  have hh : 3 ≤ (3:ℕ)^(k+1) := by rw [pow_succ]; exact Nat.le_mul_of_pos_left _ (by positivity)
+  exact tendsto_exact_rank_fiber_of_eventual_tail_matches hh hf (hR k) (fun _ hτ => hτ.1)
+    (fun τ hτ => (hc _ (count_pos τ)).mono fun i hi => hτ.2.trans hi.symm)
 
 end HighRankPell
 
