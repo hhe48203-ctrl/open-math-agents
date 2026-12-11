@@ -26596,6 +26596,23 @@ end HighRankPell
 
 section SmallPrimeResidues
 
+private theorem exists_large_unit_divisor_of_prime_block {D B : ℕ}
+    (hD : 0 < D) (P : Finset ℕ)
+    (hP : ∀ p ∈ P, p.Prime ∧ B < p ∧ p.Coprime D)
+    (hcard : D.totient ≤ P.card) :
+    ∃ q : ℕ, 1 < q ∧ B < q ∧ q ∣ ∏ p ∈ P, p ∧ q ≡ 1 [MOD D] := by
+  obtain ⟨q,hq,hdiv,hmod⟩ := exists_nontrivial_unit_divisor_of_prime_block hD P
+    (fun p hp => ⟨(hP p hp).1,(hP p hp).2.2⟩) hcard
+  let Q := ∏ p ∈ P, p
+  have hQ : 0 < Q := Finset.prod_pos fun p hp => (hP p hp).1.pos
+  have hpmin : q.minFac.Prime := Nat.minFac_prime (ne_of_gt hq)
+  have hmin : q.minFac ∈ P := by
+    have hfac : Q.primeFactors = P := Nat.primeFactors_prod (fun p hp => (hP p hp).1)
+    rw [← hfac]
+    exact Nat.mem_primeFactors.mpr ⟨hpmin,(Nat.minFac_dvd q).trans hdiv,hQ.ne'⟩
+  exact ⟨q,hq,(hP _ hmin).2.1.trans_le (Nat.minFac_le (by omega)),hdiv,hmod⟩
+
+
 private theorem exists_large_match_of_equal_prime_residues (R : ResidueProfile) {B r : ℕ}
     (hr : 0 < r) (P : Finset ℕ)
     (hP : ∀ p ∈ P, p.Prime ∧ B < p ∧ p.Coprime (2*r-1) ∧ R.value p = r)
@@ -26605,15 +26622,9 @@ private theorem exists_large_match_of_equal_prime_residues (R : ResidueProfile) 
   let Q := ∏ p ∈ P, p
   have hw : 0 < w := by dsimp [w]; omega
   have hQ : 0 < Q := Finset.prod_pos fun p hp => (hP p hp).1.pos
-  obtain ⟨q,hq,hdiv,hmod⟩ := exists_nontrivial_unit_divisor_of_prime_block hw P
-    (fun p hp => ⟨(hP p hp).1,(hP p hp).2.2.1⟩) hcard
+  obtain ⟨q,hq,hbig,hdiv,hmod⟩ := exists_large_unit_divisor_of_prime_block hw P
+    (fun p hp => ⟨(hP p hp).1,(hP p hp).2.1,(hP p hp).2.2.1⟩) hcard
   have hqpos : 0 < q := by omega
-  have hpmin : q.minFac.Prime := Nat.minFac_prime (ne_of_gt hq)
-  have hmin : q.minFac ∈ P := by
-    have hfac : Q.primeFactors = P := Nat.primeFactors_prod (fun p hp => (hP p hp).1)
-    rw [← hfac]
-    exact Nat.mem_primeFactors.mpr ⟨hpmin,(Nat.minFac_dvd q).trans hdiv,hQ.ne'⟩
-  have hbig : B < q := (hP _ hmin).2.1.trans_le (Nat.minFac_le (by omega))
   have heq : R.value Q ≡ r [MOD Q] := by
     apply modEq_of_pairwise_coprime_product P id
     · intro p hp l hl hpl
@@ -26660,6 +26671,42 @@ theorem prime_residue_capacity_of_finite_matches (R : ResidueProfile)
     obtain ⟨τ,hτ,hm⟩ := exists_large_match_of_equal_prime_residues R hr P hP hcard
     exact (not_le_of_gt hτ) (hbound τ hm)
 
+private theorem summable_indicator_of_bounded_fibers (P : Set ℕ) (label capacity : ℕ → ℕ)
+    (f : ℕ → ℝ) (hf₀ : ∀ r, 0 ≤ f r)
+    (hmajor : ∀ p ∈ P, (p:ℝ)⁻¹ ≤ f (label p))
+    (hbound : ∀ r (S : Finset ℕ), (∀ p ∈ S, p ∈ P ∧ label p = r) → S.card ≤ capacity r)
+    (hf : Summable (fun r : ℕ => (capacity r:ℝ) * f r)) :
+    Summable (P.indicator (fun p : ℕ => (p:ℝ)⁻¹)) := by
+  classical
+  let g := fun r : ℕ => (capacity r:ℝ) * f r
+  apply summable_of_sum_le (c := ∑' r, g r)
+  · intro p
+    by_cases hp : p ∈ P <;> simp [hp]
+  · intro S
+    let A := S.filter (· ∈ P)
+    let T := A.image label
+    have hmap (p : ℕ) (hp : p ∈ A) : label p ∈ T := Finset.mem_image_of_mem _ hp
+    simp_rw [Set.indicator_apply]
+    rw [← Finset.sum_filter]
+    change (∑ p ∈ A, (p:ℝ)⁻¹) ≤ _
+    rw [← Finset.sum_fiberwise_of_maps_to hmap]
+    refine (Finset.sum_le_sum ?_).trans (hf.sum_le_tsum T (fun r _ =>
+      mul_nonneg (by positivity) (hf₀ r)))
+    intro r _
+    let U := A.filter (fun p => label p = r)
+    have hU (p : ℕ) (hp : p ∈ U) : p ∈ P ∧ label p = r := by
+      obtain ⟨hA,he⟩ := Finset.mem_filter.mp hp
+      exact ⟨(Finset.mem_filter.mp hA).2,he⟩
+    have hcard : U.card ≤ capacity r := hbound r U hU
+    change (∑ p ∈ U, (p:ℝ)⁻¹) ≤ g r
+    calc
+      _ ≤ ∑ _ ∈ U, f r := Finset.sum_le_sum (fun p hp => by
+        obtain ⟨hm,he⟩ := hU p hp
+        simpa only [he] using hmajor p hm)
+      _ = (U.card:ℝ)*f r := by simp
+      _ ≤ g r := mul_le_mul_of_nonneg_right (by exact_mod_cast hcard) (hf₀ _)
+
+
 open Filter in
 /-- A profile with finitely many matches has convergent prime reciprocal sum
 on any set of primes whose first digits have a summable reciprocal majorant
@@ -26680,46 +26727,24 @@ theorem summable_prime_reciprocals_of_residue_majorant_of_finite_matches
     rw [Nat.cofinite_eq_atTop]
     filter_upwards [eventually_gt_atTop B] with p hpB
     simp [P',hpB,Set.indicator_apply]
-  let g := fun r : ℕ => 2 * (r:ℝ) * f r
-  apply summable_of_sum_le (c := ∑' r, g r)
-  · intro p
-    by_cases hp' : p ∈ P' <;> simp [hp']
-  · intro S
-    let A := S.filter (· ∈ P')
-    let T := A.image R.value
-    have hmap (p : ℕ) (hp' : p ∈ A) : R.value p ∈ T := Finset.mem_image_of_mem _ hp'
-    simp_rw [Set.indicator_apply]
-    rw [← Finset.sum_filter]
-    change (∑ p ∈ A, (p:ℝ)⁻¹) ≤ _
-    rw [← Finset.sum_fiberwise_of_maps_to hmap]
-    refine (Finset.sum_le_sum ?_).trans (hf.sum_le_tsum T (fun r _ => by
-      exact mul_nonneg (by positivity) (hf₀ r)))
-    intro r hr
-    let U := A.filter (fun p => R.value p = r)
-    have hU (p : ℕ) (hp' : p ∈ U) :
-        p ∈ P ∧ B < p ∧ R.value p = r := by
-      obtain ⟨hA,he⟩ := Finset.mem_filter.mp hp'
-      exact ⟨(Finset.mem_filter.mp hA).2.1,(Finset.mem_filter.mp hA).2.2,he⟩
-    have hrpos : 0 < r := by
-      obtain ⟨p,hp',rfl⟩ := Finset.mem_image.mp hr
-      have hP := (Finset.mem_filter.mp hp').2
-      exact Nat.pos_of_ne_zero (hzero p (hp p hP.1).1 hP.2)
-    have hcard : U.card ≤ 2*r := by
+  refine summable_indicator_of_bounded_fibers P' R.value (fun r => 2*r) f hf₀
+    (fun p hp' => hmajor p hp'.1) ?_ ?_
+  · intro r U hU
+    by_cases hempty : U.Nonempty
+    · obtain ⟨p,hp'⟩ := hempty
+      have hP := (hU p hp').1
+      have hpR := (hU p hp').2
+      have hrpos : 0 < r := hpR ▸ Nat.pos_of_ne_zero (hzero p (hp p hP.1).1 hP.2)
       refine (hcap r U hrpos ?_).le.trans ((2*r-1).totient_le.trans (Nat.sub_le _ _))
       intro p hp'
-      obtain ⟨hm,hB,he⟩ := hU p hp'
-      obtain ⟨hpp,hw⟩ := hp p hm
+      obtain ⟨hm,he⟩ := hU p hp'
+      obtain ⟨hpp,hw⟩ := hp p hm.1
       rw [he] at hw
       have hcop : p.Coprime (2*r-1) := hpp.coprime_iff_not_dvd.mpr fun hd =>
         (not_le_of_gt hw) (Nat.le_of_dvd (by omega) hd)
-      exact ⟨hpp,hB,hcop,he⟩
-    change (∑ p ∈ U, (p:ℝ)⁻¹) ≤ g r
-    calc
-      _ ≤ ∑ _ ∈ U, f r := Finset.sum_le_sum (fun p hp' => by
-        obtain ⟨hm,_,he⟩ := hU p hp'
-        simpa only [he] using hmajor p hm)
-      _ = (U.card:ℝ)*f r := by simp
-      _ ≤ g r := mul_le_mul_of_nonneg_right (by exact_mod_cast hcard) (hf₀ _)
+      exact ⟨hpp,hm.2,hcop,he⟩
+    · simp [Finset.not_nonempty_iff_eq_empty.mp hempty]
+  · simpa only [Nat.cast_mul, Nat.cast_ofNat] using hf
 
 end SmallPrimeResidues
 
@@ -26812,5 +26837,306 @@ theorem tendsto_fiber_of_eventual_prime_residue_power_bound {ι : Type*} {l : Fi
     hn hr
 
 end PrimeResiduePowerBound
+
+
+section ClippedVariancePrimeResidues
+
+private theorem agreesAt_product_of_distinct_primes (R : ResidueProfile) (d : ℕ) (z : ℤ)
+    (P : Finset ℕ) (hp : ∀ p ∈ P, p.Prime) (ha : ∀ p ∈ P, R.agreesAt d z p) :
+    R.agreesAt d z (∏ p ∈ P, p) := by
+  classical
+  induction P using Finset.induction_on with
+  | empty => simpa only [Finset.prod_empty, ResidueProfile.agreesAt, Nat.cast_one] using
+      (Int.modEq_one : (d:ℤ)*(R.value 1:ℤ) ≡ z [ZMOD 1])
+  | @insert p P hnot ih =>
+    have hp' := hp p (Finset.mem_insert_self _ _)
+    have hP (q : ℕ) (hq : q ∈ P) := hp q (Finset.mem_insert_of_mem hq)
+    have hcop : p.Coprime (∏ q ∈ P, q) := Nat.coprime_prod_right_iff.mpr fun q hq =>
+      (Nat.coprime_primes hp' (hP q hq)).mpr fun he => hnot (he ▸ hq)
+    rw [Finset.prod_insert hnot, ← hcop.lcm_eq_mul]
+    exact profile_agreesAt_lcm R hp'.pos (Finset.prod_pos fun q hq => (hP q hq).pos)
+      (ha p (Finset.mem_insert_self _ _)) (ih hP (fun q hq => ha q (Finset.mem_insert_of_mem hq)))
+
+private theorem clipped_consecutive_firstRowSum (h : ℕ) :
+    firstRowSum (clippedRectangle (h+1) h) + 1 = (h+1)*subdiagramCount (clippedRectangle (h+1) h) := by
+  let σ := clippedRectangle (h+1) h
+  have hS := rowBinomialMoment_clippedRectangle (h+1) h 1
+  simp only [rowBinomialMoment, Nat.choose_one_right] at hS
+  change firstRowSum σ+(h+1+1) = _ at hS
+  have hC := clippedRectangle_count_add_one (h+1) h
+  rw [rectangle_count] at hC
+  have hchoose : (h+1+1+h+1).choose (h+1+1) = (h+1+1+(h+1)).choose (h+1) := by
+    rw [show h+1+1+h+1=2*(h+1)+1 by omega, show h+1+1+(h+1)=2*(h+1)+1 by omega]
+    exact Nat.choose_symm_half (h+1)
+  rw [Nat.choose_succ_self_right,hchoose,← hC] at hS
+  change firstRowSum σ+(h+1+1)=(h+1)*(subdiagramCount σ+1) at hS
+  rw [Nat.mul_add,Nat.mul_one] at hS
+  change firstRowSum σ+1 = (h+1)*subdiagramCount σ
+  omega
+
+private theorem clipped_consecutive_rowLen_le (h : ℕ) :
+    (clippedRectangle (h+1) h).rowLen 0 ≤ h+2 := by
+  by_contra! hlt
+  have hcell : (0,h+2) ∈ clippedRectangle (h+1) h := YoungDiagram.mem_iff_lt_rowLen.mpr hlt
+  exact (lt_irrefl _) (mem_clippedRectangle.mp hcell).2.2
+
+private theorem clipped_consecutive_rank_le_prependRow (h : ℕ) {w : ℕ}
+    (hw : (clippedRectangle (h+1) h).rowLen 0 ≤ w) :
+    h+1 ≤ durfeeRank (prependRow w (clippedRectangle (h+1) h) hw) := by
+  have he : (h,h) ∈ clippedRectangle (h+1) h :=
+    mem_clippedRectangle.mpr ⟨fun he => by have := congrArg Prod.snd he; omega,by omega,by omega⟩
+  have hc : (h+1,h) ∈ prependRow w (clippedRectangle (h+1) h) hw := mem_prependRow_succ.mpr he
+  have hh := (prependRow w (clippedRectangle (h+1) h) hw).up_left_mem
+    (Nat.le_succ h) (le_refl h) hc
+  exact Nat.succ_le_of_lt ((mem_diag_iff_lt_durfeeRank _ h).mp hh)
+
+private theorem exists_large_clipped_variance_match (R : ResidueProfile) (h B : ℕ)
+    (P : Finset ℕ) :
+    let σ := clippedRectangle (h+1) h
+    let L := subdiagramCount σ
+    (∀ p ∈ P, p.Prime ∧ max B ((h+3)*L) < p ∧ R.agreesAt (2*L) (rowVarianceNumerator σ) p) →
+    L.totient ≤ P.card →
+    ∃ τ : YoungDiagram, B < subdiagramCount τ ∧ h+1 ≤ durfeeRank τ ∧ profileMatches R τ := by
+  intro σ L hp hc
+  have hL : 0 < L := count_pos _
+  have h2L : 2*L ≤ (h+3)*L := Nat.mul_le_mul_right _ (by omega)
+  have hcop (p : ℕ) (hP : p ∈ P) : p.Coprime (2*L) := by
+    have hpl := h2L.trans_lt ((le_max_right B _).trans_lt (hp p hP).2.1)
+    exact (hp p hP).1.coprime_iff_not_dvd.mpr fun hd =>
+      (not_le_of_gt hpl) (Nat.le_of_dvd (Nat.mul_pos (by decide) hL) hd)
+  obtain ⟨q,hq,hqbig,hqdiv,hqmod⟩ := exists_large_unit_divisor_of_prime_block
+    hL P (fun p hP => ⟨(hp p hP).1,(hp p hP).2.1,(hcop p hP).of_dvd_right (dvd_mul_left L 2)⟩) hc
+  have hQ : 0 < ∏ p ∈ P, p := Finset.prod_pos (fun p hP => (hp p hP).1.pos)
+  have hqa : R.agreesAt (2*L) (rowVarianceNumerator σ) q :=
+    profile_agreesAt_of_dvd R hQ (by omega) hqdiv
+      (agreesAt_product_of_distinct_primes R _ _ P (fun p hP => (hp p hP).1) (fun p hP => (hp p hP).2.2))
+  have hqc : q.Coprime (2*L) :=
+    (Nat.coprime_prod_left_iff.mpr hcop).of_dvd_left hqdiv
+  have hfit : (σ.rowLen 0+1)*L ≤ q := by
+    have hu : σ.rowLen 0+1 ≤ h+3 := Nat.succ_le_succ (clipped_consecutive_rowLen_le h)
+    exact (Nat.mul_le_mul_right L hu).trans (((le_max_right B _).trans_lt hqbig).le)
+  have hdiv : L ∣ q+firstRowSum σ := by
+    have hd := (hqmod.add_right (firstRowSum σ))
+    rw [add_comm 1,clipped_consecutive_firstRowSum h] at hd
+    exact Nat.modEq_zero_iff_dvd.mp (hd.trans (Nat.modEq_zero_iff_dvd.mpr (dvd_mul_left _ _)))
+  obtain ⟨w,hw,hcount⟩ := exists_prependRow_of_affine_period σ q hfit hdiv
+  refine ⟨prependRow w σ hw, hcount.symm ▸ (le_max_left B _).trans_lt hqbig,
+    clipped_consecutive_rank_le_prependRow h hw,?_⟩
+  apply (profileMatches_prependRow_iff_variance R σ hw (hcount.symm ▸ hqc)).mpr
+  change R.agreesAt (2*L) (rowVarianceNumerator σ) (subdiagramCount (prependRow w σ hw))
+  rwa [hcount]
+
+set_option maxHeartbeats 800000 in
+open Filter in
+/-- Large prime first digits can also be used. Each prime may agree with the
+variance of a different clipped rectangle. If these primes have divergent
+reciprocal sum and their assigned diagrams satisfy the stated size bound,
+the given profile has infinitely many matched tails above the requested rank. -/
+theorem infinite_high_rank_matches_of_divergent_clipped_variance_primes
+    (R : ResidueProfile) (H : ℕ) (height : ℕ → ℕ) (s : ℝ) (hs : 1 < s)
+    (h : ¬ Summable (({p : ℕ | let j := height p; let σ := clippedRectangle (j+1) j
+      p.Prime ∧ H ≤ j+1 ∧ (subdiagramCount σ:ℝ)*((j:ℝ)+3)^s ≤ (p:ℝ) ∧
+        R.agreesAt (2*subdiagramCount σ) (rowVarianceNumerator σ) p} : Set ℕ).indicator
+      (fun p : ℕ => (p:ℝ)⁻¹))) :
+    {τ : YoungDiagram | H ≤ durfeeRank τ ∧ profileMatches R τ}.Infinite := by
+  classical
+  let σ (j : ℕ) := clippedRectangle (j+1) j
+  let L (j : ℕ) := subdiagramCount (σ j)
+  let P : Set ℕ := {p | p.Prime ∧ H ≤ height p+1 ∧
+    (L (height p):ℝ)*((height p:ℝ)+3)^s ≤ (p:ℝ) ∧
+      R.agreesAt (2*L (height p)) (rowVarianceNumerator (σ (height p))) p}
+  let f (j : ℕ) : ℝ := ((L j:ℝ)*((j:ℝ)+3)^s)⁻¹
+  intro hfinite
+  apply h
+  obtain ⟨B,hB⟩ := (hfinite.image subdiagramCount).bddAbove
+  let P' : Set ℕ := {p ∈ P | B < p}
+  suffices hsum : Summable (P'.indicator (fun p : ℕ => (p:ℝ)⁻¹)) by
+    apply hsum.congr_cofinite
+    rw [Nat.cofinite_eq_atTop]
+    filter_upwards [eventually_gt_atTop B] with p hp
+    change P'.indicator _ p = P.indicator _ p
+    by_cases hm : p ∈ P <;> simp [P',hm,hp]
+  have hL (j : ℕ) : (0:ℝ) < L j := by exact_mod_cast count_pos (σ j)
+  have hj (j : ℕ) : (1:ℝ) < (j:ℝ)+3 := by
+    have hj₀ : (0:ℝ) ≤ j := by positivity
+    linarith only [hj₀]
+  have hpositive (j : ℕ) : 0 < (L j:ℝ)*((j:ℝ)+3)^s :=
+    mul_pos (hL j) (Real.rpow_pos_of_pos (zero_lt_one.trans (hj j)) s)
+  have hseries : Summable (fun j : ℕ => (L j:ℝ)*f j) := by
+    have hraw : Summable (fun j : ℕ => (j:ℝ)^(-s)) :=
+      Real.summable_nat_rpow.mpr (by linarith)
+    have ha : Summable (fun j : ℕ => ((j:ℝ)+3)^(-s)) := by
+      simpa only [Nat.cast_add,Nat.cast_ofNat] using (summable_nat_add_iff (f := fun j : ℕ => (j:ℝ)^(-s)) 3).mpr hraw
+    refine ha.congr fun j => ?_
+    have hL0 := (hL j).ne'
+    dsimp only [f]
+    rw [Real.rpow_neg (by positivity)]
+    have hpow0 := (Real.rpow_pos_of_pos (zero_lt_one.trans (hj j)) s).ne'
+    field_simp
+  apply summable_indicator_of_bounded_fibers P' height L f (fun j => (inv_pos.mpr (hpositive j)).le)
+    (fun p hp => inv_anti₀ (hpositive (height p)) hp.1.2.2.1) ?_ hseries
+  intro j S hS
+  by_contra! hcard
+  have hcard' : (L j).totient ≤ S.card := (Nat.totient_le _).trans hcard.le
+  have hP' (p : ℕ) (hp : p ∈ S) :
+      p.Prime ∧ max B ((j+3)*L j) < p ∧ R.agreesAt (2*L j) (rowVarianceNumerator (σ j)) p := by
+    obtain ⟨⟨hp',hpB⟩,he⟩ := hS p hp
+    have hsp : (L j:ℝ)*((j:ℝ)+3)^s ≤ (p:ℝ) := by simpa only [he] using hp'.2.2.1
+    have hlt : (j:ℝ)+3 < ((j:ℝ)+3)^s := by
+      conv_lhs => rw [← Real.rpow_one ((j:ℝ)+3)]
+      exact Real.rpow_lt_rpow_of_exponent_lt (hj j) hs
+    have hpfit : (j+3)*L j < p := by
+      have e := (mul_lt_mul_of_pos_left hlt (hL j)).trans_le hsp
+      rw [mul_comm] at e
+      exact_mod_cast e
+    exact ⟨hp'.1,max_lt hpB hpfit,by simpa only [he] using hp'.2.2.2⟩
+  obtain ⟨τ,hτ,hrk,hm⟩ := exists_large_clipped_variance_match R j B S hP' hcard'
+  have hSne : S.Nonempty := Finset.card_pos.mp ((Nat.zero_le _).trans_lt hcard)
+  obtain ⟨p,hp⟩ := hSne
+  have hh : H ≤ j+1 := by simpa only [(hS p hp).2] using (hS p hp).1.1.2.1
+  exact (not_le_of_gt hτ) (hB (Set.mem_image_of_mem subdiagramCount ⟨hh.trans hrk,hm⟩))
+
+end ClippedVariancePrimeResidues
+
+private theorem firstRowSquareSum_eq_binomial_moments (σ : YoungDiagram) :
+    firstRowSquareSum σ = 2*rowBinomialMoment σ 2+firstRowSum σ := by
+  unfold firstRowSquareSum rowBinomialMoment firstRowSum
+  rw [Finset.mul_sum,← Finset.sum_add_distrib]
+  apply Finset.sum_congr rfl
+  intro ν _
+  let n := ν.rowLen 0
+  change n^2=2*n.choose 2+n
+  cases n with
+  | zero => simp
+  | succ n =>
+    have he := Nat.choose_succ_right_eq (n+1) 1
+    rw [Nat.choose_one_right,Nat.add_sub_cancel] at he
+    change (n+1).choose 2*2=(n+1)*n at he
+    change (n+1)^2=2*(n+1).choose 2+(n+1)
+    nlinarith only [he]
+
+private theorem clipped_consecutive_count_and_choose_relation (h : ℕ) :
+    let N := h+1
+    let L := subdiagramCount (clippedRectangle (h+1) h)
+    let J := (2*N+1).choose (N-1)
+    L+1 = (2*N+1).choose N ∧ (N+2)*J=N*(L+1) := by
+  intro N L J
+  have hN : 0 < N := Nat.succ_pos _
+  have hC := clippedRectangle_count_add_one (h+1) h
+  rw [rectangle_count,show h+1+1+(h+1)=2*N+1 by dsimp only [N]; omega] at hC
+  change L+1=(2*N+1).choose N at hC
+  refine ⟨hC,?_⟩
+  have he := Nat.choose_succ_right_eq (2*N+1) (N-1)
+  rw [Nat.sub_add_cancel hN,show 2*N+1-(N-1)=N+2 by omega,← hC] at he
+  simpa only [J,mul_comm] using he.symm
+
+/-- The clipped consecutive rectangle has a simple scaled variance for its
+complete first-row periods. The rational residue is
+`choose (2*N+1) (N-1) - (L+1)/(2*L)`. -/
+theorem clipped_consecutive_rowVarianceNumerator (h : ℕ) :
+    let N := h+1
+    let σ := clippedRectangle (h+1) h
+    let L := subdiagramCount σ
+    let J := (2*N+1).choose (N-1)
+    rowVarianceNumerator σ = 2*(L:ℤ)*(J:ℤ)-((L:ℤ)+1) := by
+  intro N σ L J
+  have hN : 0 < N := Nat.succ_pos _
+  obtain ⟨_,hJ⟩ := clipped_consecutive_count_and_choose_relation h
+  change (N+2)*J=N*(L+1) at hJ
+  have hJi : ((N:ℤ)+2)*(J:ℤ)=(N:ℤ)*((L:ℤ)+1) := by exact_mod_cast hJ
+  have hS := clipped_consecutive_firstRowSum h
+  change firstRowSum σ+1=N*L at hS
+  have hSi : (firstRowSum σ:ℤ)=(N:ℤ)*L-1 := by
+    have he : (firstRowSum σ:ℤ)+1=(N:ℤ)*L := by exact_mod_cast hS
+    omega
+  have hV := rowBinomialMoment_clippedRectangle (h+1) h 2
+  change rowBinomialMoment σ 2+(N+1).choose 2 =
+    (h+2).choose h * (h+1+1+h+1).choose (h+3) at hV
+  have hchoose : (h+1+1+h+1).choose (h+3) = J := by
+    dsimp only [J,N]
+    rw [show h+1+1+h+1=2*(h+1)+1 by omega,
+      show h+1-1=h by omega,← Nat.choose_symm (by omega : h ≤ 2*(h+1)+1)]
+    congr 1
+    omega
+  have hsym : (h+2).choose h = (h+2).choose 2 := by
+    rw [← Nat.choose_symm (by omega : 2 ≤ h+2),show h+2-2=h by omega]
+  rw [hchoose,hsym] at hV
+  change rowBinomialMoment σ 2+(N+1).choose 2 = (N+1).choose 2*J at hV
+  have hVi : (rowBinomialMoment σ 2:ℤ)+((N+1).choose 2:ℕ) =
+      ((N+1).choose 2:ℕ)*(J:ℤ) := by exact_mod_cast hV
+  have hchoose2 := Nat.choose_succ_right_eq (N+1) 1
+  rw [Nat.choose_one_right,Nat.add_sub_cancel] at hchoose2
+  have hchoose2i : 2*(((N+1).choose 2:ℕ):ℤ)=(N:ℤ)*((N:ℤ)+1) := by
+    exact_mod_cast (by simpa only [mul_comm] using hchoose2 :
+      2*((N+1).choose 2)=N*(N+1))
+  have he : 2*(rowBinomialMoment σ 2:ℤ)=(N:ℤ)*((N:ℤ)+1)*((J:ℤ)-1) := by
+    linear_combination 2*hVi+((J:ℤ)-1)*hchoose2i
+  rw [rowVarianceNumerator, firstRowSquareSum_eq_binomial_moments]
+  push_cast
+  change (L:ℤ)*(2*(rowBinomialMoment σ 2:ℤ)+(firstRowSum σ:ℤ))-(firstRowSum σ:ℤ)^2 = _
+  rw [hSi]
+  linear_combination (L:ℤ)*he+(L:ℤ)*((N:ℤ)-1)*hJi
+
+section ClippedVariancePrimeGrowth
+
+open Filter in
+private theorem tendsto_high_rank_fiber_along_matched_profile {ι : Type*} {l : Filter ι}
+    {n : ι → ℕ} (R : ResidueProfile) (H : ℕ)
+    (hn : Tendsto n l atTop)
+    (hr : ∀ m : ℕ, 0 < m → ∀ᶠ i in l, n i % m = R.value m)
+    (hmatch : {τ : YoungDiagram | H ≤ durfeeRank τ ∧ profileMatches R τ}.Infinite) :
+    Tendsto (fun i => Set.ncard {ν : YoungDiagram | H ≤ durfeeRank ν ∧ subdiagramCount ν = n i})
+      l atTop := by
+  classical
+  apply tendsto_atTop.mpr
+  intro K
+  obtain ⟨T,hT,hK⟩ := hmatch.exists_subset_card_eq K
+  have hb : ∀ᶠ i in l, T.sup tailBase ≤ n i := (tendsto_atTop.mp hn) _
+  have hm : ∀ᶠ i in l, ∀ τ ∈ T, tailMatches τ (n i) :=
+    (eventually_all_finset T).mpr fun τ hτ =>
+      (hr _ (count_pos τ)).mono fun i hi => (hT hτ).2.trans hi.symm
+  filter_upwards [hb,hm] with i hi hmi
+  let F := {ν : YoungDiagram | H ≤ durfeeRank ν ∧ subdiagramCount ν = n i}
+  let φ (τ : (T : Set YoungDiagram)) : F := ⟨extendTail (n i) τ.val,by
+    refine ⟨(hT τ.property).1.trans (durfeeRank_mono ?_),
+      extendTail_count ((Finset.le_sup (f := tailBase) τ.property).trans hi) (hmi τ.val τ.property)⟩
+    apply le_prependRow_iff.mpr
+    refine ⟨(tailWidth_le _).trans (Nat.le_add_right _ _),?_⟩
+    rintro ⟨j,k⟩ hmem
+    exact τ.val.up_left_mem (Nat.le_succ j) le_rfl (mem_dropFirstRow.mp hmem)⟩
+  let : Finite F := ((subdiagramCount_fiber_finite (n i)).subset fun ν (hν : ν ∈ F) => hν.2).to_subtype
+  have hφ : Function.Injective φ := fun τ υ he => Subtype.ext (by
+    simpa only [φ,extendTail,dropFirstRow_prependRow] using
+      congrArg (fun v : F => dropFirstRow v.val) he)
+  simpa only [F,Nat.card_coe_set_eq,Set.ncard_coe_finset,hK] using Nat.card_le_card_of_injective φ hφ
+
+open Filter in
+/-- For a given profile, variance agreement at divergent reciprocal mass
+and growing assigned heights forces growth above every fixed Durfee rank
+along each sequence approaching that profile. -/
+theorem tendsto_high_rank_fiber_of_divergent_clipped_variance_primes {ι : Type*} {l : Filter ι}
+    {n : ι → ℕ} (R : ResidueProfile) (height : ℕ → ℕ) (s : ℝ) (hs : 1 < s)
+    (hheight : Tendsto height atTop atTop)
+    (hn : Tendsto n l atTop)
+    (hr : ∀ m : ℕ, 0 < m → ∀ᶠ i in l, n i % m = R.value m)
+    (h : ¬ Summable (({p : ℕ | let j := height p; let σ := clippedRectangle (j+1) j
+      p.Prime ∧ (subdiagramCount σ:ℝ)*((j:ℝ)+3)^s ≤ (p:ℝ) ∧
+        R.agreesAt (2*subdiagramCount σ) (rowVarianceNumerator σ) p} : Set ℕ).indicator
+      (fun p : ℕ => (p:ℝ)⁻¹))) (H : ℕ) :
+    Tendsto (fun i => Set.ncard {ν : YoungDiagram | H ≤ durfeeRank ν ∧ subdiagramCount ν = n i})
+      l atTop := by
+  classical
+  apply tendsto_high_rank_fiber_along_matched_profile R H hn hr
+  apply infinite_high_rank_matches_of_divergent_clipped_variance_primes R H height s hs
+  intro hsum
+  apply h
+  apply hsum.congr_cofinite
+  rw [Nat.cofinite_eq_atTop]
+  filter_upwards [tendsto_atTop.mp hheight H] with p hp
+  have hp' : H ≤ height p+1 := hp.trans (Nat.le_succ _)
+  rw [Set.indicator_apply,Set.indicator_apply]
+  simp [hp']
+
+end ClippedVariancePrimeGrowth
 
 end A116473FirstRow
