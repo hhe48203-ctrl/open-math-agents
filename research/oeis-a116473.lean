@@ -26593,4 +26593,224 @@ theorem exists_finite_rational_agreement_profile_with_all_ternary_rank_growth :
 
 end HighRankPell
 
+
+section SmallPrimeResidues
+
+private theorem exists_large_match_of_equal_prime_residues (R : ResidueProfile) {B r : ℕ}
+    (hr : 0 < r) (P : Finset ℕ)
+    (hP : ∀ p ∈ P, p.Prime ∧ B < p ∧ p.Coprime (2*r-1) ∧ R.value p = r)
+    (hcard : (2*r-1).totient ≤ P.card) :
+    ∃ τ : YoungDiagram, B < subdiagramCount τ ∧ profileMatches R τ := by
+  let w := 2*r-1
+  let Q := ∏ p ∈ P, p
+  have hw : 0 < w := by dsimp [w]; omega
+  have hQ : 0 < Q := Finset.prod_pos fun p hp => (hP p hp).1.pos
+  obtain ⟨q,hq,hdiv,hmod⟩ := exists_nontrivial_unit_divisor_of_prime_block hw P
+    (fun p hp => ⟨(hP p hp).1,(hP p hp).2.2.1⟩) hcard
+  have hqpos : 0 < q := by omega
+  have hpmin : q.minFac.Prime := Nat.minFac_prime (ne_of_gt hq)
+  have hmin : q.minFac ∈ P := by
+    have hfac : Q.primeFactors = P := Nat.primeFactors_prod (fun p hp => (hP p hp).1)
+    rw [← hfac]
+    exact Nat.mem_primeFactors.mpr ⟨hpmin,(Nat.minFac_dvd q).trans hdiv,hQ.ne'⟩
+  have hbig : B < q := (hP _ hmin).2.1.trans_le (Nat.minFac_le (by omega))
+  have heq : R.value Q ≡ r [MOD Q] := by
+    apply modEq_of_pairwise_coprime_product P id
+    · intro p hp l hl hpl
+      exact (Nat.coprime_primes (hP p hp).1 (hP l hl).1).mpr hpl
+    · intro p hp
+      change R.value Q ≡ r [MOD p]
+      rw [← (hP p hp).2.2.2]
+      exact profile_value_modEq_of_dvd R hQ (hP p hp).1.pos (Finset.dvd_prod_of_mem id hp)
+  have hres : R.value q = r % q := by
+    have hs := (profile_value_modEq_of_dvd R hQ hqpos hdiv).symm.trans (heq.of_dvd hdiv)
+    simpa only [Nat.ModEq,Nat.mod_eq_of_lt (R.value_lt _ hqpos)] using hs
+  obtain ⟨τ,hτ,hm⟩ := exists_matching_hook_of_integer_period R hq hr
+    ((Nat.modEq_iff_dvd' hq.le).mp hmod.symm) hres
+  exact ⟨τ,hτ ▸ hbig,hm⟩
+
+/-- If a profile has finitely many full-period matches, then beyond some prime
+cutoff it has no zero first digit. For each positive digit, the number of
+larger primes with that digit and coprime to its hook width is bounded by the
+totient of the width. -/
+theorem prime_residue_capacity_of_finite_matches (R : ResidueProfile)
+    (hf : {τ : YoungDiagram | profileMatches R τ}.Finite) :
+    ∃ B ≥ 2,
+      (∀ p : ℕ, p.Prime → B < p → R.value p ≠ 0) ∧
+      ∀ (r : ℕ) (P : Finset ℕ), 0 < r →
+        (∀ p ∈ P, p.Prime ∧ B < p ∧ p.Coprime (2*r-1) ∧ R.value p = r) →
+        P.card < (2*r-1).totient := by
+  obtain ⟨C,hC⟩ := (hf.image subdiagramCount).bddAbove
+  let B := max C 2
+  have hCB : C ≤ B := le_max_left _ _
+  have hB : 2 ≤ B := le_max_right _ _
+  have hbound (τ : YoungDiagram) (hτ : profileMatches R τ) : subdiagramCount τ ≤ B :=
+    (hC (Set.mem_image_of_mem subdiagramCount hτ)).trans hCB
+  refine ⟨B,hB,?_,?_⟩
+  · intro p hp hpB hzero
+    have h2p : 2 < p := hB.trans_lt hpB
+    have hp2 := (Nat.coprime_primes hp Nat.prime_two).mpr h2p.ne'
+    obtain ⟨τ,hτ,hm⟩ := exists_matching_hook_of_odd_period R
+      (by omega : 1<p) hp2 (show 1 ≤ p-1 by omega) dvd_rfl (by
+        rw [hzero,Nat.mul_zero,Nat.sub_add_cancel hp.pos]
+        exact Nat.modEq_zero_iff_dvd.mpr (dvd_refl p) |>.symm)
+    exact (not_le_of_gt hpB) (hτ ▸ hbound τ hm)
+  · intro r P hr hP
+    by_contra! hcard
+    obtain ⟨τ,hτ,hm⟩ := exists_large_match_of_equal_prime_residues R hr P hP hcard
+    exact (not_le_of_gt hτ) (hbound τ hm)
+
+open Filter in
+/-- A profile with finitely many matches has convergent prime reciprocal sum
+on any set of primes whose first digits have a summable reciprocal majorant
+after weighting each digit by its hook-width bound. -/
+theorem summable_prime_reciprocals_of_residue_majorant_of_finite_matches
+    (R : ResidueProfile) (P : Set ℕ) (f : ℕ → ℝ)
+    (hp : ∀ p ∈ P, p.Prime ∧ 2 * R.value p - 1 < p)
+    (hmajor : ∀ p ∈ P, (p:ℝ)⁻¹ ≤ f (R.value p))
+    (hf₀ : ∀ r, 0 ≤ f r)
+    (hf : Summable (fun r : ℕ => 2 * (r:ℝ) * f r))
+    (hfinite : {τ : YoungDiagram | profileMatches R τ}.Finite) :
+    Summable (P.indicator (fun p : ℕ => (p:ℝ)⁻¹)) := by
+  classical
+  obtain ⟨B,_,hzero,hcap⟩ := prime_residue_capacity_of_finite_matches R hfinite
+  let P' := {p ∈ P | B < p}
+  suffices hs : Summable (P'.indicator (fun p : ℕ => (p:ℝ)⁻¹)) by
+    apply hs.congr_cofinite
+    rw [Nat.cofinite_eq_atTop]
+    filter_upwards [eventually_gt_atTop B] with p hpB
+    simp [P',hpB,Set.indicator_apply]
+  let g := fun r : ℕ => 2 * (r:ℝ) * f r
+  apply summable_of_sum_le (c := ∑' r, g r)
+  · intro p
+    by_cases hp' : p ∈ P' <;> simp [hp']
+  · intro S
+    let A := S.filter (· ∈ P')
+    let T := A.image R.value
+    have hmap (p : ℕ) (hp' : p ∈ A) : R.value p ∈ T := Finset.mem_image_of_mem _ hp'
+    simp_rw [Set.indicator_apply]
+    rw [← Finset.sum_filter]
+    change (∑ p ∈ A, (p:ℝ)⁻¹) ≤ _
+    rw [← Finset.sum_fiberwise_of_maps_to hmap]
+    refine (Finset.sum_le_sum ?_).trans (hf.sum_le_tsum T (fun r _ => by
+      exact mul_nonneg (by positivity) (hf₀ r)))
+    intro r hr
+    let U := A.filter (fun p => R.value p = r)
+    have hU (p : ℕ) (hp' : p ∈ U) :
+        p ∈ P ∧ B < p ∧ R.value p = r := by
+      obtain ⟨hA,he⟩ := Finset.mem_filter.mp hp'
+      exact ⟨(Finset.mem_filter.mp hA).2.1,(Finset.mem_filter.mp hA).2.2,he⟩
+    have hrpos : 0 < r := by
+      obtain ⟨p,hp',rfl⟩ := Finset.mem_image.mp hr
+      have hP := (Finset.mem_filter.mp hp').2
+      exact Nat.pos_of_ne_zero (hzero p (hp p hP.1).1 hP.2)
+    have hcard : U.card ≤ 2*r := by
+      refine (hcap r U hrpos ?_).le.trans ((2*r-1).totient_le.trans (Nat.sub_le _ _))
+      intro p hp'
+      obtain ⟨hm,hB,he⟩ := hU p hp'
+      obtain ⟨hpp,hw⟩ := hp p hm
+      rw [he] at hw
+      have hcop : p.Coprime (2*r-1) := hpp.coprime_iff_not_dvd.mpr fun hd =>
+        (not_le_of_gt hw) (Nat.le_of_dvd (by omega) hd)
+      exact ⟨hpp,hB,hcop,he⟩
+    change (∑ p ∈ U, (p:ℝ)⁻¹) ≤ g r
+    calc
+      _ ≤ ∑ _ ∈ U, f r := Finset.sum_le_sum (fun p hp' => by
+        obtain ⟨hm,_,he⟩ := hU p hp'
+        simpa only [he] using hmajor p hm)
+      _ = (U.card:ℝ)*f r := by simp
+      _ ≤ g r := mul_le_mul_of_nonneg_right (by exact_mod_cast hcard) (hf₀ _)
+
+end SmallPrimeResidues
+
+section PrimeResiduePowerBound
+
+open Filter in
+/-- A profile has infinitely many complete matches if the primes at which the
+first digit satisfies a power bound with exponent greater than two have
+divergent reciprocal sum. The higher digits can be arbitrary. -/
+theorem infinite_profile_matches_of_divergent_small_prime_residues (R : ResidueProfile)
+    (s : ℝ) (hs : 2 < s)
+    (h : ¬ Summable ({p : ℕ | p.Prime ∧ (R.value p : ℝ)^s ≤ (p:ℝ)}.indicator
+      (fun p : ℕ => (p:ℝ)⁻¹))) :
+    {τ : YoungDiagram | profileMatches R τ}.Infinite := by
+  classical
+  let P := {p : ℕ | p.Prime ∧ (R.value p : ℝ)^s ≤ (p:ℝ)}
+  let f (r : ℕ) : ℝ := if r=0 then 1 else (r:ℝ)^(-s)
+  intro hfinite
+  apply h
+  have hseries : Summable (fun r : ℕ => 2 * (r:ℝ) * f r) := by
+    have ha : Summable (fun r : ℕ => (r:ℝ)^(1-s)) :=
+      Real.summable_nat_rpow.mpr (by linarith)
+    apply (ha.mul_left 2).congr_cofinite
+    rw [Nat.cofinite_eq_atTop]
+    filter_upwards [eventually_gt_atTop (0:ℕ)] with r hr
+    have hpos : (0:ℝ) < r := by exact_mod_cast hr
+    simp only [f,if_neg hr.ne']
+    calc
+      2 * (r:ℝ)^(1-s) = 2 * ((r:ℝ)^((1:ℝ)+(-s))) := by rw [sub_eq_add_neg]
+      _ = 2 * ((r:ℝ) * (r:ℝ)^(-s)) := by rw [Real.rpow_add hpos, Real.rpow_one]
+      _ = _ := by ring
+  apply summable_prime_reciprocals_of_residue_majorant_of_finite_matches R P f
+    ?_ ?_ (fun r => by dsimp only [f]; split <;> positivity) hseries hfinite
+  · intro p hp
+    refine ⟨hp.1,?_⟩
+    let r := R.value p
+    by_cases hr : r ≤ 1
+    · change 2*r-1 < p
+      have := hp.1.two_le
+      omega
+    have hr' : (2:ℕ) ≤ r := by omega
+    have hlt : 2*r-1 < r^2 := by
+      have hp := Nat.mul_le_mul_right r hr'
+      rw [pow_two]
+      omega
+    have hpow : ((r:ℝ)^2) ≤ (r:ℝ)^s := by
+      rw [← Real.rpow_natCast]
+      exact Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast (show 1 ≤ r by omega))
+        (by norm_num; linarith)
+    have hu : ((2*r-1 : ℕ):ℝ) < (p:ℝ) :=
+      (show ((2*r-1 : ℕ):ℝ) < (r:ℝ)^2 by exact_mod_cast hlt).trans_le (hpow.trans hp.2)
+    exact_mod_cast hu
+  · intro p hp
+    by_cases hr : R.value p=0
+    · dsimp only [f]
+      rw [if_pos hr]
+      exact inv_le_one_of_one_le₀ (by exact_mod_cast hp.1.one_lt.le)
+    dsimp only [f]
+    rw [if_neg hr, Real.rpow_neg (by positivity)]
+    exact inv_anti₀ (Real.rpow_pos_of_pos
+      (by exact_mod_cast Nat.pos_of_ne_zero hr) _) hp.2
+
+open Filter in
+/-- A power bound with exponent greater than two on all sufficiently large
+prime first digits implies infinitely many complete tail matches. -/
+theorem infinite_profile_matches_of_eventual_prime_residue_power_bound (R : ResidueProfile)
+    (s : ℝ) (hs : 2 < s)
+    (h : ∀ᶠ p : ℕ in atTop, p.Prime → (R.value p : ℝ)^s ≤ (p:ℝ)) :
+    {τ : YoungDiagram | profileMatches R τ}.Infinite := by
+  apply infinite_profile_matches_of_divergent_small_prime_residues R s hs
+  intro hsum
+  apply not_summable_one_div_on_primes
+  apply hsum.congr_cofinite
+  rw [Nat.cofinite_eq_atTop]
+  filter_upwards [h] with p hp
+  by_cases hpp : p.Prime
+  · simp [hpp,hp hpp,one_div]
+  · simp [hpp]
+
+open Filter in
+/-- Growth for sequences approaching a profile whose first digits satisfy the
+power bound. No constraint on the higher prime-power residues is needed. -/
+theorem tendsto_fiber_of_eventual_prime_residue_power_bound {ι : Type*} {l : Filter ι}
+    {n : ι → ℕ} (R : ResidueProfile) (s : ℝ) (hs : 2 < s)
+    (hn : Tendsto n l atTop)
+    (hr : ∀ m : ℕ, 0 < m → ∀ᶠ i in l, n i % m = R.value m)
+    (hp : ∀ᶠ p : ℕ in atTop, p.Prime → (R.value p : ℝ)^s ≤ (p:ℝ)) :
+    Tendsto (fun i => Set.ncard {τ : YoungDiagram | subdiagramCount τ = n i}) l atTop :=
+  tendsto_fiber_along_profile R (infinite_profile_matches_of_eventual_prime_residue_power_bound R s hs hp)
+    hn hr
+
+end PrimeResiduePowerBound
+
 end A116473FirstRow
