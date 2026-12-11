@@ -27356,26 +27356,49 @@ end ZeroProductGrowth
 
 section SquareRootPrimeResidues
 
-private theorem card_short_prime_interval_of_finite_hook_matches (R : ResidueProfile) {B a r : ℕ}
-    (hR : ∀ τ : YoungDiagram, profileMatches R τ → subdiagramCount τ ≤ B)
-    (hr : 0 < r) (P : Finset ℕ)
-    (hp : ∀ p ∈ P, p.Prime ∧ B < p ∧ 2*r-1 < p ∧ R.value p = r ∧ a ≤ p ∧ p < a+(2*r-1)) :
-    P.card ≤ 10*((2*r-1).sqrt.sqrt+1)^3 := by
+private theorem exists_matching_hook_of_reciprocal_period (R : ResidueProfile) {q d : ℕ}
+    (hq : 1 < q) (hd : 0 < d) (hodd : q.Coprime 2)
+    (hm : q ≡ 1 [MOD d])
+    (hr : R.agreesAt (2*d) ((d:ℤ)-1) q) :
+    ∃ τ : YoungDiagram, subdiagramCount τ = q ∧ profileMatches R τ := by
+  have hdvd := (Nat.modEq_iff_dvd' hq.le).mp hm.symm
+  obtain ⟨w,hw⟩ := hdvd
+  have hwpos : 0 < w := by by_contra! hz; simp [show w=0 by omega] at hw; omega
+  have hbase : q=d*w+1 := by omega
+  have hcop : q.Coprime d := coprime_of_modEq_right hm (Nat.coprime_one_left _)
+  have hr' : 2*d*R.value q ≡ d-1 [MOD q] := by
+    have he : ((d-1:ℕ):ℤ)=(d:ℤ)-1 := by
+      rw [Int.natCast_sub (by omega : 1 ≤ d)]
+      norm_num
+    apply Int.natCast_modEq_iff.mp
+    rw [he]
+    push_cast
+    exact hr
+  have hwt : d*(w+1) ≡ d-1 [MOD q] := by
+    rw [show d*(w+1)=(d-1)+q by rw [Nat.mul_succ,hbase]; omega]
+    exact Nat.add_modEq_right
+  have hf : 2*R.value q ≡ w+1 [MOD q] := by
+    apply Nat.ModEq.cancel_left_of_coprime hcop
+    rw [show d*(2*R.value q) = (2*d)*R.value q by ring]
+    exact hr'.trans hwt.symm
+  exact exists_matching_hook_of_odd_period R hq hodd hwpos
+    (show w ∣ q-1 from ⟨d, by rw [hw,mul_comm]⟩) hf
+
+private theorem card_short_interval_of_no_unit_product {D a : ℕ} (hD : 0 < D)
+    (P : Finset ℕ) (hp : ∀ p ∈ P, p.Coprime D ∧ a ≤ p ∧ p < a+D)
+    (hno : ∀ Q ⊆ P, Q.Nonempty → ¬ ((∏ p ∈ Q, p) ≡ 1 [MOD D])) :
+    P.card ≤ 10*(D.sqrt.sqrt+1)^3 := by
   classical
-  let D := 2*r-1
-  have hD : 0 < D := by dsimp [D]; omega
   let : NeZero D := ⟨hD.ne'⟩
-  let U (p : {p // p ∈ P}) : (ZMod D)ˣ := ZMod.unitOfCoprime p.val (by
-    apply (hp p.val p.property).1.coprime_iff_not_dvd.mpr
-    exact fun he => (not_le_of_gt (hp p.val p.property).2.2.1) (Nat.le_of_dvd hD he))
+  let U (p : {p // p ∈ P}) : (ZMod D)ˣ := ZMod.unitOfCoprime p.val (hp p.val p.property).1
   have hU : Function.Injective U := by
     intro p q he
     have he' := congrArg (fun x : (ZMod D)ˣ => (x : ZMod D)) he
     dsimp only [U] at he'
     rw [ZMod.coe_unitOfCoprime,ZMod.coe_unitOfCoprime] at he'
     have hm := (ZMod.natCast_eq_natCast_iff p.val q.val D).mp he'
-    have hp' := (hp p.val p.property).2.2.2.2
-    have hq' := (hp q.val q.property).2.2.2.2
+    have hp' := (hp p.val p.property).2
+    have hq' := (hp q.val q.property).2
     have ht := (hm.sub_right hp'.1 hq'.1).eq_of_lt_of_lt
       (show p.val-a < D by omega) (show q.val-a < D by omega)
     exact Subtype.ext (by omega)
@@ -27397,11 +27420,6 @@ private theorem card_short_prime_interval_of_finite_hook_matches (R : ResiduePro
       obtain ⟨u,hu⟩ := hT
       obtain ⟨v,hv,_⟩ := Finset.mem_map.mp hu
       exact ⟨g v, Finset.mem_map.mpr ⟨v,hv,rfl⟩⟩
-    have hqpos : 0 < q := Finset.prod_pos fun p hm => (hp p (hQP hm)).1.pos
-    obtain ⟨p,hp'⟩ := hQne
-    have hqge : p ≤ q := Nat.le_of_dvd hqpos (Finset.dvd_prod_of_mem id hp')
-    have hq : 1 < q := (hp p (hQP hp')).1.one_lt.trans_le hqge
-    have hqB : B < q := (hp p (hQP hp')).2.1.trans_le hqge
     have hrz := congrArg (fun u : (ZMod D)ˣ => (u:ZMod D)) he
     rw [Units.coe_prod,hTV,Finset.prod_map] at hrz
     have hqz : (q:ZMod D)=1 := by
@@ -27410,13 +27428,33 @@ private theorem card_short_prime_interval_of_finite_hook_matches (R : ResiduePro
       simpa only [f,U,g,Function.Embedding.coeFn_mk,ZMod.coe_unitOfCoprime,Units.val_one] using hrz
     have hmod : q ≡ 1 [MOD D] :=
       (ZMod.natCast_eq_natCast_iff q 1 D).mp (by simpa only [Nat.cast_one] using hqz)
+    exact hno Q hQP hQne hmod
+  have hcard : Fintype.card (ZMod D)ˣ ≤ D := by rw [ZMod.card_units_eq_totient]; exact Nat.totient_le _
+  have hb := zero_product_free_card_le A D hcard hfree
+  simpa only [A,Finset.card_map,Finset.card_attach] using hb
+
+private theorem card_short_prime_interval_of_finite_hook_matches (R : ResidueProfile) {B a r : ℕ}
+    (hR : ∀ τ : YoungDiagram, profileMatches R τ → subdiagramCount τ ≤ B)
+    (hr : 0 < r) (P : Finset ℕ)
+    (hp : ∀ p ∈ P, p.Prime ∧ B < p ∧ 2*r-1 < p ∧ R.value p = r ∧ a ≤ p ∧ p < a+(2*r-1)) :
+    P.card ≤ 10*((2*r-1).sqrt.sqrt+1)^3 := by
+  let D := 2*r-1
+  have hD : 0 < D := by dsimp [D]; omega
+  refine card_short_interval_of_no_unit_product (a := a) hD P ?_ ?_
+  · intro p hP
+    obtain ⟨hpp,_,hd,_,hal,hah⟩ := hp p hP
+    exact ⟨hpp.coprime_iff_not_dvd.mpr (fun he => (not_le_of_gt hd) (Nat.le_of_dvd hD he)),hal,hah⟩
+  · intro Q hQP hQne hmod
+    let q := ∏ p ∈ Q, p
+    have hqpos : 0 < q := Finset.prod_pos fun p hm => (hp p (hQP hm)).1.pos
+    obtain ⟨p,hp'⟩ := hQne
+    have hqge : p ≤ q := Nat.le_of_dvd hqpos (Finset.dvd_prod_of_mem id hp')
+    have hq : 1 < q := (hp p (hQP hp')).1.one_lt.trans_le hqge
+    have hqB : B < q := (hp p (hQP hp')).2.1.trans_le hqge
     obtain ⟨τ,hτ,hm⟩ := exists_matching_hook_of_equal_prime_product R hr Q
       (fun p hp' => ⟨(hp p (hQP hp')).1,(hp p (hQP hp')).2.2.2.1⟩)
       hq dvd_rfl hmod
     exact (not_le_of_gt hqB) (hτ ▸ hR τ hm)
-  have hcard : Fintype.card (ZMod D)ˣ ≤ D := by rw [ZMod.card_units_eq_totient]; exact Nat.totient_le _
-  have hb := zero_product_free_card_le A D hcard hfree
-  simpa only [A,Finset.card_map,Finset.card_attach] using hb
 
 private theorem card_sqrt_prime_bucket_of_bounded_matches (R : ResidueProfile) {B r : ℕ}
     (hR : ∀ τ : YoungDiagram, profileMatches R τ → subdiagramCount τ ≤ B)
@@ -27457,6 +27495,75 @@ private theorem card_sqrt_prime_bucket_of_bounded_matches (R : ResidueProfile) {
     have hc : P₁.card+P₂.card=P.card := Finset.card_filter_add_card_filter_not (s := P) _
     change P.card ≤ 20*(D.sqrt.sqrt+1)^3
     omega
+  · simp [Finset.not_nonempty_iff_eq_empty.mp hn]
+
+
+private theorem card_interval_of_no_unit_product {D a k : ℕ} (hD : 0 < D)
+    (P : Finset ℕ) (hp : ∀ p ∈ P, p.Coprime D ∧ a ≤ p ∧ p < a+k*D)
+    (hno : ∀ Q ⊆ P, Q.Nonempty → ¬ ((∏ p ∈ Q, p) ≡ 1 [MOD D])) :
+    P.card ≤ k*(10*(D.sqrt.sqrt+1)^3) := by
+  induction k generalizing P with
+  | zero =>
+    have hP : P = ∅ := Finset.eq_empty_iff_forall_notMem.mpr fun p hm => by
+      have ⟨_,hlo,hhi⟩ := hp p hm
+      simp only [zero_mul,add_zero] at hhi
+      omega
+    simp [hP]
+  | succ k ih =>
+    let P₁ := P.filter fun p => p < a+k*D
+    let P₂ := P.filter fun p => ¬ p < a+k*D
+    have h₁ := Finset.filter_subset (fun p => p < a+k*D) P
+    have h₂ := Finset.filter_subset (fun p => ¬ p < a+k*D) P
+    have hb₁ := ih P₁ (fun p hm => ⟨(hp p (h₁ hm)).1,(hp p (h₁ hm)).2.1,(Finset.mem_filter.mp hm).2⟩)
+      (fun Q hQ => hno Q (hQ.trans h₁))
+    have hb₂ := card_short_interval_of_no_unit_product (a := a+k*D) hD P₂ (by
+      intro p hm
+      refine ⟨(hp p (h₂ hm)).1,le_of_not_gt (Finset.mem_filter.mp hm).2,?_⟩
+      simpa only [Nat.succ_mul,add_assoc] using (hp p (h₂ hm)).2.2)
+      (fun Q hQ => hno Q (hQ.trans h₂))
+    have hc : P₁.card+P₂.card=P.card := Finset.card_filter_add_card_filter_not (s := P) _
+    rw [Nat.succ_mul]
+    omega
+
+private theorem card_sqrt_reciprocal_prime_bucket_of_bounded_matches (R : ResidueProfile)
+    {B r : ℕ} (hR : ∀ τ : YoungDiagram, profileMatches R τ → subdiagramCount τ ≤ B)
+    (P : Finset ℕ) (hp : ∀ p ∈ P, p.Prime ∧ max B 4 < p ∧
+      R.agreesAt (2*r) ((r:ℤ)-1) p ∧ p.sqrt = r) :
+    P.card ≤ 30*(r.sqrt.sqrt+1)^3 := by
+  by_cases hn : P.Nonempty
+  · obtain ⟨a,ha⟩ := hn
+    have hr : 2 ≤ r := by
+      rw [← (hp a ha).2.2.2]
+      exact Nat.le_sqrt'.mpr ((le_max_right B 4).trans ((hp a ha).2.1.le))
+    have hless (p : ℕ) (hm : p ∈ P) : r < p := by
+      rw [← (hp p hm).2.2.2]
+      exact Nat.sqrt_lt_self (by have := (le_max_right B 4).trans_lt (hp p hm).2.1; omega)
+    have hc := card_interval_of_no_unit_product (a := r^2) (k := 3) (by omega : 0 < r)
+      P (by
+        intro p hm
+        obtain ⟨hpp,_,_,hpr⟩ := hp p hm
+        have hlow := Nat.sqrt_le' p
+        have hhigh := Nat.lt_succ_sqrt' p
+        rw [hpr] at hlow hhigh
+        rw [show (r+1)^2=r^2+2*r+1 by ring] at hhigh
+        exact ⟨hpp.coprime_iff_not_dvd.mpr (fun he => (not_le_of_gt (hless p hm))
+          (Nat.le_of_dvd (by omega) he)),hlow,by omega⟩) (by
+        intro Q hQP hQne hmod
+        let q := ∏ p ∈ Q, p
+        have hp' (p : ℕ) (hm : p ∈ Q) : p.Prime := (hp p (hQP hm)).1
+        have hqpos : 0 < q := Finset.prod_pos fun p hm => (hp' p hm).pos
+        obtain ⟨p,hm⟩ := hQne
+        have hqge : p ≤ q := Nat.le_of_dvd hqpos (Finset.dvd_prod_of_mem id hm)
+        have hqB : max B 4 < q := (hp p (hQP hm)).2.1.trans_le hqge
+        have hqodd : q.Coprime 2 := Nat.coprime_prod_left_iff.mpr fun p hm =>
+          (hp' p hm).coprime_iff_not_dvd.mpr fun he =>
+            (not_le_of_gt ((le_max_right B 4).trans_lt (hp p (hQP hm)).2.1))
+              ((Nat.le_of_dvd (by decide : 0 < 2) he).trans (by decide))
+        obtain ⟨τ,hτ,hmatch⟩ := exists_matching_hook_of_reciprocal_period R (by omega) (by omega)
+          hqodd hmod
+          (agreesAt_product_of_distinct_primes R _ _ Q hp' (fun p hm => (hp p (hQP hm)).2.2.1))
+        exact (not_le_of_gt ((le_max_left B 4).trans_lt hqB)) (hτ ▸ hR τ hmatch))
+    rwa [← mul_assoc, show 3*10=30 by decide] at hc
   · simp [Finset.not_nonempty_iff_eq_empty.mp hn]
 
 end SquareRootPrimeResidues
@@ -27567,6 +27674,77 @@ theorem exists_square_root_prime_profile_with_matches_and_finite_rational_agreem
   exact finite_agreement_of_prime_avoidance R d ((d+z.natAbs+2)^2) z
     (fun p hp h => sqrt_residue_avoids_large_prime R d hd z (hroot p hp) h)
     (fun p hp => sparse_profile_avoids_a_power R d hd z hp (hR p hp))
+
+
+private theorem summable_sqrt_reciprocal_prime_bucket_majorant :
+    Summable (fun r : ℕ => ((30*(r.sqrt.sqrt+1)^3:ℕ):ℝ)*((r:ℝ)^2)⁻¹) := by
+  let f (r : ℕ) := ((20*((2*r-1).sqrt.sqrt+1)^3:ℕ):ℝ)*((r:ℝ)^2)⁻¹
+  have hs : Summable f := summable_sqrt_prime_bucket_majorant
+  apply (hs.mul_left 2).of_nonneg_of_le (fun _ => by positivity)
+  intro r
+  by_cases hr : r=0
+  · subst r
+    simp [f]
+  have hd : r ≤ 2*r-1 := by omega
+  have ht := Nat.pow_le_pow_left
+    (Nat.add_le_add_right (Nat.sqrt_le_sqrt (Nat.sqrt_le_sqrt hd)) 1) 3
+  have hc : 30*(r.sqrt.sqrt+1)^3 ≤ 2*(20*((2*r-1).sqrt.sqrt+1)^3) := by
+    calc
+      _ ≤ 30*((2*r-1).sqrt.sqrt+1)^3 := Nat.mul_le_mul_left _ ht
+      _ ≤ _ := by omega
+  simpa only [f,Nat.cast_mul,Nat.cast_ofNat,mul_assoc] using
+    mul_le_mul_of_nonneg_right (show ((30*(r.sqrt.sqrt+1)^3:ℕ):ℝ) ≤
+      ↑(2*(20*((2*r-1).sqrt.sqrt+1)^3):ℕ) by exact_mod_cast hc)
+      (by positivity : 0 ≤ ((r:ℝ)^2)⁻¹)
+
+open Filter in
+/-- A square-root inverse digit means that the inverse of `1-2*R.value p` modulo
+`p` is `p.sqrt`. If these primes have divergent reciprocal sum, then
+their squarefree products give infinitely many matching hook periods. -/
+theorem infinite_profile_matches_of_divergent_square_root_inverse_prime_digits (R : ResidueProfile)
+    (h : ¬ Summable ({p : ℕ | p.Prime ∧ R.agreesAt (2*p.sqrt) ((p.sqrt:ℤ)-1) p}.indicator
+      (fun p : ℕ => (p:ℝ)⁻¹))) :
+    {τ : YoungDiagram | profileMatches R τ}.Infinite := by
+  classical
+  intro hfinite
+  apply h
+  obtain ⟨B,hB⟩ := (hfinite.image subdiagramCount).bddAbove
+  let P : Set ℕ := {p | p.Prime ∧ max B 4 < p ∧ R.agreesAt (2*p.sqrt) ((p.sqrt:ℤ)-1) p}
+  suffices hs : Summable (P.indicator (fun p : ℕ => (p:ℝ)⁻¹)) by
+    apply hs.congr_cofinite
+    rw [Nat.cofinite_eq_atTop]
+    filter_upwards [eventually_gt_atTop (max B 4)] with p hp
+    rw [Set.indicator_apply,Set.indicator_apply]
+    simp [P,(le_max_left B 4).trans_lt hp,(le_max_right B 4).trans_lt hp]
+  refine summable_indicator_of_bounded_fibers P Nat.sqrt (fun r => 30*(r.sqrt.sqrt+1)^3)
+    (fun r => ((r:ℝ)^2)⁻¹) (fun _ => by positivity) ?_ ?_ summable_sqrt_reciprocal_prime_bucket_majorant
+  · intro p hp
+    have hrpos : 0 < p.sqrt := Nat.sqrt_pos.mpr hp.1.pos
+    exact inv_anti₀ (by positivity) (by exact_mod_cast Nat.sqrt_le' p)
+  · intro r S hS
+    refine card_sqrt_reciprocal_prime_bucket_of_bounded_matches R (B := B) (r := r)
+      (fun τ hτ => hB (Set.mem_image_of_mem subdiagramCount hτ)) S ?_
+    intro p hp
+    obtain ⟨hP,he⟩ := hS p hp
+    have hag := hP.2.2
+    rw [he] at hag
+    exact ⟨hP.1,hP.2.1,hag,he⟩
+
+open Filter in
+/-- The matched-fiber conclusion holds even if every higher prime-power digit
+is chosen independently of the square-root inverse first digits. -/
+theorem infinite_profile_matches_of_eventual_square_root_inverse_prime_digits (R : ResidueProfile)
+    (h : ∀ᶠ p : ℕ in atTop, p.Prime → R.agreesAt (2*p.sqrt) ((p.sqrt:ℤ)-1) p) :
+    {τ : YoungDiagram | profileMatches R τ}.Infinite := by
+  apply infinite_profile_matches_of_divergent_square_root_inverse_prime_digits
+  intro hsum
+  apply not_summable_one_div_on_primes
+  apply hsum.congr_cofinite
+  rw [Nat.cofinite_eq_atTop]
+  filter_upwards [h] with p hp
+  by_cases hpp : p.Prime
+  · simp [hpp,hp hpp,one_div]
+  · simp [hpp]
 
 end SquareRootPrimeGrowth
 
