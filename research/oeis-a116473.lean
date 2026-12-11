@@ -18,6 +18,7 @@ import Mathlib.Order.Filter.Ultrafilter.Basic
 import Mathlib.Order.WellFoundedSet
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
+import Mathlib.Tactic.NormNum.Prime
 import Mathlib.Analysis.Normed.Group.InfiniteSum
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
@@ -27747,5 +27748,631 @@ theorem infinite_profile_matches_of_eventual_square_root_inverse_prime_digits (R
   · simp [hpp]
 
 end SquareRootPrimeGrowth
+
+
+section SquarefreeQuadraticTails
+
+private def quadraticTailFactor (t : ℕ) : ℕ := 1298304*t^2+57960*t+647
+
+private theorem quadraticTailFactor_identity (t : ℕ) :
+    8*quadraticTailFactor t = 23*(672*t+15)^2+1 := by
+  unfold quadraticTailFactor
+  ring
+
+private theorem exists_quadratic_tail (t : ℕ) :
+    ∃ τ : YoungDiagram, subdiagramCount τ = 77*quadraticTailFactor t ∧
+      4*(firstRowSum τ : ℤ)+11 = (2392*(t:ℤ)+57)*subdiagramCount τ := by
+  let σ := rectangle 2 21
+  let b : ℕ := 672*t+16
+  let a : ℕ := 924*t+21
+  have hb : σ.rowLen 0 ≤ b := by
+    have he : σ.rowLen 0 = 2 := by
+      change (fromRows (List.replicate 21 2)).rowLen 0 = 2
+      rw [rowLen_fromRows]
+      rfl
+    rw [he]
+    dsimp only [b]
+    omega
+  have ha : b ≤ a := by dsimp only [a,b]; omega
+  let ζ := prependRow b σ hb
+  let τ := prependRow a ζ (by dsimp only [ζ]; rw [rowLen_prependRow]; exact ha)
+  have hC : subdiagramCount σ = 253 := (rectangle_count 2 21).trans (by decide)
+  have hS : rowBinomialMoment σ 1 = 483 := (rowBinomialMoment_rectangle 2 20 1).trans (by decide)
+  have hV : rowBinomialMoment σ 2 = 231 := (rowBinomialMoment_rectangle 2 20 2).trans (by decide)
+  have hG : rowBinomialMoment σ 3 = 0 := (rowBinomialMoment_rectangle 2 20 3).trans (by decide)
+  obtain ⟨hcount,hsum⟩ := prependedTwoRows_moment_polynomials σ hb ha
+  change (subdiagramCount τ : ℚ) = _ at hcount
+  change (firstRowSum τ : ℚ) = _ at hsum
+  rw [hC,hS,hV] at hcount
+  rw [hC,hS,hV,hG] at hsum
+  have hcount' : (subdiagramCount τ : ℚ) = 77*(quadraticTailFactor t : ℚ) := by
+    rw [hcount]
+    dsimp only [twoRowCountPolynomial,quadraticTailFactor,a,b]
+    push_cast
+    ring
+  refine ⟨τ,?_,?_⟩
+  · exact_mod_cast hcount'
+  have he : 4*(firstRowSum τ : ℚ)+11 = (2392*(t:ℚ)+57)*subdiagramCount τ := by
+    rw [hsum,hcount']
+    dsimp only [twoRowMomentPolynomial,quadraticTailFactor,a,b]
+    push_cast
+    ring
+  exact_mod_cast he
+
+private theorem quadratic_square_quotient_spacing {A k u v x y : ℕ}
+    (hA : 0 < A) (huv : u < v)
+    (hx : k*x^2 = A*u^2+1) (hy : k*y^2 = A*v^2+1) :
+    2*u < v := by
+  have hsq₀ : (A*u*v+1)^2 < (k*x*y)^2 := by
+    calc
+      _ < (A*u*v+1)^2+A*(v-u)^2 :=
+        Nat.lt_add_of_pos_right (Nat.mul_pos hA (pow_pos (Nat.sub_pos_of_lt huv) _))
+      _ = (k*x*y)^2 := by
+        rw [show (k*x*y)^2 = (k*x^2)*(k*y^2) by ring,hx,hy]
+        let w := v-u
+        have he : w+u=v := Nat.sub_add_cancel huv.le
+        change (A*u*v+1)^2+A*w^2 = (A*u^2+1)*(A*v^2+1)
+        rw [← he]
+        ring
+  have hlow : A*u*v+2 ≤ k*x*y := by
+    by_contra! he
+    exact (not_le_of_gt hsq₀) (Nat.pow_le_pow_left (by omega) 2)
+  have hsq₁ : k*(u*y)^2 < k*(v*x)^2 := by
+    rw [show k*(u*y)^2 = u^2*(k*y^2) by ring,
+      show k*(v*x)^2 = v^2*(k*x^2) by ring,hx,hy]
+    have he : u^2 < v^2 := Nat.pow_lt_pow_left huv (by decide)
+    calc
+      _ = A*u^2*v^2+u^2 := by ring
+      _ < A*u^2*v^2+v^2 := Nat.add_lt_add_left he _
+      _ = _ := by ring
+  have hxy : u*y < v*x := by
+    by_contra! he
+    exact (not_le_of_gt hsq₁) (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left he 2))
+  have hkx : 0 < k*x := Nat.pos_of_ne_zero (fun he => by
+    rcases Nat.mul_eq_zero.mp he with hk | h
+    · simp [hk] at hx
+    · simp [h] at hx)
+  have hu₁ := Nat.mul_le_mul_right u hlow
+  have hu₂ := Nat.mul_lt_mul_of_pos_left hxy hkx
+  rw [show k*x*(v*x) = v*(k*x^2) by ring,hx,
+    show k*x*(u*y) = k*x*y*u by ring] at hu₂
+  rw [show (A*u*v+2)*u=A*u^2*v+2*u by ring] at hu₁
+  rw [show v*(A*u^2+1)=A*u^2*v+v by ring] at hu₂
+  omega
+
+private theorem square_mod_prime_square_of_dvd {p u v : ℕ} (hp : p.Prime) (hp' : 23 < p)
+    (hu : p*p ∣ 23*u^2+1) (hv : p*p ∣ 23*v^2+1) :
+    u ≡ v [MOD p*p] ∨ u+v ≡ 0 [MOD p*p] := by
+  wlog huv : u ≤ v generalizing u v
+  · obtain he | he := this hv hu (by omega)
+    · exact Or.inl he.symm
+    · exact Or.inr (by rwa [add_comm])
+  have h23 : p.Coprime 23 := hp.coprime_iff_not_dvd.mpr fun he =>
+    (not_le_of_gt hp') (Nat.le_of_dvd (by decide) he)
+  have hf : p*p ∣ (v-u)*(v+u) := by
+    apply (h23.mul_left h23).dvd_of_dvd_mul_left
+    have hd := Nat.dvd_sub hv hu
+    let z := v-u
+    have he : z+u=v := Nat.sub_add_cancel huv
+    have hf : 23*v^2+1 = 23*u^2+1+z*(v+u)*23 := by
+      rw [← he]
+      ring
+    rw [hf,Nat.add_sub_cancel_left] at hd
+    simpa only [z,mul_assoc,mul_comm 23] using hd
+  have hpno : ¬ p ∣ u := by
+    intro hpu
+    have hpow : p ∣ 23*u^2 := dvd_mul_of_dvd_right (dvd_pow hpu (by decide)) _
+    have hone := Nat.dvd_sub ((dvd_mul_right p p).trans hu) hpow
+    rw [Nat.add_sub_cancel_left] at hone
+    exact hp.not_dvd_one hone
+  have hne (h₁ : p ∣ v-u) (h₂ : p ∣ v+u) : False := by
+    have htwo := Nat.dvd_sub h₂ h₁
+    rw [show v+u-(v-u)=2*u by omega] at htwo
+    apply hpno
+    exact (hp.dvd_mul.mp htwo).resolve_left fun he =>
+      (not_le_of_gt (show 2 < p by omega)) (Nat.le_of_dvd (by decide) he)
+  rcases hp.dvd_mul.mp ((dvd_mul_right p p).trans hf) with h₁ | h₂
+  · have hco := hp.coprime_iff_not_dvd.mpr (hne h₁)
+    exact Or.inl ((Nat.modEq_iff_dvd' huv).mpr ((hco.mul_left hco).dvd_of_dvd_mul_right hf))
+  · have hco := hp.coprime_iff_not_dvd.mpr (fun h₁ => hne h₁ h₂)
+    exact Or.inr (Nat.modEq_zero_iff_dvd.mpr ((hco.mul_left hco).dvd_of_dvd_mul_left
+      (by rwa [add_comm u v])))
+
+private theorem card_single_residue_range_le (X m r : ℕ) :
+    ((Finset.range X).filter fun n => n % m = r).card ≤ X/m+1 := by
+  classical
+  rw [← Finset.card_range (X/m+1)]
+  apply Finset.card_le_card_of_injOn (fun n => n/m)
+  · intro n hn
+    have hn' := Finset.mem_range.mp (Finset.mem_filter.mp hn).1
+    exact Finset.mem_range.mpr (Nat.lt_succ_of_le (Nat.div_le_div_right hn'.le))
+  · intro a ha b hb he
+    change a/m = b/m at he
+    have hf := (Finset.mem_filter.mp ha).2.trans (Finset.mem_filter.mp hb).2.symm
+    rw [← Nat.mod_add_div a m,← Nat.mod_add_div b m,hf,he]
+
+private theorem card_affine_quadratic_square_roots {a b p : ℕ} (hp : p.Prime)
+    (hp' : 23 < p) (hpa : p.Coprime a) (X : ℕ) :
+    ((Finset.range X).filter fun n => p*p ∣ 23*(a*n+b)^2+1).card ≤ 2*(X/(p*p)+1) := by
+  classical
+  let W := (Finset.range X).filter fun n => p*p ∣ 23*(a*n+b)^2+1
+  change W.card ≤ _
+  let C (r : ℕ) := (Finset.range X).filter (fun n => n % (p*p) = r)
+  have h₁ (u v : ℕ) (hu : u ∈ W) (hv : v ∈ W) :
+      u ≡ v [MOD p*p] ∨ (a*u+b)+(a*v+b) ≡ 0 [MOD p*p] := by
+    have hmod := square_mod_prime_square_of_dvd hp hp'
+      (Finset.mem_filter.mp hu).2 (Finset.mem_filter.mp hv).2
+    exact hmod.imp (fun he => Nat.ModEq.cancel_left_of_coprime (hpa.mul_left hpa)
+      (Nat.ModEq.add_right_cancel' b he)) id
+  by_cases hn : W.Nonempty
+  · obtain ⟨x,hx⟩ := hn
+    by_cases hn' : (W.filter fun n => ¬ n ≡ x [MOD p*p]).Nonempty
+    · obtain ⟨y,hy⟩ := hn'
+      obtain ⟨hyW,hyx⟩ := Finset.mem_filter.mp hy
+      have hsub : W ⊆ C (x%(p*p)) ∪ C (y%(p*p)) := by
+        intro z hz
+        have hzr := (Finset.mem_filter.mp hz).1
+        rcases h₁ z x hz hx with hzx | hzx
+        · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hzr,hzx⟩)
+        · have hyx' := (h₁ y x hyW hx).resolve_left hyx
+          have hzy := Nat.ModEq.cancel_left_of_coprime (hpa.mul_left hpa)
+            (Nat.ModEq.add_right_cancel' b (Nat.ModEq.add_right_cancel' (a*x+b)
+              (hzx.trans hyx'.symm)))
+          exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨hzr,hzy⟩)
+      refine (Finset.card_le_card hsub).trans ((Finset.card_union_le _ _).trans ?_)
+      have hcx := card_single_residue_range_le X (p*p) (x%(p*p))
+      have hcy := card_single_residue_range_le X (p*p) (y%(p*p))
+      change (C _).card ≤ _ at hcx hcy
+      omega
+    · have hsub : W ⊆ C (x%(p*p)) := by
+        intro z hz
+        refine Finset.mem_filter.mpr ⟨(Finset.mem_filter.mp hz).1,?_⟩
+        by_contra! hnzx
+        exact hn' ⟨z,Finset.mem_filter.mpr ⟨hz,hnzx⟩⟩
+      have hcx := (Finset.card_le_card hsub).trans (card_single_residue_range_le X (p*p) (x%(p*p)))
+      omega
+  · simp [W,Finset.not_nonempty_iff_eq_empty.mp hn]
+
+private theorem sum_inv_square_Icc_le (H : ℕ) :
+    (∑ n ∈ Finset.Icc 24 H, ((n:ℝ)^2)⁻¹) ≤ 1/23 := by
+  have he (k : ℕ) :
+      ∑ i ∈ Finset.range k, ((24+(i:ℝ))^2)⁻¹ ≤ 1/23-1/(23+(k:ℝ)) := by
+    induction k with
+    | zero => norm_num
+    | succ k ih =>
+      rw [Finset.sum_range_succ,Nat.cast_succ]
+      have hr : ((24+(k:ℝ))^2)⁻¹ ≤ 1/(23+(k:ℝ))-1/(24+(k:ℝ)) := by
+        have hx : 0 < 23+(k:ℝ) := by positivity
+        have hy : 0 < 24+(k:ℝ) := by positivity
+        rw [inv_eq_one_div]
+        field_simp
+        nlinarith
+      have hi : (23:ℝ)+((k:ℝ)+1)=24+(k:ℝ) := by ring
+      rw [hi]
+      linarith only [ih,hr]
+  by_cases hh : 24 ≤ H
+  · have hi : Finset.Icc 24 H = Finset.Ico 24 (24+(H+1-24)) := by
+      ext n
+      simp only [Finset.mem_Icc,Finset.mem_Ico]
+      omega
+    rw [hi,Finset.sum_Ico_eq_sum_range]
+    simp only [Nat.cast_add,Nat.cast_ofNat,Nat.add_sub_cancel_left]
+    apply (he (H+1-24)).trans
+    exact sub_le_self _ (by positivity)
+  · rw [Finset.Icc_eq_empty_of_lt (by omega)]
+    simp
+
+open scoped Classical in
+private theorem card_small_square_divisors_of_affine_quadratic {a b H : ℕ}
+    (hc : ∀ p, p.Prime → 23 < p → p ≤ H → (∃ n : ℕ, p*p ∣ 23*(a*n+b)^2+1) → p.Coprime a) (X : ℕ) :
+    (((Finset.range X).filter fun n => ∃ p : ℕ, p.Prime ∧ 23 < p ∧ p ≤ H ∧
+      p*p ∣ 23*(a*n+b)^2+1).card : ℝ) ≤ (2/23)*X+2*H := by
+  classical
+  let P := (Finset.Icc 24 H).filter Nat.Prime
+  let W (p : ℕ) := (Finset.range X).filter fun n => p*p ∣ 23*(a*n+b)^2+1
+  have hsub : (Finset.range X).filter (fun n => ∃ p : ℕ, p.Prime ∧ 23 < p ∧ p ≤ H ∧
+      p*p ∣ 23*(a*n+b)^2+1) ⊆ P.biUnion W := by
+    intro n hn
+    obtain ⟨hn,p,hp,hl,hh,hd⟩ := Finset.mem_filter.mp hn
+    exact Finset.mem_biUnion.mpr ⟨p,Finset.mem_filter.mpr
+      ⟨Finset.mem_Icc.mpr ⟨hl,hh⟩,hp⟩,Finset.mem_filter.mpr ⟨hn,hd⟩⟩
+  have hterm (p : ℕ) (hp : p ∈ P) :
+      ((W p).card:ℝ) ≤ 2*((X:ℝ)*((p:ℝ)^2)⁻¹+1) := by
+    obtain ⟨he,hp'⟩ := Finset.mem_filter.mp hp
+    obtain ⟨hl,hh⟩ := Finset.mem_Icc.mp he
+    by_cases hn : (W p).Nonempty
+    swap
+    · simp only [Finset.not_nonempty_iff_eq_empty.mp hn,Finset.card_empty,Nat.cast_zero]
+      positivity
+    obtain ⟨n,hn⟩ := hn
+    have hb := card_affine_quadratic_square_roots (b := b) hp' hl
+      (hc p hp' hl hh ⟨n,(Finset.mem_filter.mp hn).2⟩) X
+    have hk : (X/(p*p):ℕ)* (p*p) ≤ X := Nat.div_mul_le_self _ _
+    have hd : ((X/(p*p):ℕ):ℝ) ≤ X*((p:ℝ)^2)⁻¹ := by
+      rw [← div_eq_mul_inv,le_div_iff₀ (by positivity : 0 < (p:ℝ)^2)]
+      rw [pow_two]
+      exact_mod_cast hk
+    have hWr : ((W p).card:ℝ) ≤ 2*(((X/(p*p):ℕ):ℝ)+1) := by exact_mod_cast hb
+    linarith only [hd,hWr]
+  have hPcard : P.card ≤ H := by
+    rw [← Finset.card_range H]
+    apply Finset.card_le_card_of_injOn (fun n => n-1)
+    · intro n hn
+      have ⟨hl,hh⟩ := Finset.mem_Icc.mp (Finset.mem_filter.mp hn).1
+      change n-1 ∈ Finset.range H
+      exact Finset.mem_range.mpr (by omega)
+    · intro x hx y hy h
+      have hlx := (Finset.mem_Icc.mp (Finset.mem_filter.mp hx).1).1
+      have hly := (Finset.mem_Icc.mp (Finset.mem_filter.mp hy).1).1
+      change x-1=y-1 at h
+      omega
+  have hsum := Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset Nat.Prime (Finset.Icc 24 H))
+    (f := fun n : ℕ => ((n:ℝ)^2)⁻¹) (fun _ _ _ => by positivity)
+  have hsum' : (∑ n ∈ P, ((n:ℝ)^2)⁻¹) ≤ 1/23 :=
+    hsum.trans (sum_inv_square_Icc_le H)
+  have hc' : (P.card:ℝ) ≤ H := by exact_mod_cast hPcard
+  calc
+    _ ≤ ((P.biUnion W).card:ℝ) := by exact_mod_cast Finset.card_le_card hsub
+    _ ≤ ∑ p ∈ P, ((W p).card:ℝ) := by exact_mod_cast Finset.card_biUnion_le
+    _ ≤ ∑ p ∈ P, 2*((X:ℝ)*((p:ℝ)^2)⁻¹+1) := Finset.sum_le_sum hterm
+    _ = (2*(X:ℝ))*(∑ p ∈ P, ((p:ℝ)^2)⁻¹)+2*P.card := by
+      simp only [mul_add,mul_one,← mul_assoc,Finset.sum_add_distrib,← Finset.mul_sum,
+        Finset.sum_const,nsmul_eq_mul]
+      ring
+    _ ≤ _ := by
+      have hh := mul_le_mul_of_nonneg_left hsum' (by positivity : 0 ≤ 2*(X:ℝ))
+      linarith only [hh,hc']
+
+open scoped Classical in
+private theorem card_fixed_quadratic_square_quotient {a b k X J : ℕ} (ha : 0 < a)
+    (hX : a*X+b < 2^J) (hb : 0 < b) :
+    ((Finset.range X).filter fun n => ∃ p : ℕ, k*p^2 = 23*(a*n+b)^2+1).card ≤ J := by
+  classical
+  let T := (Finset.range X).filter fun n => ∃ p : ℕ, k*p^2 = 23*(a*n+b)^2+1
+  change T.card ≤ J
+  suffices he : T.card ≤ (Finset.range J).card by simpa using he
+  apply Finset.card_le_card_of_injOn (fun n => Nat.log 2 (a*n+b))
+  · intro n hn
+    have hn' := Finset.mem_range.mp (Finset.mem_filter.mp hn).1
+    exact Finset.mem_range.mpr ((Nat.log_lt_iff_lt_pow (by decide) (by omega)).2
+      ((Nat.add_le_add_right (Nat.mul_le_mul_left a hn'.le) b).trans_lt hX))
+  · have hlt (n m : ℕ) (hn : n ∈ T) (hm : m ∈ T) (hnm : n < m) :
+        Nat.log 2 (a*n+b) < Nat.log 2 (a*m+b) := by
+      obtain ⟨p,hp⟩ := (Finset.mem_filter.mp hn).2
+      obtain ⟨q,hq⟩ := (Finset.mem_filter.mp hm).2
+      have h := quadratic_square_quotient_spacing (by decide : 0 < 23)
+        (Nat.add_lt_add_right (Nat.mul_lt_mul_of_pos_left hnm ha) b) hp hq
+      have hl : (2:ℕ)^Nat.log 2 (a*n+b) ≤ a*n+b := Nat.pow_log_le_self _ (by positivity)
+      apply Nat.lt_of_succ_le
+      apply Nat.le_log_of_pow_le (by decide)
+      rw [Nat.pow_succ,mul_comm _ 2]
+      exact (Nat.mul_le_mul_left 2 hl).trans h.le
+    intro n hn m hm h
+    change Nat.log 2 (a*n+b) = Nat.log 2 (a*m+b) at h
+    rcases lt_trichotomy n m with he | he | he
+    · exact False.elim ((hlt n m hn hm he).ne h)
+    · exact he
+    · exact False.elim ((hlt m n hm hn he).ne h.symm)
+
+open scoped Classical in
+private theorem card_large_square_divisors_of_affine_quadratic {a b s J : ℕ}
+    (ha : 0 < a) (hb : 0 < b) (hs : 0 < s) (hJ : a*s^3+b < 2^J) :
+    ((Finset.range (s^3)).filter fun n => ∃ p : ℕ, s^2 < p ∧ p*p ∣ 23*(a*n+b)^2+1).card ≤
+      ((23*(a+b)^2+1)*s^2+1)*J := by
+  classical
+  let X := s^3
+  let H := s^2
+  let C := 23*(a+b)^2+1
+  let V (k : ℕ) := (Finset.range X).filter fun n => ∃ p : ℕ, k*p^2 = 23*(a*n+b)^2+1
+  have hsub : (Finset.range X).filter (fun n => ∃ p : ℕ, H < p ∧ p*p ∣ 23*(a*n+b)^2+1) ⊆
+      (Finset.range (C*H+1)).biUnion V := by
+    intro n hn
+    obtain ⟨hn,p,hp,k,hk⟩ := Finset.mem_filter.mp hn
+    have hX : 1 ≤ X := Nat.succ_le_of_lt (pow_pos hs _)
+    have hn' := Finset.mem_range.mp hn
+    have hbound₁ : a*n+b ≤ (a+b)*X := by
+      rw [Nat.add_mul]
+      exact Nat.add_le_add (Nat.mul_le_mul_left a hn'.le)
+        (by simpa only [Nat.mul_one] using (Nat.mul_le_mul_left b hX))
+    have hbound₂ : 23*(a*n+b)^2+1 ≤ C*X^2 := by
+      dsimp only [C]
+      rw [Nat.add_mul,one_mul]
+      have hXX : 1 ≤ X^2 := Nat.succ_le_of_lt (pow_pos (by omega) _)
+      have he := Nat.mul_le_mul_left 23 (Nat.pow_le_pow_left hbound₁ 2)
+      rw [mul_pow,← Nat.mul_assoc] at he
+      exact Nat.add_le_add he hXX
+    have hkH : k*(H^2) ≤ (C*H)*(H^2) := by
+      calc
+        _ ≤ k*(p^2) := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hp.le _)
+        _ = 23*(a*n+b)^2+1 := by simpa only [pow_two,mul_comm k] using hk.symm
+        _ ≤ C*X^2 := hbound₂
+        _ = _ := by dsimp [X,H]; ring
+    have hkbound := Nat.le_of_mul_le_mul_right hkH (pow_pos (pow_pos hs _) _)
+    refine Finset.mem_biUnion.mpr ⟨k,Finset.mem_range.mpr (Nat.lt_succ_of_le hkbound),?_⟩
+    exact Finset.mem_filter.mpr ⟨hn,p,by simpa only [pow_two,mul_comm k] using hk.symm⟩
+  calc
+    _ ≤ ((Finset.range (C*H+1)).biUnion V).card := Finset.card_le_card hsub
+    _ ≤ ∑ k ∈ Finset.range (C*H+1), (V k).card := Finset.card_biUnion_le
+    _ ≤ ∑ _k ∈ Finset.range (C*H+1), J :=
+      Finset.sum_le_sum fun _ _ => card_fixed_quadratic_square_quotient ha hJ hb
+    _ = _ := by simp [C,H]
+
+private theorem quadratic_le_two_pow {n : ℕ} (hn : 4 ≤ n) : n^2 ≤ 2^n := by
+  obtain ⟨j,rfl⟩ := Nat.exists_eq_add_of_le hn
+  clear hn
+  induction j with
+  | zero => decide
+  | succ j ih =>
+    rw [show 4+(j+1)=4+j+1 by omega,pow_succ (2:ℕ)]
+    have he : (4+j+1)^2 ≤ 2*(4+j)^2 := by
+      rw [show 2*(4+j)^2=(4+j+1)^2+(j^2+6*j+7) by ring]
+      exact Nat.le_add_right _ _
+    exact he.trans (by simpa only [mul_comm (2:ℕ)] using Nat.mul_le_mul_left 2 ih)
+
+private theorem sieve_error_bound (C H J B s : ℕ) (hH : 1 ≤ H)
+    (hs : 4*((C+1)*J+2+B+1) ≤ s) {X : ℕ} (hX : s*H = X) :
+    4*(2*H+(C*H+1)*J+B+1) ≤ X := by
+  have he : C*H+1 ≤ (C+1)*H := by
+    rw [Nat.add_mul C 1 H,Nat.one_mul]
+    exact Nat.add_le_add_left hH (C*H)
+  have hi : B+1 ≤ (B+1)*H := by simpa using Nat.mul_le_mul_left (B+1) hH
+  calc
+    _ ≤ 4*(((C+1)*J+2+B+1)*H) := by
+      apply Nat.mul_le_mul_left
+      calc
+        _ = 2*H+(C*H+1)*J+(B+1) := by ring
+        _ ≤ 2*H+((C+1)*H)*J+(B+1)*H :=
+          Nat.add_le_add (Nat.add_le_add_left (Nat.mul_le_mul_right J he) (2*H)) hi
+        _ = _ := by ring
+    _ = (4*((C+1)*J+2+B+1))*H := by ring
+    _ ≤ s*H := Nat.mul_le_mul_right _ hs
+    _ = X := hX
+
+set_option maxHeartbeats 1000000 in
+private theorem exists_affine_quadratic_avoiding_large_prime_squares {a b : ℕ}
+    (ha : 0 < a) (hb : 0 < b)
+    (hc : ∀ p, p.Prime → 23 < p → p ∣ a → ¬ p ∣ 23*b^2+1)
+    (B : ℕ) :
+    ∃ n > B, ∀ p : ℕ, p.Prime → 23 < p → ¬ p*p ∣ 23*(a*n+b)^2+1 := by
+  classical
+  let D := a+b
+  let C := 23*D^2+1
+  let j := 4*((C+1)*(D+3)+B+3)+5
+  let s := 2^j
+  let X := s^3
+  let H := s^2
+  let J := D+3*j
+  have hs : 0 < s := by dsimp only [s]; positivity
+  have hX : 0 < X := pow_pos hs _
+  have hj : 4 ≤ j := by dsimp only [j]; omega
+  have hpow : j^2 ≤ s := quadratic_le_two_pow hj
+  have hstep : 4*((C+1)*J+2+B+1) ≤ s := by
+    apply (show 4*((C+1)*J+2+B+1) ≤ j^2 from ?_).trans hpow
+    have hj₀ : 1 ≤ j := by omega
+    have he : J ≤ (D+3)*j := by
+      change D+3*j ≤ _
+      rw [Nat.add_mul]
+      exact Nat.add_le_add_right (by simpa using Nat.mul_le_mul_left D hj₀) _
+    have hd : 4*((C+1)*(D+3)+B+3) ≤ j := by dsimp only [j]; omega
+    calc
+      _ ≤ (4*((C+1)*(D+3)+B+3))*j := by
+        calc
+          _ = 4*((C+1)*J+(B+3)) := by ring
+          _ ≤ 4*((C+1)*((D+3)*j)+(B+3)*j) := by
+            exact Nat.mul_le_mul_left _ (Nat.add_le_add (Nat.mul_le_mul_left _ he)
+              (by simpa using Nat.mul_le_mul_left (B+3) hj₀))
+          _ = _ := by ring
+      _ ≤ j*j := Nat.mul_le_mul_right _ hd
+      _ = _ := by ring
+  have hJ : a*s^3+b < 2^J := by
+    have he : a*X+b ≤ D*X := by
+      dsimp only [D]
+      rw [Nat.add_mul]
+      exact Nat.add_le_add_left
+        (by simpa using Nat.mul_le_mul_left b (show 1 ≤ X by omega)) _
+    calc
+      _ ≤ D*X := he
+      _ < 2^D*X := Nat.mul_lt_mul_of_pos_right (Nat.lt_pow_self (by decide : 1 < 2)) hX
+      _ = _ := by
+        change 2^D*(2^j)^3 = 2^(D+3*j)
+        rw [show 3*j=j*3 by omega,pow_add 2 D,pow_mul]
+  let small := (Finset.range X).filter fun n => ∃ p : ℕ, p.Prime ∧ 23 < p ∧ p ≤ H ∧
+    p*p ∣ 23*(a*n+b)^2+1
+  let large := (Finset.range X).filter fun n => ∃ p : ℕ, H < p ∧ p*p ∣ 23*(a*n+b)^2+1
+  have hsmall : (small.card:ℝ) ≤ (2/23)*X+2*H :=
+    card_small_square_divisors_of_affine_quadratic (fun p hp hp' _ ⟨n,hd⟩ =>
+      hp.coprime_iff_not_dvd.mpr fun hpa => by
+        apply hc p hp hp' hpa
+        have he : a*n+b ≡ b [MOD p] := by
+          simpa only [zero_add] using
+            (Nat.modEq_zero_iff_dvd.mpr (dvd_mul_of_dvd_left hpa n)).add_right b
+        have hq := ((he.pow 2).mul_left 23).add_right 1
+        exact Nat.modEq_zero_iff_dvd.mp (hq.symm.trans (Nat.modEq_zero_iff_dvd.mpr
+          ((dvd_mul_right p p).trans hd)))) X
+  have hlarge : large.card ≤ (C*H+1)*J :=
+    card_large_square_divisors_of_affine_quadratic ha hb hs hJ
+  by_contra! hnone
+  have hcover : Finset.range X ⊆ (Finset.range (B+1) ∪ small) ∪ large := by
+    intro n hn
+    by_cases hnB : n ≤ B
+    · exact Finset.mem_union_left _ (Finset.mem_union_left _
+        (Finset.mem_range.mpr (Nat.lt_succ_of_le hnB)))
+    · obtain ⟨p,hp,hp',hd⟩ := hnone n (by omega)
+      by_cases hph : p ≤ H
+      · exact Finset.mem_union_left _ (Finset.mem_union_right _
+          (Finset.mem_filter.mpr ⟨hn,p,hp,hp',hph,hd⟩))
+      · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨hn,p,by omega,hd⟩)
+  have hcard : X ≤ B+1+small.card+large.card := by
+    calc
+      X = (Finset.range X).card := (Finset.card_range X).symm
+      _ ≤ _ := Finset.card_le_card hcover
+      _ ≤ _ := (Finset.card_union_le _ _).trans
+        (Nat.add_le_add_right (Finset.card_union_le _ _) _)
+      _ = _ := by rw [Finset.card_range]
+  have hH : 1 ≤ H := Nat.succ_le_of_lt (pow_pos hs _)
+  have hbound : 4*(2*H+(C*H+1)*J+B+1) ≤ X :=
+    sieve_error_bound C H J B s hH hstep (by dsimp only [H,X]; ring)
+  have hcard' : (X:ℝ) ≤ (B:ℝ)+1+small.card+large.card := by exact_mod_cast hcard
+  have hlarge' : (large.card:ℝ) ≤ ((C:ℝ)*H+1)*J := by exact_mod_cast hlarge
+  have hbound' : (4:ℝ)*(2*H+((C:ℝ)*H+1)*J+B+1) ≤ X := by exact_mod_cast hbound
+  have hx' : (0:ℝ) < X := by exact_mod_cast hX
+  linarith only [hcard',hlarge',hbound',hsmall,hx']
+
+private theorem quadraticTailFactor_modEq {s t m : ℕ} (he : s ≡ t [MOD m]) :
+    quadraticTailFactor s ≡ quadraticTailFactor t [MOD m] :=
+  (((he.pow 2).mul_left 1298304).add (he.mul_left 57960)).add_right 647
+
+private theorem exists_squarefree_quadraticTailFactor (B K : ℕ) (hB : 672 ≤ B) :
+    ∃ t > K, Squarefree (quadraticTailFactor t) ∧
+      ∀ p : ℕ, p.Prime → p ≤ B → ¬ p ∣ quadraticTailFactor t := by
+  classical
+  let P := (Finset.range (B+1)).filter Nat.Prime
+  let M := ∏ p ∈ P, p
+  let ε (p : ℕ) := if p=647 then 1 else 0
+  have hP (p : ℕ) : p ∈ P ↔ p.Prime ∧ p ≤ B := by
+    simp [P,and_comm]
+  have hpc (p q : ℕ) (hp : p ∈ P) (hq : q ∈ P) (hne : p ≠ q) : p.Coprime q :=
+    (Nat.coprime_primes ((hP p).mp hp).1 ((hP q).mp hq).1).mpr hne
+  have hcrt : Set.Pairwise (P : Set ℕ) (fun p q => p.Coprime q) :=
+    fun p hp q hq he => hpc p q hp hq he
+  obtain ⟨r,hr⟩ := Nat.chineseRemainderOfFinset ε id P
+    (fun p hp => ((hP p).mp hp).1.ne_zero) hcrt
+  have hM : 0 < M := Finset.prod_pos fun p hp => ((hP p).mp hp).1.pos
+  have havoid (n p : ℕ) (hp : p.Prime) (hpB : p ≤ B) :
+      ¬ p ∣ quadraticTailFactor (M*n+r) := by
+    have hpP := (hP p).mpr ⟨hp,hpB⟩
+    have hpM : p ∣ M := Finset.dvd_prod_of_mem id hpP
+    have he : M*n+r ≡ r [MOD p] := by
+      simpa only [zero_add] using
+        (Nat.modEq_zero_iff_dvd.mpr (dvd_mul_of_dvd_left hpM n)).add_right r
+    have heq := quadraticTailFactor_modEq (he.trans (hr p hpP))
+    intro hd
+    have hdε := Nat.modEq_zero_iff_dvd.mp (heq.symm.trans (Nat.modEq_zero_iff_dvd.mpr hd))
+    by_cases hep : p=647
+    · subst p
+      have hbad : ¬ 647 ∣ quadraticTailFactor 1 := by
+        rw [Nat.dvd_iff_mod_eq_zero]
+        norm_num [quadraticTailFactor]
+      exact hbad (by simpa [ε] using hdε)
+    · have hd0 : p ∣ 647 := by simpa [ε,hep,quadraticTailFactor] using hdε
+      exact hep ((Nat.prime_dvd_prime_iff_eq hp (by norm_num : Nat.Prime 647)).mp hd0)
+  have ha : 0 < 672*M := by positivity
+  have hb : 0 < 672*r+15 := by omega
+  have hca (p : ℕ) (hp : p.Prime) (hp' : 23 < p) (ha' : p ∣ 672*M) :
+      ¬ p ∣ 23*(672*r+15)^2+1 := by
+    have hpB : p ≤ B := by
+      rcases hp.dvd_mul.mp ha' with hdiv | hdiv
+      · exact (Nat.le_of_dvd (by decide) hdiv).trans hB
+      · by_contra! hn
+        have he : p.Coprime M := Nat.coprime_prod_right_iff.mpr fun q hq =>
+          (Nat.coprime_primes hp ((hP q).mp hq).1).mpr (by
+            rintro rfl
+            exact (not_le_of_gt hn) ((hP p).mp hq).2)
+        exact (hp.coprime_iff_not_dvd.mp he) hdiv
+    rw [← quadraticTailFactor_identity]
+    intro hd
+    rcases hp.dvd_mul.mp hd with hd | hd
+    · exact (not_le_of_gt (show 8 < p by omega)) (Nat.le_of_dvd (by decide) hd)
+    · exact (havoid 0 p hp hpB) (by simpa only [mul_zero,zero_add] using hd)
+  obtain ⟨n,hn,hsq⟩ := exists_affine_quadratic_avoiding_large_prime_squares ha hb hca K
+  let t := M*n+r
+  refine ⟨t,hn.trans_le ((Nat.le_mul_of_pos_left n hM).trans (Nat.le_add_right _ _)),
+    Nat.squarefree_iff_prime_squarefree.mpr ?_,havoid n⟩
+  intro p hp hd
+  by_cases hl : p ≤ B
+  · exact (havoid n p hp hl) ((dvd_mul_right p p).trans hd)
+  · have hp' : 23 < p := by omega
+    apply hsq p hp hp'
+    rw [show 672*M*n+(672*r+15)=672*t+15 by dsimp only [t]; ring,
+      ← quadraticTailFactor_identity]
+    exact dvd_mul_of_dvd_right hd _
+
+private theorem squarefree_quadratic_tail_period (B K : ℕ) (hB : 672 ≤ B) :
+    ∃ t > K, Squarefree (77*quadraticTailFactor t) ∧
+      ∀ p : ℕ, p.Prime → p ∣ 77*quadraticTailFactor t →
+        p=7 ∨ p=11 ∨ B < p ∧ IsSquare (-(23:ZMod p)) := by
+  obtain ⟨t,ht,hq,hsmall⟩ := exists_squarefree_quadraticTailFactor B K hB
+  have hcop : (77:ℕ).Coprime (quadraticTailFactor t) := by
+    have h7 := (Nat.Prime.coprime_iff_not_dvd (by decide : Nat.Prime 7)).mpr
+      (hsmall 7 (by decide) (by omega))
+    have h11 := (Nat.Prime.coprime_iff_not_dvd (by decide : Nat.Prime 11)).mpr
+      (hsmall 11 (by decide) (by omega))
+    exact h7.mul_left h11
+  have h77 : Squarefree (77:ℕ) :=
+    (Nat.squarefree_mul (by decide : (7:ℕ).Coprime 11)).mpr
+      ⟨(by decide : Nat.Prime 7).squarefree,(by decide : Nat.Prime 11).squarefree⟩
+  refine ⟨t,ht,(Nat.squarefree_mul hcop).mpr ⟨h77,hq⟩,?_⟩
+  intro p hp hd
+  rcases hp.dvd_mul.mp hd with h77 | hq'
+  · rw [show (77:ℕ)=7*11 by decide] at h77
+    rcases hp.dvd_mul.mp h77 with h | h
+    · exact Or.inl ((Nat.prime_dvd_prime_iff_eq hp (by decide)).mp h)
+    · exact Or.inr (Or.inl ((Nat.prime_dvd_prime_iff_eq hp (by decide)).mp h))
+  · have hpB : B < p := by
+      by_contra! he
+      exact (hsmall p hp he) hq'
+    refine Or.inr (Or.inr ⟨hpB,?_⟩)
+    have hf := congrArg (fun z : ℕ => (z:ZMod p)) (quadraticTailFactor_identity t)
+    have hz := (ZMod.natCast_eq_zero_iff (quadraticTailFactor t) p).mpr hq'
+    push_cast at hf
+    rw [hz,mul_zero] at hf
+    let u : ZMod p := 672*(t:ZMod p)+15
+    change (0:ZMod p)=23*u^2+1 at hf
+    refine ⟨23*u,?_⟩
+    calc
+      -(23:ZMod p) = 23*(23*u^2+1)-23 := by rw [← hf]; ring
+      _ = _ := by ring
+
+open Filter in
+/-- The (11/4) prime digits force infinitely many full-period matches if
+they occur at 7, 11 and all sufficiently large primes for which (-23)
+is a square. The constructed periods are odd and squarefree. -/
+theorem infinite_profile_matches_of_squarefree_quadratic_prime_digits (R : ResidueProfile)
+    (h7 : R.agreesAt 4 11 7) (h11 : R.agreesAt 4 11 11)
+    (h : ∀ᶠ p : ℕ in atTop, p.Prime → IsSquare (-(23:ZMod p)) → R.agreesAt 4 11 p) :
+    {τ : YoungDiagram | profileMatches R τ ∧ Squarefree (subdiagramCount τ)}.Infinite := by
+  classical
+  intro hf
+  obtain ⟨K,hK⟩ := (hf.image subdiagramCount).bddAbove
+  obtain ⟨B,hB⟩ := eventually_atTop.mp h
+  obtain ⟨t,ht,hsq,hsupport⟩ := squarefree_quadratic_tail_period (max 672 B) K (le_max_left _ _)
+  let q := 77*quadraticTailFactor t
+  obtain ⟨τ,he,hF⟩ := exists_quadratic_tail t
+  change subdiagramCount τ = q at he
+  have hR : R.agreesAt 4 11 q := by
+    have hsq' : Squarefree q := hsq
+    have hP := Nat.prod_primeFactors_of_squarefree hsq'
+    refine hP ▸ (agreesAt_product_of_distinct_primes R 4 11 q.primeFactors
+      (fun p hp => (Nat.mem_primeFactors.mp hp).1) (fun p hp => by
+        obtain ⟨hpp,hd,_⟩ := Nat.mem_primeFactors.mp hp
+        rcases hsupport p hpp hd with rfl | rfl | ⟨hpB,hps⟩
+        · exact h7
+        · exact h11
+        · exact hB p ((le_max_right _ _).trans hpB.le) hpp hps))
+  have hqodd : Odd q := by
+    refine ⟨77*(649152*t^2+28980*t+323)+38,?_⟩
+    dsimp only [q,quadraticTailFactor]
+    ring
+  have htail : 4*(tailBase τ:ℤ) ≡ 11 [ZMOD (subdiagramCount τ:ℤ)] := by
+    have hg := (Int.natCast_modEq_iff.mpr
+      (tailBase_add_firstRowSum_modEq_zero τ dvd_rfl)).mul_left 4
+    push_cast at hg
+    rw [mul_add] at hg
+    have hF' : 4*(firstRowSum τ:ℤ)+11 ≡ 0 [ZMOD (subdiagramCount τ:ℤ)] := by
+      rw [hF]
+      exact Int.modEq_zero_iff_dvd.mpr (dvd_mul_left _ _)
+    apply Int.ModEq.add_right_cancel' (4*(firstRowSum τ:ℤ))
+    rw [add_comm 11]
+    exact hg.trans hF'.symm
+  have hm : profileMatches R τ :=
+    profileMatches_of_scaled_modEq R (d := 4)
+      (he ▸ (show q.Coprime 4 from hqodd.coprime_two_right.pow_right 2)) htail (he ▸ hR)
+  have hle : q ≤ K := he ▸ hK (Set.mem_image_of_mem subdiagramCount ⟨hm,he ▸ hsq⟩)
+  have htq : t ≤ q := by
+    have hf' : t ≤ quadraticTailFactor t := by unfold quadraticTailFactor; omega
+    exact hf'.trans (Nat.le_mul_of_pos_left _ (by decide))
+  omega
+
+end SquarefreeQuadraticTails
 
 end A116473FirstRow
