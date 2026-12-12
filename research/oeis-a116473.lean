@@ -29670,4 +29670,268 @@ theorem sum_divisor_class_gains_le_twice_fiber (n : ℕ) (B S : Finset ℕ) (Y Z
 
 end DivisorResidueMass
 
+section ExponentSplitting
+
+/-- Positive ordered splittings of e+1. No parity or ordering is imposed on b and c. -/
+def exponentSplittings (e : ℕ) : Set (ℕ × ℕ × ℕ) :=
+  {u | 0 < u.1 ∧ 0 < u.2.1 ∧ 0 < u.2.2 ∧ e+1 = u.1+u.2.1+u.1*u.2.1*u.2.2}
+
+private theorem splitting_eq {e b c t : ℕ} (h : (b,c,t) ∈ exponentSplittings e) :
+    0 < b ∧ 0 < c ∧ 0 < t ∧ e+1 = b+c+b*c*t ∧ e+1 = b+c*(b*t+1) :=
+  ⟨h.1,h.2.1,h.2.2.1,h.2.2.2,h.2.2.2.trans (by dsimp; ring)⟩
+
+theorem exponentSplittings_finite (e : ℕ) : (exponentSplittings e).Finite := by
+  apply ((Set.finite_Iic e).prod ((Set.finite_Iic e).prod (Set.finite_Iic e))).subset
+  rintro ⟨b,c,t⟩ h
+  obtain ⟨hb,hc,ht,he,_⟩ := splitting_eq h
+  have ht' := Nat.le_mul_of_pos_left t (Nat.mul_pos hb hc)
+  exact ⟨show b ≤ e by omega,show c ≤ e by omega,show t ≤ e by omega⟩
+
+private theorem mersenne_period_of_splitting {e b c t : ℕ}
+    (h : (b,c,t) ∈ exponentSplittings e) :
+    b-1 < e ∧ 2^(b*t+1)-1 ∈ dyadicPowerWidthPeriods e (b-1) := by
+  obtain ⟨hb,hc,ht,he,he'⟩ := splitting_eq h
+  have hh : e-(b-1)=c*(b*t+1) := by omega
+  have hbt := Nat.mul_pos hb ht
+  have hp : 1 < (2:ℕ)^(b*t) := one_lt_pow₀ (by decide) hbt.ne'
+  have hp' : 2 < (2:ℕ)^(b*t+1) := by rw [pow_succ]; omega
+  have hle : (2:ℕ)^(b*t+1) ≤ 2^(e-(b-1)) := by
+    rw [hh]
+    exact Nat.pow_le_pow_right (by decide) (Nat.le_mul_of_pos_left _ hc)
+  refine ⟨by omega,Finset.mem_filter.mpr ⟨Finset.mem_erase.mpr ⟨by omega,
+    Nat.mem_divisors.mpr ⟨?_,?_⟩⟩,by omega,?_⟩⟩
+  · exact dvd_mul_of_dvd_right (Nat.pow_sub_one_dvd_pow_sub_one 2
+      ⟨c,hh.trans (mul_comm _ _)⟩) _
+  · exact (Nat.mul_pos (by positivity) (by omega)).ne'
+  · rw [Nat.sub_add_cancel hb]
+    apply Nat.ModEq.symm
+    apply (Nat.modEq_iff_dvd' (by omega)).mpr
+    rw [show (2:ℕ)^(b*t+1)-1-1=2*(2^(b*t)-1) by rw [pow_succ]; omega]
+    exact (Nat.pow_sub_one_dvd_pow_sub_one 2 (dvd_mul_right b t)).mul_left 2
+
+/-- A splitting gives period 2^(bt+1)-1 at width 2^b-1. Recovering both b and bt
+from the period data separates even the two orders of an off-diagonal splitting. -/
+theorem ncard_exponentSplittings_le_dyadic_power_width (e : ℕ) :
+    (exponentSplittings e).ncard ≤ (dyadicPowerWidthCubicRepresentations e).ncard := by
+  let U := (Finset.range e).sigma (dyadicPowerWidthPeriods e)
+  let f (u : ℕ × ℕ × ℕ) : Σ _ : ℕ, ℕ := ⟨u.1-1,2^(u.1*u.2.2+1)-1⟩
+  have hi : Set.InjOn f (exponentSplittings e) := by
+    rintro ⟨b,c,t⟩ h ⟨b',c',t'⟩ h' hf
+    obtain ⟨hb,_,_,_,he⟩ := splitting_eq h
+    obtain ⟨hb',_,_,_,he'⟩ := splitting_eq h'
+    have hh : b-1=b'-1 := congrArg Sigma.fst hf
+    have hq : (2:ℕ)^(b*t+1)-1=2^(b'*t'+1)-1 :=
+      congrArg (fun w : Σ _ : ℕ, ℕ => w.2) hf
+    obtain rfl : b=b' := by omega
+    have hh' : (2:ℕ)^(b*t+1)=2^(b*t'+1) := by
+      have : 0 < (2:ℕ)^(b*t+1) := by positivity
+      have : 0 < (2:ℕ)^(b*t'+1) := by positivity
+      omega
+    obtain rfl : t=t' := Nat.eq_of_mul_eq_mul_left hb (Nat.add_right_cancel
+      (Nat.pow_right_injective (by decide : 1 < (2:ℕ)) hh'))
+    obtain rfl : c=c' := Nat.eq_of_mul_eq_mul_right (Nat.succ_pos _)
+      (Nat.add_left_cancel (he.symm.trans he'))
+    rfl
+  have hsub : f '' exponentSplittings e ⊆ (U : Set (Σ _ : ℕ, ℕ)) := by
+    rintro _ ⟨⟨b,c,t⟩,h,rfl⟩
+    obtain ⟨h1,h2⟩ := mersenne_period_of_splitting h
+    exact Finset.mem_sigma.mpr ⟨Finset.mem_range.mpr h1,h2⟩
+  have H := Set.ncard_le_ncard hsub U.finite_toSet
+  rw [hi.ncard_image,Set.ncard_coe_finset,show U=(Finset.range e).sigma
+    (dyadicPowerWidthPeriods e) from rfl,Finset.card_sigma] at H
+  rwa [ncard_dyadic_power_width_cubic_eq_period_sum]
+
+/-- The positive factors giving a nonzero splitting at t. -/
+def exponentSplitFactors (e t : ℕ) : Finset ℕ :=
+  (((t*(e+1)+1).divisors.erase 1).erase (t*(e+1)+1)).filter fun d => d ≡ 1 [MOD t]
+
+private theorem exponent_split_of_factor {e t d : ℕ} (ht : 0 < t)
+    (hd : d ∈ exponentSplitFactors e t) :
+    ∃ b c, (b,c,t) ∈ exponentSplittings e ∧ t*b+1=d := by
+  let Y := t*(e+1)+1
+  obtain ⟨hmem,hm⟩ := Finset.mem_filter.mp hd
+  obtain ⟨hne,hd'⟩ := Finset.mem_erase.mp hmem
+  obtain ⟨hne',hdiv⟩ := Finset.mem_erase.mp hd'
+  have hdpos := Nat.pos_of_mem_divisors hdiv
+  have hd1 : 1 < d := by omega
+  let y := Y/d
+  have hdy : d*y=Y := Nat.mul_div_cancel' (Nat.dvd_of_mem_divisors hdiv)
+  have hy0 : y ≠ 0 := by
+    intro h
+    rw [h,mul_zero] at hdy
+    dsimp only [Y] at hdy
+    omega
+  have hyne : y ≠ 1 := fun h => hne (by simpa only [h,mul_one] using hdy)
+  have hy1 : 1 < y := lt_of_le_of_ne (Nat.pos_of_ne_zero hy0) hyne.symm
+  have hmod : d*y ≡ 1 [MOD t] := by
+    rw [hdy]
+    simpa only [Y,add_comm,mul_comm] using modEq_add_mul_right 1 (e+1) t
+  have hym : y ≡ 1 [MOD t] := by simpa only [one_mul] using (hm.mul_right y).symm.trans hmod
+  obtain ⟨b,hb⟩ := (Nat.modEq_iff_dvd' hd1.le).mp hm.symm
+  obtain ⟨c,hc⟩ := (Nat.modEq_iff_dvd' hy1.le).mp hym.symm
+  have hbd : d=t*b+1 := by omega
+  have hcy : y=t*c+1 := by omega
+  have hbpos : 0 < b := by by_contra! h; simp [Nat.eq_zero_of_le_zero h] at hbd; omega
+  have hcpos : 0 < c := by by_contra! h; simp [Nat.eq_zero_of_le_zero h] at hcy; omega
+  have hN : Y=t*(b+c+b*c*t)+1 := by rw [← hdy,hbd,hcy]; ring
+  exact ⟨b,c,⟨hbpos,hcpos,ht,Nat.eq_of_mul_eq_mul_left ht (Nat.add_right_cancel hN)⟩,hbd.symm⟩
+
+/-- An exact sum over the coefficient t. Both factors are 1 modulo t,
+and a square with equal factors contributes once. -/
+theorem ncard_exponentSplittings_eq_sum (e : ℕ) :
+    (exponentSplittings e).ncard =
+      ∑ t ∈ Finset.Icc 1 e, (exponentSplitFactors e t).card := by
+  let U := (Finset.Icc 1 e).sigma (exponentSplitFactors e)
+  let f (u : ℕ × ℕ × ℕ) : Σ _ : ℕ, ℕ := ⟨u.2.2,u.2.2*u.1+1⟩
+  have hi : Set.InjOn f (exponentSplittings e) := by
+    rintro ⟨b,c,t⟩ h ⟨b',c',t'⟩ h' hf
+    obtain ⟨_,_,ht,_,he⟩ := splitting_eq h
+    obtain ⟨_,_,_,_,he'⟩ := splitting_eq h'
+    obtain rfl : t=t' := congrArg Sigma.fst hf
+    have hh : t*b+1=t*b'+1 := congrArg (fun w : Σ _ : ℕ, ℕ => w.2) hf
+    obtain rfl : b=b' := Nat.eq_of_mul_eq_mul_left ht (Nat.add_right_cancel hh)
+    obtain rfl : c=c' := Nat.eq_of_mul_eq_mul_right (Nat.succ_pos _)
+      (Nat.add_left_cancel (he.symm.trans he'))
+    rfl
+  have hIm : f '' exponentSplittings e = (U : Set (Σ _ : ℕ, ℕ)) := by
+    apply Set.Subset.antisymm
+    · rintro _ ⟨⟨b,c,t⟩,h,rfl⟩
+      obtain ⟨hb,hc,ht,he,_⟩ := splitting_eq h
+      have ht' := Nat.le_mul_of_pos_left t (Nat.mul_pos hb hc)
+      have hprod : t*(e+1)+1=(t*b+1)*(t*c+1) := by rw [he]; ring
+      have hd : t*b+1 < t*(e+1)+1 := by
+        apply Nat.add_lt_add_right
+        exact Nat.mul_lt_mul_of_pos_left (by omega) ht
+      have hne : t*b+1 ≠ 1 := by have := Nat.mul_pos ht hb; omega
+      change (⟨t,t*b+1⟩ : Σ _ : ℕ, ℕ) ∈ U
+      refine Finset.mem_sigma.mpr ⟨Finset.mem_Icc.mpr ⟨ht,show t ≤ e by omega⟩,Finset.mem_filter.mpr
+        ⟨Finset.mem_erase.mpr ⟨hd.ne,Finset.mem_erase.mpr ⟨hne,
+          Nat.mem_divisors.mpr ⟨⟨t*c+1,hprod⟩,Nat.succ_ne_zero _⟩⟩⟩,?_⟩⟩
+      simpa only [add_comm,mul_comm] using modEq_add_mul_right 1 b t
+    · rintro ⟨t,d⟩ h
+      obtain ⟨ht,hd⟩ := Finset.mem_sigma.mp h
+      obtain ⟨b,c,hbc,he⟩ := exponent_split_of_factor (Finset.mem_Icc.mp ht).1 hd
+      exact ⟨(b,c,t),hbc,congrArg (Sigma.mk t) he⟩
+  rw [← hi.ncard_image,hIm,Set.ncard_coe_finset]
+  exact Finset.card_sigma _ _
+
+private theorem exponentSplitFactors_le_splittings (e t : ℕ) (ht : 0 < t) :
+    (exponentSplitFactors e t).card ≤ (exponentSplittings e).ncard := by
+  let g (u : ℕ × ℕ × ℕ) := t*u.1+1
+  have hsub : (exponentSplitFactors e t : Set ℕ) ⊆ g '' exponentSplittings e := by
+    intro d hd
+    obtain ⟨b,c,hbc,he⟩ := exponent_split_of_factor ht hd
+    exact ⟨(b,c,t),hbc,he⟩
+  have hh := (Set.ncard_le_ncard hsub ((exponentSplittings_finite e).image g)).trans
+    (Set.ncard_image_le (exponentSplittings_finite e))
+  rwa [Set.ncard_coe_finset] at hh
+
+private theorem divisor_card_le_exponentSplitFactors (e t : ℕ) (ht : 0 < t) :
+    (t*(e+1)+1).divisors.card ≤ 3^(t.totient-1)*((exponentSplitFactors e t).card+2) := by
+  let Y := t*(e+1)+1
+  have hmod : Y ≡ 1 [MOD t] := by
+    simpa only [Y,add_comm,mul_comm] using modEq_add_mul_right 1 (e+1) t
+  have hY : 0 < Y := Nat.succ_pos _
+  obtain ⟨V,hV,hprop⟩ := many_unit_divisors_of_dividend ht hY dvd_rfl
+    (coprime_of_modEq_right hmod (Nat.coprime_one_left _))
+  have hsub : (V.erase 1).erase Y ⊆ exponentSplitFactors e t := by
+    intro d hd
+    obtain ⟨hne,hd'⟩ := Finset.mem_erase.mp hd
+    obtain ⟨hne',hd''⟩ := Finset.mem_erase.mp hd'
+    obtain ⟨_,hdvd,hres⟩ := hprop d hd''
+    exact Finset.mem_filter.mpr ⟨Finset.mem_erase.mpr ⟨hne,Finset.mem_erase.mpr
+      ⟨hne',Nat.mem_divisors.mpr ⟨hdvd,hY.ne'⟩⟩⟩,hres⟩
+  have ha := Finset.pred_card_le_card_erase (a := 1) (s := V)
+  have hb := (Finset.pred_card_le_card_erase (a := Y) (s := V.erase 1)).trans
+    (Finset.card_le_card hsub)
+  exact hV.trans (Nat.mul_le_mul_left _ (by omega))
+
+theorem sum_affine_exponent_divisor_gains_le_dyadic_power_width (e : ℕ) :
+    (∑ t ∈ Finset.Icc 1 e, (divisorClassGain t (t*(e+1)+1)-1)) ≤
+      (dyadicPowerWidthCubicRepresentations e).ncard := by
+  apply le_trans _ (ncard_exponentSplittings_le_dyadic_power_width e)
+  rw [ncard_exponentSplittings_eq_sum]
+  apply Finset.sum_le_sum
+  intro t ht
+  exact Nat.sub_le_iff_le_add.mpr
+    (divisorClassGain_le (divisor_card_le_exponentSplitFactors e t (Finset.mem_Icc.mp ht).1))
+
+theorem divisor_card_affine_exponent_le_dyadic_power_width (e t : ℕ) (ht : 0 < t) :
+    (t*(e+1)+1).divisors.card ≤
+      3^(t.totient-1)*((dyadicPowerWidthCubicRepresentations e).ncard+2) :=
+  (divisor_card_le_exponentSplitFactors e t ht).trans (Nat.mul_le_mul_left _
+    (Nat.add_le_add_right ((exponentSplitFactors_le_splittings e t ht).trans
+      (ncard_exponentSplittings_le_dyadic_power_width e)) 2))
+
+/-- The factor loss disappears for t=2. -/
+theorem divisor_card_two_mul_exponent_add_three_le (e : ℕ) :
+    (2*e+3).divisors.card ≤ (dyadicPowerWidthCubicRepresentations e).ncard+2 := by
+  have h := divisor_card_affine_exponent_le_dyadic_power_width e 2 (by decide)
+  rwa [show 2*(e+1)+1=2*e+3 by omega,Nat.totient_prime (by decide : Nat.Prime 2),
+    show 2-1-1=0 by decide,pow_zero,one_mul] at h
+
+open Filter in
+theorem tendsto_dyadicPowerWidthCubic_of_affine_exponent_divisors
+    {ι : Type*} {l : Filter ι} {e : ι → ℕ} {t : ℕ} (ht : 0 < t)
+    (h : Tendsto (fun i => (t*(e i+1)+1).divisors.card) l atTop) :
+    Tendsto (fun i => (dyadicPowerWidthCubicRepresentations (e i)).ncard) l atTop := by
+  refine tendsto_atTop.mpr fun K => ?_
+  filter_upwards [tendsto_atTop.mp h (3^(t.totient-1)*(K+2))] with i hi
+  have hh := Nat.le_of_mul_le_mul_left
+    (hi.trans (divisor_card_affine_exponent_le_dyadic_power_width (e i) t ht)) (by positivity)
+  exact Nat.le_of_add_le_add_right hh
+
+open Filter in
+/-- Exponents can approach any of the rational values -1-1/t along
+unbounded moduli, with no hypothesis on their prime factors. -/
+theorem tendsto_fiber_of_unbounded_affine_exponent_dvd
+    {ι : Type*} {l : Filter ι} {e : ι → ℕ} {t : ℕ} (ht : 0 < t)
+    (h : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ ∀ᶠ i in l, m ∣ t*(e i+1)+1) :
+    Tendsto (fun i => Set.ncard {μ : YoungDiagram | subdiagramCount μ=2^(e i)}) l atTop := by
+  have hh := tendsto_dyadicPowerWidthCubic_of_affine_exponent_divisors (e := e) ht
+    (tendsto_divisor_card_of_unbounded_eventual_dvd (Eventually.of_forall fun _ => Nat.succ_pos _) h)
+  refine tendsto_atTop.mpr fun K => ?_
+  filter_upwards [tendsto_atTop.mp hh K] with i hi
+  exact hi.trans ((Set.ncard_le_ncard (fun _ h => h.1)
+    (cubicArmRepresentations_finite (2^(e i)))).trans
+    (ncard_cubic_arm_representations_le (2^(e i))))
+
+/-- Each cubic witness at n gives two different witnesses at 4^(n-1). -/
+theorem twice_cubic_arm_le_exponential_lift {n : ℕ} (hn : 0 < n) :
+    2*(cubicArmRepresentations n).ncard ≤ (cubicArmRepresentations (2^(2*n-2))).ncard := by
+  have hsub : orientedCubicRepresentations n ⊆ exponentSplittings (2*n-2) := by
+    rintro ⟨b,c,t⟩ ⟨hb,hc,_,ht,he⟩
+    change 2*n=1+b+c+b*c*t at he
+    exact ⟨hb,hc,ht,show 2*n-2+1=b+c+b*c*t by omega⟩
+  rw [← oriented_cubic_eq_twice]
+  exact (Set.ncard_le_ncard hsub (exponentSplittings_finite _)).trans
+    ((ncard_exponentSplittings_le_dyadic_power_width _).trans
+      (Set.ncard_le_ncard (fun _ h => h.1) (cubicArmRepresentations_finite _)))
+
+theorem iterated_exponential_lift_cubic {n : ℕ} (hn : 0 < n) (j : ℕ) :
+    2^j*(cubicArmRepresentations n).ncard ≤
+      (cubicArmRepresentations ((fun x : ℕ => (2:ℕ)^(2*x-2))^[j] n)).ncard := by
+  let F (x : ℕ) := (2:ℕ)^(2*x-2)
+  have hpos (k : ℕ) : 0 < F^[k] n := by
+    cases k with
+    | zero => exact hn
+    | succ k => rw [Function.iterate_succ_apply']; exact pow_pos (by decide : 0 < (2:ℕ)) _
+  induction j with
+  | zero => simp
+  | succ j ih =>
+    rw [Function.iterate_succ_apply',pow_succ',Nat.mul_assoc]
+    exact (Nat.mul_le_mul_left 2 ih).trans (twice_cubic_arm_le_exponential_lift (hpos j))
+
+/-- Uniform in the starting value, the j-th iterate has at least 2^j diagrams. -/
+theorem iterated_exponential_lift_fiber {n : ℕ} (hn : 3 ≤ n) (j : ℕ) :
+    2^j ≤ {μ : YoungDiagram | subdiagramCount μ=(fun x : ℕ => (2:ℕ)^(2*x-2))^[j] n}.ncard := by
+  have hmem : (1,2,n-2) ∈ cubicArmRepresentations n :=
+    ⟨by simp,by simp,by simp,show 0 < n-2 by omega,show 2*n=1+1+2+1*2*(n-2) by omega⟩
+  have hp := (Set.ncard_pos (cubicArmRepresentations_finite n)).mpr ⟨_,hmem⟩
+  exact (Nat.le_mul_of_pos_right _ hp).trans
+    ((iterated_exponential_lift_cubic (by omega : 0 < n) j).trans
+      (ncard_cubic_arm_representations_le _))
+
+end ExponentSplitting
+
 end A116473FirstRow
