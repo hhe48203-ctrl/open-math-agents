@@ -29308,4 +29308,366 @@ theorem sum_hook_three_exponential_lower_bounds (n : ℕ) (S : Finset ℕ) (K : 
 
 end HookThreeLowerRows
 
+section DivisorResidueMass
+
+private def exponentGap (i j : ℕ) := (i-j)+(j-i)
+
+/-- In a union of translates by consecutive powers, the set of exponents
+whose translate contains a specified element has no long gaps unless
+the support grows. -/
+private theorem power_translate_gap {G : Type*} [Monoid G] [DecidableEq G]
+    (g : G) (hg : IsUnit g) (A B : Finset G) (e : ℕ)
+    (hsub : ∀ i ≤ e, ∀ a ∈ A, g^i*a ∈ B)
+    (r : G) (J : Finset ℕ) (hJ : J.Nonempty)
+    (hgood : ∀ i, i ∈ J ↔ i ≤ e ∧ ∃ a ∈ A, g^i*a=r) :
+    e+1 ≤ J.card*(2*(B.card-A.card)+1) := by
+  classical
+  have hnear (i : ℕ) (hi : i ≤ e) :
+      ∃ j ∈ J, exponentGap i j ≤ B.card-A.card := by
+    obtain ⟨j,hj,hmin⟩ := Finset.exists_min_image J (exponentGap i) hJ
+    obtain ⟨hjle,a,ha,hja⟩ := (hgood j).mp hj
+    let T := if i ≤ j then Finset.Ioc i j else Finset.Ico j i
+    have hT (u : ℕ) (hu : u ∈ T) : i < u ∧ u ≤ j ∨ j ≤ u ∧ u < i := by
+      dsimp only [T] at hu
+      split at hu
+      · exact Or.inl (Finset.mem_Ioc.mp hu)
+      · exact Or.inr (Finset.mem_Ico.mp hu)
+    have hcard : T.card=exponentGap i j := by
+      dsimp only [T,exponentGap]
+      split <;> simp only [Nat.card_Ioc,Nat.card_Ico] <;> omega
+    have hne (u : ℕ) (hu : u ∈ T) (v : ℕ) (hv : i ≤ v ∧ v < u ∨ u < v ∧ v ≤ i)
+        (b : G) (hb : b ∈ A) : g^u*a ≠ g^v*b := by
+      intro he
+      have := hT u hu
+      let k := j+v-u
+      have heq : u+k=j+v := by dsimp only [k]; omega
+      have hk : k ∈ J := by
+        refine (hgood k).mpr ⟨by dsimp only [k]; omega,b,hb,?_⟩
+        apply (hg.pow u).mul_right_inj.mp
+        rw [← mul_assoc,← pow_add,heq,pow_add,mul_assoc,← he,← hja,← mul_assoc,
+          ← mul_assoc,← pow_add,← pow_add,add_comm j u]
+      have hh := hmin k hk
+      dsimp only [exponentGap,k] at hh
+      omega
+    let f (u : ℕ) := g^u*a
+    let F (b : G) := g^i*b
+    have hinj : Set.InjOn f (T : Set ℕ) := by
+      intro u hu v hv he
+      have hu' := hT u hu
+      have hv' := hT v hv
+      by_contra h
+      rcases lt_or_gt_of_ne h with h | h
+      · by_cases hiu : i < u
+        · exact hne v hv u (by omega) a ha he.symm
+        · exact hne u hu v (by omega) a ha he
+      · by_cases hiv : i < v
+        · exact hne u hu v (by omega) a ha he
+        · exact hne v hv u (by omega) a ha he.symm
+    have hFi : Function.Injective F := fun _ _ he => (hg.pow i).mul_right_inj.mp he
+    have hdis : Disjoint (T.image f) (A.image F) := by
+      apply Finset.disjoint_left.mpr
+      intro x hx hy
+      obtain ⟨u,hu,rfl⟩ := Finset.mem_image.mp hx
+      obtain ⟨b,hb,he⟩ := Finset.mem_image.mp hy
+      have := hT u hu
+      exact hne u hu i (by omega) b hb he.symm
+    have hunion : T.image f ∪ A.image F ⊆ B := by
+      intro x hx
+      rcases Finset.mem_union.mp hx with hx | hx
+      · obtain ⟨u,hu,rfl⟩ := Finset.mem_image.mp hx
+        have := hT u hu
+        exact hsub u (by omega) a ha
+      · obtain ⟨b,hb,rfl⟩ := Finset.mem_image.mp hx
+        exact hsub i hi b hb
+    have hh := Finset.card_le_card hunion
+    rw [Finset.card_union_of_disjoint hdis,Finset.card_image_of_injOn hinj,
+      Finset.card_image_of_injective _ hFi,hcard] at hh
+    exact ⟨j,hj,by omega⟩
+  let Δ := B.card-A.card
+  let window (j : ℕ) := Finset.Icc (j-Δ) (j+Δ)
+  have hcover : Finset.range (e+1) ⊆ J.biUnion window := by
+    intro i hi
+    obtain ⟨j,hj,hij⟩ := hnear i (Nat.le_of_lt_succ (Finset.mem_range.mp hi))
+    dsimp only [exponentGap] at hij
+    exact Finset.mem_biUnion.mpr ⟨j,hj,Finset.mem_Icc.mpr (by dsimp only [Δ]; omega)⟩
+  calc
+    e+1 = (Finset.range (e+1)).card := (Finset.card_range _).symm
+    _ ≤ _ := Finset.card_le_card hcover
+    _ ≤ ∑ j ∈ J, (window j).card := Finset.card_biUnion_le
+    _ ≤ ∑ _j ∈ J, (2*Δ+1) := by
+      apply Finset.sum_le_sum
+      intro j _
+      rw [show window j=Finset.Icc (j-Δ) (j+Δ) from rfl,Nat.card_Icc]
+      omega
+    _ = _ := by simp [Δ]
+
+/-- The residue classes actually occupied by divisors of n. -/
+def divisorResidues (m n : ℕ) : Finset (ZMod m) :=
+  n.divisors.image fun d : ℕ => (d:ZMod m)
+
+def divisorsInResidue (m n : ℕ) (r : ZMod m) : Finset ℕ :=
+  n.divisors.filter fun d => (d:ZMod m)=r
+
+private theorem linear_le_three_pow (k : ℕ) : 2*k+1 ≤ 3^k := by
+  induction k with
+  | zero => decide
+  | succ k ih => rw [pow_succ]; omega
+
+/-- For an integer coprime to the modulus, every occupied residue contains
+at least a fixed fraction of its divisors. Adjoining a new prime power
+only costs a factor of three per newly occupied residue. -/
+theorem card_divisors_le_residue_mass (m n : ℕ) (hc : n.Coprime m)
+    (r : ZMod m) (hr : r ∈ divisorResidues m n) :
+    n.divisors.card ≤ 3^((divisorResidues m n).card-1)*(divisorsInResidue m n r).card := by
+  induction n using Nat.recOnPrimePow generalizing r with
+  | zero => simp
+  | one =>
+    simp only [divisorResidues,Nat.divisors_one,Finset.image_singleton,Finset.mem_singleton] at hr
+    subst r
+    simp [divisorResidues,divisorsInResidue]
+    exact ⟨1,by simp⟩
+  | prime_pow_mul a p e hp hpa he ih =>
+    have ha : a ≠ 0 := by rintro rfl; exact hpa (dvd_zero _)
+    have hcp : (p^e).Coprime a := (hp.coprime_iff_not_dvd.mpr hpa).pow_left _
+    obtain ⟨hpm,ham⟩ := Nat.coprime_mul_iff_left.mp hc
+    have hpm' : p.Coprime m := hpm.coprime_dvd_left (dvd_pow_self _ he.ne')
+    let g : ZMod m := p
+    have hg : IsUnit g := (ZMod.isUnit_iff_coprime _ _).mpr hpm'
+    let A := divisorResidues m a
+    let B := divisorResidues m (p^e*a)
+    let P := Finset.range (e+1) ×ˢ a.divisors
+    let f (x : ℕ × ℕ) := p^x.1*x.2
+    have hprod (i d : ℕ) (hi : i ≤ e) (hd : d ∈ a.divisors) :
+        p^i*d ∈ (p^e*a).divisors :=
+      Nat.mem_divisors.mpr ⟨Nat.mul_dvd_mul (Nat.pow_dvd_pow _ hi) (Nat.dvd_of_mem_divisors hd),
+        mul_ne_zero (pow_ne_zero _ hp.ne_zero) ha⟩
+    have hfi : Set.InjOn f (P : Set (ℕ × ℕ)) := by
+      rintro ⟨i,d⟩ hid ⟨j,t⟩ hjt h
+      have hd := (Finset.mem_product.mp hid).2
+      have ht := (Finset.mem_product.mp hjt).2
+      change p^i*d=p^j*t at h
+      have heq : d=t := by
+        have hh := congrArg (fun z => z.gcd a) h
+        rw [Nat.gcd_mul_of_coprime_of_dvd ((hp.coprime_iff_not_dvd.mpr hpa).pow_left i)
+            (Nat.dvd_of_mem_divisors hd),
+          Nat.gcd_mul_of_coprime_of_dvd ((hp.coprime_iff_not_dvd.mpr hpa).pow_left j)
+            (Nat.dvd_of_mem_divisors ht)] at hh
+        exact hh
+      subst t
+      have hi := Nat.pow_right_injective hp.two_le
+        (Nat.eq_of_mul_eq_mul_right (Nat.pos_of_mem_divisors hd) h)
+      rw [hi]
+    have hcard : (p^e*a).divisors.card=(e+1)*a.divisors.card := by
+      rw [hcp.card_divisors_mul,Nat.divisors_prime_pow hp,Finset.card_map,Finset.card_range]
+    have hall : P.image f=(p^e*a).divisors := by
+      apply Finset.eq_of_subset_of_card_le
+      · intro y hy
+        obtain ⟨⟨i,d⟩,h,rfl⟩ := Finset.mem_image.mp hy
+        obtain ⟨hi,hd⟩ := Finset.mem_product.mp h
+        exact hprod i d (Nat.le_of_lt_succ (Finset.mem_range.mp hi)) hd
+      · rw [hcard,Finset.card_image_of_injOn hfi]
+        simp only [P,Finset.card_product,Finset.card_range,le_refl]
+    have hsub (i : ℕ) (hi : i ≤ e) (x : ZMod m) (hx : x ∈ A) : g^i*x ∈ B := by
+      obtain ⟨d,hd,rfl⟩ := Finset.mem_image.mp hx
+      exact Finset.mem_image.mpr ⟨_,hprod i d hi hd,by simp only [g,Nat.cast_mul,Nat.cast_pow]⟩
+    have hAB : A ⊆ B := fun x hx => by simpa only [pow_zero,one_mul] using hsub 0 (by omega) x hx
+    have hA : 0 < A.card := Finset.card_pos.mpr ⟨_,Finset.mem_image_of_mem _
+      (Nat.one_mem_divisors.mpr ha)⟩
+    have hle := Finset.card_le_card hAB
+    let J := (Finset.range (e+1)).filter fun i => ∃ x ∈ A, g^i*x=r
+    have hgood (i : ℕ) : i ∈ J ↔ i ≤ e ∧ ∃ x ∈ A, g^i*x=r := by
+      simp only [J,Finset.mem_filter,Finset.mem_range,Nat.lt_succ_iff]
+    have hne : J.Nonempty := by
+      obtain ⟨d,hd,rfl⟩ := Finset.mem_image.mp hr
+      rw [← hall] at hd
+      obtain ⟨⟨i,t⟩,hit,rfl⟩ := Finset.mem_image.mp hd
+      obtain ⟨hi,ht⟩ := Finset.mem_product.mp hit
+      exact ⟨i,(hgood i).mpr ⟨Nat.le_of_lt_succ (Finset.mem_range.mp hi),_,
+        Finset.mem_image_of_mem _ ht,by simp only [f,g,Nat.cast_mul,Nat.cast_pow]⟩⟩
+    have hgap := power_translate_gap g hg A B e hsub r J hne hgood
+    let W (i : ℕ) := a.divisors.filter fun d : ℕ => g^i*(d:ZMod m)=r
+    have hmass (i : ℕ) (hi : i ∈ J) :
+        a.divisors.card ≤ 3^(A.card-1)*(W i).card := by
+      obtain ⟨_,x,hx,hxr⟩ := (hgood i).mp hi
+      have hw : divisorsInResidue m a x ⊆ W i := by
+        intro d hd
+        obtain ⟨hdv,heq⟩ := Finset.mem_filter.mp hd
+        exact Finset.mem_filter.mpr ⟨hdv,by rw [heq,hxr]⟩
+      exact (ih ham x hx).trans (Nat.mul_le_mul_left _ (Finset.card_le_card hw))
+    let F (z : Σ _ : ℕ, ℕ) := f (z.1,z.2)
+    have hmem (z : Σ _ : ℕ, ℕ) (hz : z ∈ J.sigma W) : (z.1,z.2) ∈ P := by
+      obtain ⟨hj,hw⟩ := Finset.mem_sigma.mp hz
+      exact Finset.mem_product.mpr ⟨(Finset.mem_filter.mp hj).1,(Finset.mem_filter.mp hw).1⟩
+    have hinj : Set.InjOn F ((J.sigma W : Finset _) : Set (Σ _ : ℕ, ℕ)) := by
+      rintro ⟨i,d⟩ h₁ ⟨j,t⟩ h₂ heq
+      have hh : (i,d)=(j,t) := hfi (hmem _ h₁) (hmem _ h₂) heq
+      obtain ⟨rfl,rfl⟩ := Prod.mk.inj hh
+      rfl
+    let R := divisorsInResidue m (p^e*a) r
+    have hR : (J.sigma W).image F ⊆ R := by
+      intro y hy
+      obtain ⟨z,hz,rfl⟩ := Finset.mem_image.mp hy
+      have hd : F z ∈ (p^e*a).divisors := hall ▸ Finset.mem_image_of_mem f (hmem z hz)
+      refine Finset.mem_filter.mpr ⟨hd,?_⟩
+      simp only [F,f,Nat.cast_mul,Nat.cast_pow]
+      exact (Finset.mem_filter.mp (Finset.mem_sigma.mp hz).2).2
+    have hsum := Finset.card_le_card hR
+    rw [Finset.card_image_of_injOn hinj,Finset.card_sigma] at hsum
+    have hmain : J.card*a.divisors.card ≤ 3^(A.card-1)*R.card := by
+      apply le_trans _ (Nat.mul_le_mul_left _ hsum)
+      rw [Finset.mul_sum]
+      simpa only [Finset.sum_const,smul_eq_mul] using Finset.sum_le_sum hmass
+    calc
+      _ = (e+1)*a.divisors.card := hcard
+      _ ≤ (J.card*3^(B.card-A.card))*a.divisors.card :=
+        Nat.mul_le_mul_right _ (hgap.trans (Nat.mul_le_mul_left _ (linear_le_three_pow _)))
+      _ = 3^(B.card-A.card)*(J.card*a.divisors.card) := by ring
+      _ ≤ 3^(B.card-A.card)*(3^(A.card-1)*R.card) := Nat.mul_le_mul_left _ hmain
+      _ = 3^(B.card-1)*R.card := by
+        rw [← mul_assoc,← pow_add,show B.card-A.card+(A.card-1)=B.card-1 by omega]
+
+theorem card_divisors_le_totient_mul_class {m n : ℕ} (hm : 0 < m) (hc : n.Coprime m)
+    (r : ZMod m) (hr : r ∈ divisorResidues m n) :
+    n.divisors.card ≤ 3^(m.totient-1)*(divisorsInResidue m n r).card := by
+  classical
+  let : NeZero m := ⟨hm.ne'⟩
+  have hsub : divisorResidues m n ⊆ Finset.univ.image (fun u : (ZMod m)ˣ => (u:ZMod m)) := by
+    intro x hx
+    obtain ⟨d,hd,rfl⟩ := Finset.mem_image.mp hx
+    have hcop := hc.coprime_dvd_left (Nat.dvd_of_mem_divisors hd)
+    exact Finset.mem_image.mpr ⟨ZMod.unitOfCoprime d hcop,Finset.mem_univ _,ZMod.coe_unitOfCoprime _ _⟩
+  have hcard : (divisorResidues m n).card ≤ m.totient := by
+    have hh := (Finset.card_le_card hsub).trans Finset.card_image_le
+    rwa [Finset.card_univ,ZMod.card_units_eq_totient] at hh
+  exact (card_divisors_le_residue_mass m n hc r hr).trans (Nat.mul_le_mul_right _
+    (Nat.pow_le_pow_right (by decide) (Nat.sub_le_sub_right hcard 1)))
+
+private theorem many_unit_divisors_of_dividend {m D Y : ℕ} (hm : 0 < m) (hD : 0 < D)
+    (hY : Y ∣ D) (hc : Y.Coprime m) :
+    ∃ V : Finset ℕ, Y.divisors.card ≤ 3^(m.totient-1)*V.card ∧
+      ∀ d ∈ V, 0 < d ∧ d ∣ D ∧ d ≡ 1 [MOD m] := by
+  have hY0 := (Nat.pos_of_dvd_of_pos hY hD).ne'
+  have hmem : (1:ZMod m) ∈ divisorResidues m Y :=
+    Finset.mem_image.mpr ⟨1,Nat.one_mem_divisors.mpr hY0,Nat.cast_one⟩
+  refine ⟨divisorsInResidue m Y 1,card_divisors_le_totient_mul_class hm hc 1 hmem,?_⟩
+  intro d hd
+  obtain ⟨h,h1⟩ := Finset.mem_filter.mp hd
+  exact ⟨Nat.pos_of_mem_divisors h,(Nat.dvd_of_mem_divisors h).trans hY,
+    (ZMod.natCast_eq_natCast_iff d 1 m).mp (by simpa only [Nat.cast_one] using h1)⟩
+
+/-- At any cubic width, the full divisor count of the coprime part gives
+a linear bound, including for arbitrary prime multiplicities. -/
+theorem divisor_card_le_cubic_width_periods {n b Y : ℕ} (hb : 0 < b) (hbn : b < n)
+    (hY : Y ∣ cubicWidthDividend n b) (hc : Y.Coprime b) :
+    Y.divisors.card ≤ 3^(b.totient-1)*((cubicWidthPeriods n b).card+1) := by
+  have hD : 0 < cubicWidthDividend n b := by
+    have hh := cubicWidthDividend_mul hbn
+    by_contra! hz
+    rw [Nat.eq_zero_of_le_zero hz,mul_zero] at hh
+    omega
+  obtain ⟨V,hV,hprop⟩ := many_unit_divisors_of_dividend hb hD hY hc
+  have hsub : V.erase 1 ⊆ cubicWidthPeriods n b := by
+    intro d hd
+    obtain ⟨hne,hd'⟩ := Finset.mem_erase.mp hd
+    obtain ⟨hpos,hdiv,hmod⟩ := hprop d hd'
+    rw [cubicWidthPeriods,if_neg hb.ne']
+    exact Finset.mem_filter.mpr ⟨Nat.mem_divisors.mpr ⟨hdiv,hD.ne'⟩,by omega,hmod⟩
+  have hh := (Finset.pred_card_le_card_erase (a := 1) (s := V)).trans (Finset.card_le_card hsub)
+  exact hV.trans (Nat.mul_le_mul_left _ (by omega))
+
+/-- The same bound applies to two rows over a width-three hook. -/
+theorem divisor_card_le_hook_three_factors {n H Y : ℕ} (hH : 1 ≤ H)
+    (hpar : (n-(H+2))%2=1) (hY : Y ∣ hookThreeDividend n H) (hc : Y.Coprime (3*H+1)) :
+    Y.divisors.card ≤ 3^((3*H+1).totient-1)*((hookThreeFactors n H).card+2) := by
+  have hD : 0 < hookThreeDividend n H := by unfold hookThreeDividend; omega
+  obtain ⟨V,hV,hprop⟩ := many_unit_divisors_of_dividend (Nat.succ_pos _) hD hY hc
+  exact hV.trans (Nat.mul_le_mul_left _ (hookThreeFactors_ge_of_unit_divisors hH hpar V hprop))
+
+/-- For every odd target n, the shift 7n−26 contributes in rank three
+without a congruence condition on the individual prime factors. -/
+theorem seven_mul_sub_divisor_card_le_rank_three {n : ℕ} (hn : 4 ≤ n) (ho : n%2=1) :
+    (7*n-26).divisors.card ≤
+      243*({μ : YoungDiagram | subdiagramCount μ=n ∧ durfeeRank μ=3 ∧ μ.rowLen 2=3}.ncard+2) := by
+  have hpar : (n-(2+2))%2=1 := by omega
+  have he : hookThreeDividend n 2 = 7*n-26 := by unfold hookThreeDividend; omega
+  have hc : (7*n-26).Coprime (3*2+1) := by
+    apply coprime_of_modEq_right (b := 2) _ (by decide)
+    change (7*n-26)%7=2%7
+    omega
+  have h := divisor_card_le_hook_three_factors (by decide : 1 ≤ 2) hpar (dvd_of_eq he.symm) hc
+  rw [show 3^((3*2+1:ℕ).totient-1)=243 by rw [show (3*2+1:ℕ)=7 by decide,
+    Nat.totient_prime (by decide : Nat.Prime 7)]; decide] at h
+  have ht := sum_hookThreeFactors_le_rank_three n {2} (by simp; omega)
+  rw [Finset.sum_singleton] at ht
+  exact h.trans (Nat.mul_le_mul_left _ (Nat.add_le_add_right ht 2))
+
+open Filter in
+theorem tendsto_rank_three_of_seven_mul_sub_divisor_card {ι : Type*} {l : Filter ι}
+    {f : ι → ℕ} (hodd : ∀ᶠ i in l, f i%2=1)
+    (hd : Tendsto (fun i => (7*f i-26).divisors.card) l atTop) :
+    Tendsto (fun i => {μ : YoungDiagram | subdiagramCount μ=f i ∧ durfeeRank μ=3 ∧
+      μ.rowLen 2=3}.ncard) l atTop := by
+  refine tendsto_atTop.mpr fun K => ?_
+  filter_upwards [hodd,tendsto_atTop.mp hd (243*(K+2))] with i hi hK
+  have hn : 4 ≤ f i := by
+    have := Nat.card_divisors_le_self (7*f i-26)
+    omega
+  have := seven_mul_sub_divisor_card_le_rank_three hn hi
+  omega
+
+/-- The contribution guaranteed after reserving one exceptional divisor. -/
+def divisorClassGain (m Y : ℕ) : ℕ := (Y.divisors.card-1)/3^(m.totient-1)
+
+private theorem divisorClassGain_le {m Y k : ℕ}
+    (h : Y.divisors.card ≤ 3^(m.totient-1)*(k+1)) : divisorClassGain m Y ≤ k := by
+  unfold divisorClassGain
+  apply Nat.le_of_lt_succ
+  apply (Nat.div_lt_iff_lt_mul (by positivity)).mpr
+  rw [mul_comm,Nat.succ_eq_add_one]
+  have hp : 0 < 3^(m.totient-1)*(k+1) := by positivity
+  omega
+
+/-- Simultaneous lower bound for all selected widths and hook heights.
+The inputs Y and Z can be any coprime divisors of the corresponding
+shifted integers. The two families are separated by their third row. -/
+theorem sum_divisor_class_gains_le_twice_fiber (n : ℕ) (B S : Finset ℕ) (Y Z : ℕ → ℕ)
+    (hB : ∀ b ∈ B, 0 < b ∧ b < n ∧ Y b ∣ cubicWidthDividend n b ∧ (Y b).Coprime b)
+    (hS : ∀ H ∈ S, 1 ≤ H ∧ H+2 ≤ n ∧ (n-(H+2))%2=1 ∧
+      Z H ∣ hookThreeDividend n H ∧ (Z H).Coprime (3*H+1)) :
+    (∑ b ∈ B, divisorClassGain b (Y b)) +
+      2*(∑ H ∈ S, (divisorClassGain (3*H+1) (Z H)-1)) ≤
+        2*{μ : YoungDiagram | subdiagramCount μ=n}.ncard := by
+  let U := {μ : YoungDiagram | subdiagramCount μ=n ∧ 0 < μ.rowLen 1 ∧ μ.rowLen 2 ≤ 1}
+  let V := {μ : YoungDiagram | subdiagramCount μ=n ∧ durfeeRank μ=3 ∧ μ.rowLen 2=3}
+  have hu : (∑ b ∈ B, divisorClassGain b (Y b)) ≤ 2*U.ncard := by
+    rw [show U.ncard=(cubicArmRepresentations n).ncard from subdiagramCount_cubic_arm_fiber_eq n,
+      twice_ncard_cubicArmRepresentations_eq_width_period_sum]
+    have hsub : B ⊆ Finset.range n := fun b hb => Finset.mem_range.mpr (hB b hb).2.1
+    apply le_trans _ (Finset.sum_le_sum_of_subset_of_nonneg hsub (fun _ _ _ => Nat.zero_le _))
+    apply Finset.sum_le_sum
+    intro b hb
+    obtain ⟨h,hbn,hY,hc⟩ := hB b hb
+    exact divisorClassGain_le (divisor_card_le_cubic_width_periods h hbn hY hc)
+  have hv : (∑ H ∈ S, (divisorClassGain (3*H+1) (Z H)-1)) ≤ V.ncard := by
+    apply le_trans _ (sum_hookThreeFactors_le_rank_three n S (fun H hH =>
+      ⟨(hS H hH).1,(hS H hH).2.1,(hS H hH).2.2.1⟩))
+    apply Finset.sum_le_sum
+    intro H hH
+    obtain ⟨h,_,hpar,hZ,hc⟩ := hS H hH
+    exact Nat.sub_le_iff_le_add.mpr
+      (divisorClassGain_le (divisor_card_le_hook_three_factors h hpar hZ hc))
+  have hU : U.Finite := (subdiagramCount_fiber_finite n).subset (fun _ h => h.1)
+  have hV : V.Finite := (subdiagramCount_fiber_finite n).subset (fun _ h => h.1)
+  have hdis : Disjoint U V := by
+    apply Set.disjoint_left.mpr
+    rintro μ ⟨_,_,hu'⟩ ⟨_,_,hv'⟩
+    omega
+  have hsub : U ∪ V ⊆ {μ : YoungDiagram | subdiagramCount μ=n} :=
+    fun _ h => h.elim (fun h => h.1) (fun h => h.1)
+  have hall := Set.ncard_le_ncard hsub (subdiagramCount_fiber_finite n)
+  rw [Set.ncard_union_eq hdis hU hV] at hall
+  omega
+
+end DivisorResidueMass
+
 end A116473FirstRow
