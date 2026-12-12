@@ -28756,4 +28756,342 @@ theorem tendsto_dyadic_rank_three_of_valuation_sixth_succ {ι : Type*} {l : Filt
 
 end CoupledThreeRowDivisors
 
+section ThreeRowLayers
+
+/-- All diagrams of height three with a prescribed last row. -/
+def threeRowLayer (n c : ℕ) : Set YoungDiagram :=
+  {μ | subdiagramCount μ = n ∧ μ.colLen 0 = 3 ∧ μ.rowLen 2 = c}
+
+private theorem three_row_middle {a b c : ℕ} (hab : b ≤ a) :
+    (fromRows [a,b,c]).rowLen 1 = b := by
+  rw [← show 0+1=1 by decide,← rowLen_dropFirstRow_eq,
+    dropFirstRow_fromRows_cons (by exact hab),rowLen_fromRows_cons]
+
+private theorem three_row_height {a b c : ℕ} (hab : b ≤ a) (hbc : c ≤ b) (hc : 0 < c) :
+    (fromRows [a,b,c]).colLen 0 = 3 := by
+  apply colLen_fromRows_of_positive
+  intro v hv
+  simp only [List.mem_cons,List.not_mem_nil,or_false] at hv
+  omega
+
+private theorem three_row_reconstruct {μ : YoungDiagram} (h : μ.colLen 0 = 3) :
+    fromRows [μ.rowLen 0,μ.rowLen 1,μ.rowLen 2] = μ := by
+  have hab := μ.rowLen_anti 0 1 (by decide)
+  have hbc := μ.rowLen_anti 1 2 (by decide)
+  have hc : 0 < μ.rowLen 2 :=
+    YoungDiagram.mem_iff_lt_rowLen.mp (YoungDiagram.mem_iff_lt_colLen.mpr (by omega : 2 < μ.colLen 0))
+  have hh := three_row_height hab hbc hc
+  apply SetLike.ext
+  rintro ⟨i,j⟩
+  rw [YoungDiagram.mem_iff_lt_rowLen,YoungDiagram.mem_iff_lt_rowLen]
+  by_cases hi : 3 ≤ i
+  · rw [rowLen_eq_zero_of_height_le _ (hh.le.trans hi),rowLen_eq_zero_of_height_le μ (by omega)]
+  interval_cases i
+  · rw [rowLen_fromRows_cons]
+  · rw [three_row_middle hab]
+  · rw [fromRows_three_rowLen_two hab hbc]
+
+private theorem three_row_natural_pair {a b c : ℕ} (hab : b ≤ a) (hbc : c ≤ b) :
+    let v := 2*b+2-c
+    24*subdiagramCount (fromRows [a,b,c]) =
+      (c+1)*(3*(v*(v+4*(a-b)+2))+c*(c+2)) := by
+  dsimp only
+  apply Int.ofNat_inj.mp
+  rw [Nat.cast_mul,Nat.cast_mul,Nat.cast_add,Nat.cast_add,Nat.cast_mul,
+    Nat.cast_mul,Nat.cast_add,Nat.cast_add,Nat.cast_mul,
+    Int.natCast_sub (by omega : c ≤ 2*b+2),Int.natCast_sub hab]
+  push_cast
+  linear_combination 4 * three_rows_count_scaled_int hab hbc
+
+private theorem mod_four_pair {v w : ℕ} (h : v*w%4=3) :
+    (v%4=1 ∧ w%4=3) ∨ (v%4=3 ∧ w%4=1) := by
+  rw [Nat.mul_mod] at h
+  have hv := Nat.mod_lt v (by decide : 0 < 4)
+  have hw := Nat.mod_lt w (by decide : 0 < 4)
+  interval_cases v%4 <;> interval_cases w%4 <;> norm_num at *
+
+/-- The smaller factors that leave room for the specified third row. -/
+def threeRowSmallFactors (M c : ℕ) : Finset ℕ :=
+  M.divisors.filter fun v => c+2 ≤ v ∧ v < M/v
+
+/-- For odd third rows, all factor pairs of the shifted count with
+sufficiently large smaller factor work. No additional congruence test
+on either factor is required. -/
+theorem ncard_threeRowLayer_of_odd {n c M : ℕ} (hc : c%2=1)
+    (hm : M%4=3) (he : 24*n=(c+1)*(3*M+c*(c+2))) :
+    (threeRowLayer n c).ncard = (threeRowSmallFactors M c).card := by
+  let f (μ : YoungDiagram) := 2*μ.rowLen 1+2-c
+  have hinj : Set.InjOn f (threeRowLayer n c) := by
+    rintro μ ⟨hμ,hμ3,hμ2⟩ ν ⟨hν,hν3,hν2⟩ h
+    have hu := μ.rowLen_anti 1 2 (by decide)
+    have hv := ν.rowLen_anti 1 2 (by decide)
+    have heq : μ.rowLen 1=ν.rowLen 1 := by dsimp [f] at h; omega
+    apply eq_of_dropFirstRow_eq_of_count_eq _ (hμ.trans hν.symm)
+    have ht (τ : YoungDiagram) (hh : τ.colLen 0=3) :
+        dropFirstRow τ = fromRows [τ.rowLen 1,τ.rowLen 2] := by
+      exact (congrArg dropFirstRow (three_row_reconstruct hh).symm).trans
+        (dropFirstRow_fromRows_cons (τ.rowLen_anti 0 1 (by decide)))
+    rw [ht μ hμ3,ht ν hν3,heq,hμ2,hν2]
+  have himage : f '' threeRowLayer n c = (threeRowSmallFactors M c : Set ℕ) := by
+    ext v
+    simp only [threeRowSmallFactors,Finset.mem_coe,Finset.mem_filter,Nat.mem_divisors]
+    constructor
+    · rintro ⟨μ,⟨hμ,hμ3,hμ2⟩,rfl⟩
+      have hbc : c ≤ μ.rowLen 1 := hμ2 ▸ μ.rowLen_anti 1 2 (by decide)
+      have hab := μ.rowLen_anti 0 1 (by decide)
+      have hp := three_row_natural_pair hab hbc
+      have hshape : fromRows [μ.rowLen 0,μ.rowLen 1,c] = μ := by
+        rw [← hμ2,three_row_reconstruct hμ3]
+      rw [hshape,hμ,he] at hp
+      have hp' := Nat.eq_of_mul_eq_mul_left (Nat.succ_pos c) hp
+      let w := f μ+4*(μ.rowLen 0-μ.rowLen 1)+2
+      have hM : M=f μ*w := by dsimp only [f,w]; omega
+      have hlo : c+2 ≤ f μ := by dsimp only [f]; omega
+      refine ⟨⟨⟨w,hM⟩,by omega⟩,hlo,?_⟩
+      rw [hM,Nat.mul_div_cancel_left _ (by omega : 0 < f μ)]
+      dsimp only [w]
+      omega
+    · rintro ⟨⟨hd,_⟩,hv,hle⟩
+      let w := M/v
+      have hprod : v*w=M := Nat.mul_div_cancel' hd
+      have hmod := mod_four_pair (show v*w%4=3 by rw [hprod,hm])
+      change v < w at hle
+      let b := (v+c-2)/2
+      let a := b+(w-v-2)/4
+      have hb : c ≤ b := by dsimp only [b]; omega
+      have ha : b ≤ a := by dsimp only [a]; omega
+      have hv' : 2*b+2-c=v := by dsimp only [b]; omega
+      have hw' : v+4*(a-b)+2=w := by dsimp only [a]; omega
+      refine ⟨fromRows [a,b,c],⟨?_,three_row_height ha hb (by omega),
+        fromRows_three_rowLen_two ha hb⟩,?_⟩
+      · have hp := three_row_natural_pair ha hb
+        dsimp only at hp
+        rw [hv',hw',hprod,← he] at hp
+        omega
+      · dsimp only [f]
+        rw [three_row_middle ha,hv']
+  rw [← Set.ncard_coe_finset,← himage,hinj.ncard_image]
+
+private theorem three_row_factor_flip {M : ℕ} (hm : M%4=3) {v : ℕ}
+    (hv : v ∈ M.divisors) :
+    M/v ∈ M.divisors ∧ M/(M/v)=v ∧ v ≠ M/v ∧ v%2=1 := by
+  have hprod : v*(M/v)=M := Nat.mul_div_cancel' (Nat.dvd_of_mem_divisors hv)
+  have hh := mod_four_pair (show v*(M/v)%4=3 by rw [hprod,hm])
+  have hp : 0 < M/v := Nat.pos_of_mul_pos_left (a := v) (by rw [hprod]; omega)
+  have he : M/v*v=M := (mul_comm _ _).trans hprod
+  refine ⟨Nat.mem_divisors.mpr ⟨⟨v,he.symm⟩,by omega⟩,?_,by omega,by omega⟩
+  exact (Nat.div_eq_of_eq_mul_right hp he.symm)
+
+private theorem twice_small_factor_count {M : ℕ} (hm : M%4=3) :
+    M.divisors.card = 2*(M.divisors.filter fun v => v < M/v).card := by
+  let A := M.divisors.filter fun v => v < M/v
+  let B := M.divisors.filter fun v => ¬ v < M/v
+  let f : ℕ → ℕ := fun v => M/v
+  have hcard : A.card+B.card=M.divisors.card := Finset.card_filter_add_card_filter_not _
+  have he : A.image f=B := by
+    ext v
+    constructor
+    · intro hv
+      obtain ⟨u,hu,rfl⟩ := Finset.mem_image.mp hv
+      obtain ⟨hd,hle⟩ := Finset.mem_filter.mp hu
+      obtain ⟨hf,hg,_⟩ := three_row_factor_flip hm hd
+      exact Finset.mem_filter.mpr ⟨hf,by dsimp only [f]; omega⟩
+    · intro hv
+      obtain ⟨hd,hle⟩ := Finset.mem_filter.mp hv
+      obtain ⟨hf,hg,hne,_⟩ := three_row_factor_flip hm hd
+      exact Finset.mem_image.mpr ⟨M/v,Finset.mem_filter.mpr ⟨hf,by omega⟩,hg⟩
+  have hi : Set.InjOn f (A : Set ℕ) := by
+    intro u hu v hv h
+    have hu' := (three_row_factor_flip hm (Finset.mem_filter.mp hu).1).2.1
+    have hv' := (three_row_factor_flip hm (Finset.mem_filter.mp hv).1).2.1
+    exact hu'.symm.trans ((congrArg f h).trans hv')
+  rw [← he,Finset.card_image_of_injOn hi] at hcard
+  change M.divisors.card = 2*A.card
+  omega
+
+/-- The small members of pairs that fail the bottom-row cutoff. -/
+def threeRowExcludedFactors (M c : ℕ) : Finset ℕ :=
+  M.divisors.filter fun v => v < c+2 ∧ v < M/v
+
+theorem divisor_card_eq_twice_three_row_layer_add_exclusions {n c M : ℕ}
+    (hc : c%2=1) (hm : M%4=3) (he : 24*n=(c+1)*(3*M+c*(c+2))) :
+    M.divisors.card =
+      2*((threeRowLayer n c).ncard+(threeRowExcludedFactors M c).card) := by
+  let A := M.divisors.filter fun v => v < M/v
+  have hpart := Finset.card_filter_add_card_filter_not (s := A) (fun v => c+2 ≤ v)
+  rw [ncard_threeRowLayer_of_odd hc hm he,twice_small_factor_count hm]
+  dsimp only [A] at hpart
+  simpa only [threeRowSmallFactors,threeRowExcludedFactors,Finset.filter_filter,not_le,
+    and_comm] using congrArg (fun z => 2*z) hpart.symm
+
+private theorem excluded_factor_bound {M c : ℕ} (hm : M%4=3) :
+    (threeRowExcludedFactors M c).card ≤ (c+2)/2 := by
+  let D := threeRowExcludedFactors M c
+  have hodd (v : ℕ) (hv : v ∈ D) : v%2=1 :=
+    (three_row_factor_flip hm (Finset.mem_filter.mp hv).1).2.2.2
+  let f : ℕ → ℕ := fun v => v/2
+  have hi : Set.InjOn f (D : Set ℕ) := by
+    intro u hu v hv h
+    have := hodd u hu
+    have := hodd v hv
+    dsimp only [f] at h
+    omega
+  have hs : D.image f ⊆ Finset.range ((c+2)/2) := by
+    intro v hv
+    obtain ⟨u,hu,rfl⟩ := Finset.mem_image.mp hv
+    have := hodd u hu
+    have hle := (Finset.mem_filter.mp hu).2.1
+    exact Finset.mem_range.mpr (by dsimp only [f]; omega)
+  simpa only [Finset.card_image_of_injOn hi,Finset.card_range,D] using Finset.card_le_card hs
+
+/-- Two orientations of every admissible pair contribute to rank three
+as soon as the last row is longer than the height. -/
+theorem twice_three_row_layer_le_rank_three {n c : ℕ} (hc : 4 ≤ c) :
+    2*(threeRowLayer n c).ncard ≤
+      {μ : YoungDiagram | subdiagramCount μ = n ∧ durfeeRank μ = 3}.ncard := by
+  let S := threeRowLayer n c
+  let f : YoungDiagram → YoungDiagram := YoungDiagram.transpose
+  have hf : Set.InjOn f S := fun μ _ ν _ h => by
+    simpa only [f,YoungDiagram.transpose_transpose] using congrArg YoungDiagram.transpose h
+  have hdis : Disjoint S (f '' S) := by
+    apply Set.disjoint_left.mpr
+    rintro _ ⟨_,hu,_⟩ ⟨μ,⟨_,_,hμ⟩,rfl⟩
+    have := μ.rowLen_anti 0 2 (by decide)
+    rw [show f μ=μ.transpose from rfl,YoungDiagram.colLen_transpose] at hu
+    omega
+  have hsub : S ∪ f '' S ⊆ {μ : YoungDiagram | subdiagramCount μ = n ∧ durfeeRank μ = 3} := by
+    have hr (μ : YoungDiagram) (h : μ ∈ S) : durfeeRank μ = 3 := by
+      have he := fromRows_three_rank (μ.rowLen_anti 0 1 (by decide)) (μ.rowLen_anti 1 2 (by decide))
+        (show 3 ≤ μ.rowLen 2 by rw [h.2.2]; omega)
+      rwa [three_row_reconstruct h.2.1] at he
+    rintro μ (h | ⟨ν,h,rfl⟩)
+    · exact ⟨h.1,hr μ h⟩
+    · exact ⟨(subdiagramCount_transpose _).trans h.1,(durfeeRank_transpose _).trans (hr ν h)⟩
+  have hS : S.Finite := (subdiagramCount_fiber_finite n).subset (fun _ h => h.1)
+  have hT : {μ : YoungDiagram | subdiagramCount μ = n ∧ durfeeRank μ = 3}.Finite :=
+    (subdiagramCount_fiber_finite n).subset (fun _ h => h.1)
+  have hh := Set.ncard_le_ncard hsub hT
+  rwa [Set.ncard_union_eq hdis hS (hS.image f),hf.ncard_image,← two_mul] at hh
+
+theorem divisor_card_le_rank_three_add_bottom {n c M : ℕ} (h4 : 4 ≤ c)
+    (hc : c%2=1) (hm : M%4=3) (he : 24*n=(c+1)*(3*M+c*(c+2))) :
+    M.divisors.card ≤
+      {μ : YoungDiagram | subdiagramCount μ = n ∧ durfeeRank μ = 3}.ncard + (c+1) := by
+  have h1 := divisor_card_eq_twice_three_row_layer_add_exclusions hc hm he
+  have h2 := excluded_factor_bound (c := c) hm
+  have h3 := twice_three_row_layer_le_rank_three (n := n) h4
+  omega
+
+private theorem layer_five_parameters {n : ℕ} (hn : 9 ≤ n) (h3 : n%3=2) :
+    let M := (4*n-35)/3
+    M%4=3 ∧ 4*n=3*M+35 ∧ 24*n=(5+1)*(3*M+5*(5+2)) := by
+  dsimp only
+  omega
+
+theorem divisor_card_le_rank_three_add_six {n : ℕ} (hn : 9 ≤ n) (h3 : n%3=2) :
+    ((4*n-35)/3).divisors.card ≤
+      {μ : YoungDiagram | subdiagramCount μ = n ∧ durfeeRank μ = 3}.ncard + 6 := by
+  obtain ⟨hm,_,he⟩ := layer_five_parameters hn h3
+  exact divisor_card_le_rank_three_add_bottom (by decide : 4 ≤ 5) (by decide) hm he
+
+private theorem prime_rank_three_height_three (p : ℕ) (hp : p.Prime) :
+    {μ : YoungDiagram | subdiagramCount μ = p ∧ μ.colLen 0 = 3 ∧ durfeeRank μ = 3} =
+      threeRowLayer p 5 := by
+  ext μ
+  constructor
+  · rintro ⟨hμ,hh,hr⟩
+    have hmem := (mem_diag_iff_lt_durfeeRank μ 2).mpr (by omega)
+    have hc := YoungDiagram.mem_iff_lt_rowLen.mp hmem
+    have hcases := thirdRow_cases_of_prime_count (μ.rowLen_anti 0 1 (by decide))
+      (μ.rowLen_anti 1 2 (by decide)) (by rwa [three_row_reconstruct hh,hμ])
+    exact ⟨hμ,hh,by omega⟩
+  · rintro ⟨hμ,hh,h5⟩
+    have hr := fromRows_three_rank (μ.rowLen_anti 0 1 (by decide))
+      (μ.rowLen_anti 1 2 (by decide)) (by omega)
+    rw [three_row_reconstruct hh] at hr
+    exact ⟨hμ,hh,hr⟩
+
+private theorem excluded_factors_at_prime {p M : ℕ} (hp : p.Prime) (hp5 : 5 < p)
+    (hm : M%4=3) (he : 4*p=3*M+35) :
+    threeRowExcludedFactors M 5 =
+      if 3 ∣ M ∧ 9 < M then ({1,3} : Finset ℕ) else {1} := by
+  have h5 : ¬ 5 ∣ M := by
+    intro hd
+    have hp' : 5 ∣ 4*p := by rw [he]; exact dvd_add (dvd_mul_of_dvd_right hd _) (by decide)
+    have hpp := (show Nat.Prime 5 by decide).dvd_mul.mp hp'
+    have hf := (Nat.prime_dvd_prime_iff_eq (by decide : Nat.Prime 5) hp).mp
+      (hpp.resolve_left (by decide))
+    exact (Nat.ne_of_lt hp5) hf
+  have hmem (v : ℕ) : v ∈ threeRowExcludedFactors M 5 ↔
+      v=1 ∨ (v=3 ∧ 3 ∣ M ∧ 9 < M) := by
+    constructor
+    · intro h
+      obtain ⟨hd,hv,hle⟩ := Finset.mem_filter.mp h
+      have hodd := (three_row_factor_flip hm hd).2.2.2
+      have hdiv := Nat.dvd_of_mem_divisors hd
+      have hv5 : v ≠ 5 := by rintro rfl; contradiction
+      have hcases : v=1 ∨ v=3 := by omega
+      rcases hcases with hv1 | rfl
+      · exact Or.inl hv1
+      · exact Or.inr ⟨rfl,hdiv,by omega⟩
+    · rintro (rfl | ⟨rfl,hd,h9⟩)
+      · exact Finset.mem_filter.mpr ⟨Nat.one_mem_divisors.mpr (by omega),by decide,by
+          rw [Nat.div_one]
+          omega⟩
+      · exact Finset.mem_filter.mpr ⟨Nat.mem_divisors.mpr ⟨hd,by omega⟩,by decide,by omega⟩
+  ext v
+  rw [hmem]
+  split <;> simp_all only [Finset.mem_insert,Finset.mem_singleton,and_true,and_false,or_false]
+
+/-- At a prime count, the rank-three diagrams of height three are
+completely determined by the ordinary divisor count of a single
+shifted integer. The two possible missing smaller factors are 1 and 3. -/
+theorem prime_three_row_rank_three_count {p : ℕ} (hp : p.Prime) (hp9 : 9 ≤ p) :
+    let M := (4*p-35)/3
+    {μ : YoungDiagram | subdiagramCount μ = p ∧ μ.colLen 0 = 3 ∧ durfeeRank μ = 3}.ncard =
+      if p%3=2 then M.divisors.card/2 - (if 3 ∣ M ∧ 9 < M then 2 else 1) else 0 := by
+  dsimp only
+  rw [prime_rank_three_height_three p hp]
+  split
+  · rename_i h3
+    obtain ⟨hm,he,h24⟩ := layer_five_parameters hp9 h3
+    have hcard := divisor_card_eq_twice_three_row_layer_add_exclusions (by decide : 5%2=1) hm h24
+    rw [excluded_factors_at_prime hp (by omega) hm he] at hcard
+    split <;> rename_i h
+    · rw [if_pos h] at hcard
+      simp only [Finset.card_insert_of_notMem (by decide : 1 ∉ ({3} : Finset ℕ)),
+        Finset.card_singleton] at hcard
+      omega
+    · rw [if_neg h] at hcard
+      rw [Finset.card_singleton] at hcard
+      omega
+  · rename_i h3
+    have hnone : threeRowLayer p 5 = ∅ := by
+      apply Set.eq_empty_of_forall_notMem
+      rintro μ ⟨hμ,hh,hc⟩
+      have hab := μ.rowLen_anti 0 1 (by decide)
+      have hbc := μ.rowLen_anti 1 2 (by decide)
+      have hcount := three_row_natural_pair hab hbc
+      rw [three_row_reconstruct hh,hμ,hc] at hcount
+      omega
+    rw [hnone,Set.ncard_empty]
+
+open Filter in
+/-- Growth of the shifted divisor count suffices for rank three, including
+along sequences of primes. -/
+theorem tendsto_rank_three_of_shifted_divisors {ι : Type*} {l : Filter ι} {f : ι → ℕ}
+    (h3 : ∀ᶠ i in l, f i%3=2)
+    (hd : Tendsto (fun i => ((4*f i-35)/3).divisors.card) l atTop) :
+    Tendsto (fun i => {μ : YoungDiagram | subdiagramCount μ = f i ∧ durfeeRank μ = 3}.ncard)
+      l atTop := by
+  refine tendsto_atTop.mpr fun K => ?_
+  filter_upwards [h3,tendsto_atTop.mp hd (K+6)] with i hi hK
+  have hn : 9 ≤ f i := by
+    have := Nat.card_divisors_le_self ((4*f i-35)/3)
+    omega
+  have := divisor_card_le_rank_three_add_six hn hi
+  omega
+
+end ThreeRowLayers
+
 end A116473FirstRow
