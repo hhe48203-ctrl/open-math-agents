@@ -28375,4 +28375,385 @@ theorem infinite_profile_matches_of_squarefree_quadratic_prime_digits (R : Resid
 
 end SquarefreeQuadraticTails
 
+
+section CoupledThreeRowDivisors
+
+/-- Divisors that give an exact three-row shape with (n) subdiagrams. -/
+def coupledThreeRowDivisors (n : ℕ) : Finset ℕ :=
+  n.divisors.filter fun v => 4 ≤ v ∧ v % 3 = 1 ∧ 8*v^3 ≤ n ∧ (4*v+1) ∣ 64*n-1
+
+private theorem exists_three_row_diagram_of_coupled_divisor {v n : ℕ}
+    (hv : 4 ≤ v) (hv3 : v % 3 = 1) (hsize : 8*v^3 ≤ n)
+    (hvn : v ∣ n) (hmod : (4*v+1) ∣ 64*n-1) :
+    ∃ a : ℕ, 3*v-1 ≤ a ∧ subdiagramCount (fromRows [a,3*v-1,2*v-1]) = n := by
+  obtain ⟨N,hN⟩ := hvn
+  let M : ℕ := 4*v+1
+  let T : ℤ := 3*(N:ℤ)+23*(v:ℤ)^2-3*v-2
+  have hN' : 8*v^2 ≤ N := by
+    apply Nat.le_of_mul_le_mul_left _ (by omega : 0 < v)
+    rwa [← hN,show v*(8*v^2)=8*v^3 by ring]
+  have hv' : (4:ℤ) ≤ v := by exact_mod_cast hv
+  have hN'' : 8*(v:ℤ)^2 ≤ N := by exact_mod_cast hN'
+  have hT : (3*(M:ℤ))*(3*v) ≤ T := by
+    dsimp only [M,T]
+    push_cast
+    nlinarith only [hv',hN'',mul_nonneg (by omega : (0:ℤ) ≤ (v:ℤ)-4)
+      (by omega : (0:ℤ) ≤ v)]
+  have hTpos : 0 ≤ T := (by positivity : (0:ℤ) ≤ (3*(M:ℤ))*(3*v)).trans hT
+  have hcT : (T.toNat:ℤ) = T := Int.toNat_of_nonneg hTpos
+  have hM2 : M.Coprime 2 := Nat.coprime_two_right.mpr ⟨2*v,by dsimp only [M]; ring⟩
+  have hMv : M.Coprime v := by
+    apply coprime_of_modEq_right _ (Nat.coprime_one_left v)
+    simpa only [M,add_comm] using modEq_add_mul_right 1 4 v
+  have hM64 : M.Coprime 64 := by
+    simpa only [show (2:ℕ)^6=64 by decide] using hM2.pow_right 6
+  have hM64v : M.Coprime (64*v) := Nat.coprime_mul_iff_right.mpr ⟨hM64,hMv⟩
+  have hn : 0 < n := by
+    exact (Nat.mul_pos (by decide : 0 < 8) (pow_pos (by omega) _)).trans_le hsize
+  have hcond : (M:ℤ) ∣ 64*(n:ℤ)-1 := by
+    have he : ((64*n-1:ℕ):ℤ) = 64*(n:ℤ)-1 := by
+      rw [Int.natCast_sub (by omega : 1 ≤ 64*n),Nat.cast_mul]
+      norm_num
+    rw [← he]
+    exact Int.natCast_dvd_natCast.mpr hmod
+  have hmT : (M:ℤ) ∣ (64*(v:ℤ))*T := by
+    rw [show (64*(v:ℤ))*T = 3*(64*(n:ℤ)-1)+(M:ℤ)*(368*(v:ℤ)^2-140*v+3) by
+      dsimp only [M,T]
+      rw [hN]
+      push_cast
+      ring]
+    exact dvd_add (dvd_mul_of_dvd_right hcond _) (dvd_mul_right _ _)
+  have hmT' : M ∣ T.toNat := by
+    apply hM64v.dvd_of_dvd_mul_left
+    apply Int.natCast_dvd_natCast.mp
+    simpa only [Nat.cast_mul,Nat.cast_ofNat,hcT] using hmT
+  have hvz : (v:ℤ) ≡ 1 [ZMOD 3] := Int.natCast_modEq_iff.mpr hv3
+  have h3T : (3:ℤ) ∣ T := by
+    apply Int.modEq_zero_iff_dvd.mp
+    change 3*(N:ℤ)+23*(v:ℤ)^2-3*v-2 ≡ 0 [ZMOD 3]
+    exact ((((hvz.pow 2).mul_left 23).add_left (3*(N:ℤ))).sub (hvz.mul_left 3) |>.sub_right 2).trans
+      (by
+        apply Int.modEq_zero_iff_dvd.mpr
+        exact ⟨(N:ℤ)+6,by ring⟩)
+  have h3T' : 3 ∣ T.toNat := by
+    apply Int.natCast_dvd_natCast.mp
+    simpa only [Nat.cast_ofNat,hcT] using h3T
+  have h3M : (3:ℕ).Coprime M := Nat.prime_three.coprime_iff_not_dvd.mpr (by
+    rw [Nat.dvd_iff_mod_eq_zero]
+    dsimp only [M]
+    omega)
+  obtain ⟨x,hx⟩ := h3M.mul_dvd_of_dvd_of_dvd h3T' hmT'
+  have hex : T = 3*(M:ℤ)*(x:ℤ) := by
+    rw [← hcT,hx]
+    push_cast
+    ring
+  have hxl : 3*v ≤ x := by
+    have he : 3*(M:ℤ)*(3*v) ≤ 3*(M:ℤ)*(x:ℤ) := hT.trans_eq hex
+    exact_mod_cast le_of_mul_le_mul_left he (by positivity : (0:ℤ) < 3*M)
+  let a := x-1
+  have ha : 3*v-1 ≤ a := Nat.sub_le_sub_right hxl 1
+  refine ⟨a,ha,?_⟩
+  have hformula := three_rows_count_scaled_int ha (show 2*v-1 ≤ 3*v-1 by omega)
+  have hxcast : ((a:ℕ):ℤ)+1 = x := by
+    dsimp only [a]
+    rw [Int.natCast_sub (by omega : 1 ≤ x)]
+    norm_num
+  have hbcast : ((3*v-1:ℕ):ℤ) = 3*(v:ℤ)-1 := by
+    rw [Int.natCast_sub (by omega : 1 ≤ 3*v)]
+    push_cast
+    rfl
+  have hccast : ((2*v-1:ℕ):ℤ) = 2*(v:ℤ)-1 := by
+    rw [Int.natCast_sub (by omega : 1 ≤ 2*v)]
+    push_cast
+    rfl
+  rw [hxcast,hbcast,hccast] at hformula
+  have hncast : (n:ℤ) = (v:ℤ)*(N:ℤ) := by exact_mod_cast hN
+  have he : 6*(subdiagramCount (fromRows [a,3*v-1,2*v-1]):ℤ) = 6*n := by
+    dsimp only [M,T] at hex
+    push_cast at hex
+    linear_combination hformula-2*(v:ℤ)*hex-6*hncast
+  have he' : (subdiagramCount (fromRows [a,3*v-1,2*v-1]):ℤ) = n := by omega
+  exact_mod_cast he'
+
+private theorem fromRows_three_rowLen_two {a b c : ℕ} (hab : b ≤ a) (hbc : c ≤ b) :
+    (fromRows [a,b,c]).rowLen 2 = c := by
+  rw [← show 1+1=2 by decide,← rowLen_dropFirstRow_eq,← show 0+1=1 by decide,
+    ← rowLen_dropFirstRow_eq]
+  rw [dropFirstRow_fromRows_cons (by exact hab),dropFirstRow_fromRows_cons (by exact hbc)]
+  exact rowLen_fromRows_cons _ _
+
+private theorem fromRows_three_rank {a b c : ℕ} (hab : b ≤ a) (hbc : c ≤ b) (hc : 3 ≤ c) :
+    durfeeRank (fromRows [a,b,c]) = 3 := by
+  have hlo := (mem_diag_iff_lt_durfeeRank (fromRows [a,b,c]) 2).mp
+    (YoungDiagram.mem_iff_lt_rowLen.mpr (by rw [fromRows_three_rowLen_two hab hbc]; omega))
+  have hhi : ¬ 3 < durfeeRank (fromRows [a,b,c]) := by
+    intro hh
+    have he := rowIndex_lt_length ((mem_diag_iff_lt_durfeeRank _ _).mpr hh)
+    simp at he
+  omega
+
+
+
+-- The third-row width distinguishes the original orientations. Transposition
+-- preserves rank and exchanges the short and long sides.
+theorem twice_card_coupledThreeRowDivisors_le_exact_rank_three (n : ℕ) :
+    2*(coupledThreeRowDivisors n).card ≤
+      {μ : YoungDiagram | subdiagramCount μ = n ∧ durfeeRank μ = 3}.ncard := by
+  classical
+  let P := coupledThreeRowDivisors n
+  let S : Set YoungDiagram := {μ | subdiagramCount μ = n ∧ durfeeRank μ = 3}
+  have hP (v : (P : Set ℕ)) : ∃ a : ℕ, 3*v.val-1 ≤ a ∧
+      subdiagramCount (fromRows [a,3*v.val-1,2*v.val-1]) = n := by
+    obtain ⟨hd,hv,hv3,hsize,hm⟩ := Finset.mem_filter.mp v.property
+    exact exists_three_row_diagram_of_coupled_divisor hv hv3 hsize (Nat.dvd_of_mem_divisors hd) hm
+  choose a ha hc using hP
+  let wide (v : (P : Set ℕ)) := fromRows [a v,3*v.val-1,2*v.val-1]
+  have hv (v : (P : Set ℕ)) : 4 ≤ v.val := (Finset.mem_filter.mp v.property).2.1
+  have hr (v : (P : Set ℕ)) : durfeeRank (wide v) = 3 :=
+    fromRows_three_rank (ha v) (by omega) (by have := hv v; omega)
+  have hwide (v : (P : Set ℕ)) : (wide v).colLen 0 < (wide v).rowLen 0 := by
+    have hfit : (fromRows [3*v.val-1,2*v.val-1]).rowLen 0 ≤ a v :=
+      (rowLen_fromRows_cons _ _).trans_le (ha v)
+    have hu := colLen_prependRow_fromRows [3*v.val-1,2*v.val-1] hfit
+    rw [← fromRows_prependRow _ _ hfit] at hu
+    change (wide v).colLen 0 ≤ 3 at hu
+    rw [show (wide v).rowLen 0 = a v from rowLen_fromRows_cons _ _]
+    have h := ha v
+    have hp := hv v
+    omega
+  have hinj : Function.Injective wide := by
+    intro v w he
+    have hw₁ := fromRows_three_rowLen_two (ha v) (by omega : 2*v.val-1 ≤ 3*v.val-1)
+    have hw₂ := fromRows_three_rowLen_two (ha w) (by omega : 2*w.val-1 ≤ 3*w.val-1)
+    change (wide v).rowLen 2 = _ at hw₁
+    change (wide w).rowLen 2 = _ at hw₂
+    rw [he,hw₂] at hw₁
+    have h₁ := hv v
+    have h₂ := hv w
+    exact Subtype.ext (by omega)
+  let : Finite S := ((subdiagramCount_fiber_finite n).subset fun _ h => h.1).to_subtype
+  let f (p : Bool × (P : Set ℕ)) : S :=
+    ⟨if p.1 then (wide p.2).transpose else wide p.2,by
+      have hh : subdiagramCount (wide p.2) = n := hc p.2
+      cases p.1
+      · exact ⟨hh,hr p.2⟩
+      · exact ⟨(subdiagramCount_transpose _).trans hh,(durfeeRank_transpose _).trans (hr p.2)⟩⟩
+  have hf : Function.Injective f := by
+    rintro ⟨i,v⟩ ⟨j,w⟩ he
+    have hh := congrArg Subtype.val he
+    cases i <;> cases j
+    · exact congrArg (Prod.mk false) (hinj hh)
+    · change wide v = (wide w).transpose at hh
+      have hv' := hwide v
+      rw [hh,YoungDiagram.colLen_transpose,YoungDiagram.rowLen_transpose] at hv'
+      exact False.elim ((not_lt_of_gt (hwide w)) hv')
+    · change (wide v).transpose = wide w at hh
+      have hw' := hwide w
+      rw [← hh,YoungDiagram.colLen_transpose,YoungDiagram.rowLen_transpose] at hw'
+      exact False.elim ((not_lt_of_gt (hwide v)) hw')
+    · change (wide v).transpose = (wide w).transpose at hh
+      exact congrArg (Prod.mk true) (hinj (by
+        simpa only [YoungDiagram.transpose_transpose] using congrArg YoungDiagram.transpose hh))
+  have hcard := Nat.card_le_card_of_injective f hf
+  simpa only [Nat.card_prod,Nat.card_eq_fintype_card (α := Bool),Fintype.card_bool,
+    Nat.card_coe_set_eq,Set.ncard_coe_finset,S,P] using hcard
+
+/-- These rank-three witnesses are additional to the cubic witnesses. -/
+theorem card_coupled_three_row_add_cubic_le_fiber (n : ℕ) :
+    2*(coupledThreeRowDivisors n).card+(cubicArmRepresentations n).ncard ≤
+      {μ : YoungDiagram | subdiagramCount μ = n}.ncard := by
+  let S := {μ : YoungDiagram | subdiagramCount μ = n ∧ durfeeRank μ = 3}
+  let T := {μ : YoungDiagram | subdiagramCount μ = n ∧ 0 < μ.rowLen 1 ∧ μ.rowLen 2 ≤ 1}
+  have hdis : Disjoint S T := by
+    apply Set.disjoint_left.mpr
+    intro μ hμ hμ'
+    have hh : (2,2) ∈ μ := (mem_diag_iff_lt_durfeeRank μ 2).mpr (by
+      rw [hμ.2]
+      decide)
+    exact (not_lt_of_ge (hμ'.2.2.trans (by decide))) (YoungDiagram.mem_iff_lt_rowLen.mp hh)
+  have hs : S.Finite := (subdiagramCount_fiber_finite n).subset (fun _ h => h.1)
+  have ht : T.Finite := (subdiagramCount_fiber_finite n).subset (fun _ h => h.1)
+  have hsub : S ∪ T ⊆ {μ : YoungDiagram | subdiagramCount μ = n} :=
+    fun _ h => h.elim (fun hS => hS.1) (fun hT => hT.1)
+  calc
+    _ ≤ S.ncard+T.ncard := by
+      rw [show T.ncard=(cubicArmRepresentations n).ncard from subdiagramCount_cubic_arm_fiber_eq n]
+      exact Nat.add_le_add_right (twice_card_coupledThreeRowDivisors_le_exact_rank_three n) _
+    _ = (S ∪ T).ncard := (Set.ncard_union_eq hdis hs ht).symm
+    _ ≤ _ := Set.ncard_le_ncard hsub (subdiagramCount_fiber_finite n)
+
+private theorem odd_factor_power_add_one {A g : ℕ} (A0 : 0 < A) :
+    (A^(2*g)+1) ∣ A^(4*g)-1 := by
+  rw [show A^(4*g)=(A^(2*g))^2 by rw [← pow_mul]; congr 1; ring]
+  let B := A^(2*g)
+  refine ⟨B-1,?_⟩
+  change B^2-1=(B+1)*(B-1)
+  rw [pow_two,Nat.mul_sub_left_distrib,Nat.mul_one,Nat.add_mul,one_mul]
+  have hB : 0 < B := pow_pos A0 _
+  omega
+
+/-- A power congruence at any even base prime to three gives two exact
+rank-three representations per nontrivial proper divisor of the index. -/
+theorem proper_divisors_le_rank_three_of_coupled_power_moduli (A m n : ℕ)
+    (hA : 2 ≤ A) (hEven : Even A) (hA3 : ¬ 3 ∣ A) (hn : 0 < n)
+    (hbase : A^m/4 ∣ n) (hodd : A^(4*m)-1 ∣ 64*n-1) :
+    2*(m.divisors.card-2) ≤
+      {μ : YoungDiagram | subdiagramCount μ = n ∧ durfeeRank μ = 3}.ncard := by
+  let D := (m.divisors.erase 1).erase m
+  let parameter (g : ℕ) := A^(2*g)/4
+  have h4 : 4 ∣ A^2 := by
+    obtain ⟨b,hb⟩ := hEven
+    refine ⟨b^2,?_⟩
+    rw [hb]
+    ring
+  have h4' (j : ℕ) (hj : 2 ≤ j) : 4 ∣ A^j :=
+    h4.trans (Nat.pow_dvd_pow _ hj)
+  have hscale (g : ℕ) (hg : 1 ≤ g) : 4*parameter g = A^(2*g) :=
+    Nat.mul_div_cancel' (h4' _ (by omega))
+  have hD (g : ℕ) (hg : g ∈ D) : 2 ≤ g ∧ 2*g ≤ m ∧ g ∣ m := by
+    obtain ⟨hgm,hg'⟩ := Finset.mem_erase.mp hg
+    obtain ⟨hg1,hg''⟩ := Finset.mem_erase.mp hg'
+    obtain ⟨hgd,hm⟩ := Nat.mem_divisors.mp hg''
+    have hg0 : 0 < g := Nat.pos_of_mem_divisors hg''
+    have hg2 : 2 ≤ g := by omega
+    obtain ⟨k,hk⟩ := hgd
+    have hk2 : 2 ≤ k := by
+      by_contra! he
+      interval_cases k <;> simp [hk] at *
+    refine ⟨hg2,?_,⟨k,hk⟩⟩
+    rw [hk]
+    simpa only [mul_comm g k] using Nat.mul_le_mul_right g hk2
+  have hsub : D.image parameter ⊆ coupledThreeRowDivisors n := by
+    intro v hv
+    obtain ⟨g,hg,rfl⟩ := Finset.mem_image.mp hv
+    obtain ⟨hg2,hgm,hdiv⟩ := hD g hg
+    have hscaled := hscale g (by omega)
+    have hvn : parameter g ∣ n := by
+      suffices he : parameter g ∣ A^m/4 from he.trans hbase
+      apply Nat.dvd_of_mul_dvd_mul_left (by decide : 0 < 4)
+      rw [hscaled,Nat.mul_div_cancel' (h4' m (by omega))]
+      exact Nat.pow_dvd_pow _ hgm
+    have hv4 : 4 ≤ parameter g := by
+      have he : 16 ≤ A^(2*g) :=
+        (Nat.pow_le_pow_left hA 4).trans (Nat.pow_le_pow_right (by omega) (by omega))
+      omega
+    have hmode : A^2 ≡ 1 [MOD 3] := by
+      have ha3 : A%3=1 ∨ A%3=2 := by
+        have hf := Nat.mod_lt A (by decide : 0 < 3)
+        rw [Nat.dvd_iff_mod_eq_zero] at hA3
+        omega
+      rcases ha3 with h | h
+      · exact (show A ≡ 1 [MOD 3] from h).pow 2
+      · exact ((show A ≡ 2 [MOD 3] from h).pow 2).trans (by decide)
+    have hv3 : parameter g % 3 = 1 := by
+      have he : A^(2*g) ≡ 1 [MOD 3] := by rw [pow_mul]; simpa only [one_pow] using hmode.pow g
+      change A^(2*g)%3=1 at he
+      rw [← hscaled] at he
+      omega
+    have hsize : 8*(parameter g)^3 ≤ n := by
+      have he : A^(4*m) ≤ 64*n := by
+        have hle := Nat.le_of_dvd (by omega : 0 < 64*n-1) hodd
+        have hp : 0 < A^(4*m) := pow_pos (by omega) _
+        omega
+      apply Nat.le_of_mul_le_mul_left _ (by decide : 0 < 64)
+      calc
+        _ = 8*(4*parameter g)^3 := by ring
+        _ = 8*A^(6*g) := by rw [hscaled,← pow_mul,show (2*g)*3=6*g by ring]
+        _ ≤ A^3*A^(6*g) := Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hA 3)
+        _ ≤ A^(4*m) := by rw [← pow_add]; exact Nat.pow_le_pow_right (by omega) (by omega)
+        _ ≤ _ := he
+    have hvodd : 4*parameter g+1 ∣ 64*n-1 := by
+      obtain ⟨k,hk⟩ := hdiv
+      rw [hscaled]
+      exact (odd_factor_power_add_one (by omega : 0 < A)).trans
+        ((Nat.pow_sub_one_dvd_pow_sub_one A ⟨k,by rw [hk]; ring⟩).trans hodd)
+    exact Finset.mem_filter.mpr ⟨Nat.mem_divisors.mpr ⟨hvn,hn.ne'⟩,hv4,hv3,hsize,hvodd⟩
+  have hi : Set.InjOn parameter (D : Set ℕ) := by
+    intro g hg g' hg' he
+    have h₁ := (hD g hg).1
+    have h₂ := (hD g' hg').1
+    have he' : A^(2*g)=A^(2*g') := by
+      rw [← hscale g (by omega),← hscale g' (by omega),he]
+    have hf := Nat.pow_right_injective (show 1 < A by omega) he'
+    omega
+  have hDcard : D.card=m.divisors.card-2 := by
+    rcases m with _ | m
+    · simp [D]
+    rcases m with _ | m
+    · simp [D]
+    have hm : m+1+1 ∈ (m+1+1).divisors.erase 1 := Finset.mem_erase.mpr
+      ⟨by omega,Nat.mem_divisors.mpr ⟨dvd_rfl,by omega⟩⟩
+    change (((m+1+1).divisors.erase 1).erase (m+1+1)).card=(m+1+1).divisors.card-2
+    rw [Finset.card_erase_of_mem hm,Finset.card_erase_of_mem (Nat.one_mem_divisors.mpr (by omega))]
+    omega
+  have hh := Finset.card_le_card hsub
+  rw [Finset.card_image_of_injOn hi,hDcard] at hh
+  exact (Nat.mul_le_mul_left 2 hh).trans (twice_card_coupledThreeRowDivisors_le_exact_rank_three n)
+
+/-- The power-modulus criterion at base two. -/
+theorem proper_divisors_le_rank_three_of_coupled_dyadic_moduli (m n : ℕ)
+    (hn : 0 < n) (htwo : (2:ℕ)^(m-2) ∣ n) (hodd : (2:ℕ)^(4*m)-1 ∣ 64*n-1) :
+    2*(m.divisors.card-2) ≤
+      {μ : YoungDiagram | subdiagramCount μ = n ∧ durfeeRank μ = 3}.ncard := by
+  by_cases hm : 2 ≤ m
+  · apply proper_divisors_le_rank_three_of_coupled_power_moduli 2 m n (by decide) (by decide)
+      (by decide) hn ?_ hodd
+    have he : (2:ℕ)^m/4=2^(m-2) := by
+      rw [show (2:ℕ)^m=2^2*2^(m-2) by rw [← pow_add,show 2+(m-2)=m by omega]]
+      rw [show (2:ℕ)^2=4 by decide,Nat.mul_div_cancel_left _ (by decide)]
+    rwa [he]
+  · have hm' : m = 0 ∨ m = 1 := by omega
+    rcases hm' with rfl | rfl <;> simp
+
+/-- In particular, the divisor count of `m` controls rank-three growth
+at the dyadic count `2^(4*m-6)`. -/
+theorem proper_divisors_le_rank_three_at_shifted_dyadic (m : ℕ) :
+    2*(m.divisors.card-2) ≤
+      {μ : YoungDiagram | subdiagramCount μ = 2^(4*m-6) ∧ durfeeRank μ = 3}.ncard := by
+  by_cases hm : 2 ≤ m
+  · apply proper_divisors_le_rank_three_of_coupled_dyadic_moduli m _ (by positivity)
+      (Nat.pow_dvd_pow _ (by omega))
+    rw [show 64=(2:ℕ)^6 by decide,← pow_add,show 6+(4*m-6)=4*m by omega]
+  · have hm' : m = 0 ∨ m = 1 := by omega
+    rcases hm' with rfl | rfl <;> simp
+
+open Filter in
+/-- Approaching minus six at unbounded powers of two in the exponent
+forces growing rank-three multiplicity at the dyadic counts. -/
+theorem tendsto_dyadic_rank_three_of_valuation_sixth_succ {ι : Type*} {l : Filter ι}
+    {e : ι → ℕ} (h : ∀ k : ℕ, ∀ᶠ i in l, (2:ℕ)^k ∣ e i+6) :
+    Tendsto (fun i => {μ : YoungDiagram | subdiagramCount μ = 2^(e i) ∧ durfeeRank μ = 3}.ncard)
+      l atTop := by
+  refine tendsto_atTop.mpr fun K => ?_
+  filter_upwards [h (K+3)] with i hi
+  let m := (e i+6)/4
+  have hpow : (2:ℕ)^(K+3) = (2:ℕ)^(K+1)*4 := by
+    rw [show K+3=K+1+2 by omega,pow_add]
+    rfl
+  rw [hpow,mul_comm] at hi
+  have h4 : 4 ∣ e i+6 := (dvd_mul_right 4 _).trans hi
+  have he : e i+6 = 4*m := (Nat.mul_div_cancel' h4).symm
+  have hd : (2:ℕ)^(K+1) ∣ m := by
+    suffices h' : 4*2^(K+1) ∣ 4*m from Nat.dvd_of_mul_dvd_mul_left (by decide) h'
+    rwa [← he]
+  have hm : m ≠ 0 := by omega
+  have hcard : K+2 ≤ m.divisors.card := by
+    let D := (Finset.range (K+2)).image fun j => (2:ℕ)^j
+    have hD : D ⊆ m.divisors := by
+      intro q hq
+      obtain ⟨j,hj,rfl⟩ := Finset.mem_image.mp hq
+      exact Nat.mem_divisors.mpr ⟨(Nat.pow_dvd_pow _ (by
+        have := Finset.mem_range.mp hj
+        omega : j ≤ K+1)).trans hd,hm⟩
+    have hz : D.card = K+2 := by
+      rw [Finset.card_image_of_injective _ (Nat.pow_right_injective (by decide : 1 < (2:ℕ))),
+        Finset.card_range]
+    rw [← hz]
+    exact Finset.card_le_card hD
+  have hbound := proper_divisors_le_rank_three_at_shifted_dyadic m
+  rw [show 4*m-6=e i by omega] at hbound
+  omega
+
+end CoupledThreeRowDivisors
+
 end A116473FirstRow
