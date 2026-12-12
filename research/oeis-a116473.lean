@@ -29094,4 +29094,218 @@ theorem tendsto_rank_three_of_shifted_divisors {ι : Type*} {l : Filter ι} {f :
 
 end ThreeRowLayers
 
+section HookThreeLowerRows
+
+/-- The affine product for two new rows over a hook of width three
+and height H. -/
+def hookThreeDividend (n H : ℕ) : ℕ := (3*H+1)*(n-(H+2))+2
+
+def hookThreeFactors (n H : ℕ) : Finset ℕ :=
+  (hookThreeDividend n H).divisors.filter fun d =>
+    1 < d ∧ d ≡ 1 [MOD 3*H+1] ∧ 3*H+1+2 < hookThreeDividend n H/d
+
+private theorem hook_three_cofactor {n H d : ℕ} (hH : 1 ≤ H)
+    (hd : d ∈ (hookThreeDividend n H).divisors) (hmod : d ≡ 1 [MOD 3*H+1]) :
+    ∃ s : ℕ, hookThreeDividend n H/d = (3*H+1)*s+2 := by
+  let A := 3*H+1
+  let w := hookThreeDividend n H/d
+  have hw : w ≡ 2 [MOD A] := by
+    have hp : d*w = hookThreeDividend n H := Nat.mul_div_cancel' (Nat.dvd_of_mem_divisors hd)
+    calc
+      w = 1*w := (one_mul _).symm
+      _ ≡ d*w [MOD A] := hmod.symm.mul_right _
+      _ = 2+(n-(H+2))*A := by rw [hp]; unfold hookThreeDividend A; ring
+      _ ≡ 2 [MOD A] := modEq_add_mul_right _ _ _
+  have hle : 2 ≤ w := by
+    have h : w%A=2 := (show w%A=2%A from hw).trans (Nat.mod_eq_of_lt (by dsimp only [A]; omega : 2 < A))
+    exact h ▸ Nat.mod_le w A
+  obtain ⟨s,hs⟩ := (Nat.modEq_iff_dvd' hle).mp hw.symm
+  refine ⟨s,?_⟩
+  change w=A*s+2
+  omega
+
+private theorem hook_three_parameters {n H d : ℕ} (hH : 1 ≤ H) (hn : H+2 ≤ n)
+    (hpar : (n-(H+2))%2=1) (hd : d ∈ hookThreeFactors n H) :
+    ∃ k s : ℕ, 1 ≤ k ∧ 3 ≤ s ∧ s%2=1 ∧
+      d=(3*H+1)*k+1 ∧ n=H+2+2*k+d*s := by
+  obtain ⟨hdv,h1,hmod,hsize⟩ := Finset.mem_filter.mp hd
+  obtain ⟨k,hk⟩ := (Nat.modEq_iff_dvd' h1.le).mp hmod.symm
+  have hdk : d=(3*H+1)*k+1 := by omega
+  have hkp : 1 ≤ k := by by_contra! h; rw [show k=0 by omega,mul_zero] at hdk; omega
+  obtain ⟨s,hs⟩ := hook_three_cofactor hH hdv hmod
+  have hs2 : 2 ≤ s := by
+    rw [hs] at hsize
+    by_contra! h
+    have := Nat.mul_le_mul_left (3*H+1) (by omega : s ≤ 1)
+    omega
+  have hp : d*(hookThreeDividend n H/d)=hookThreeDividend n H :=
+    Nat.mul_div_cancel' (Nat.dvd_of_mem_divisors hdv)
+  rw [hs,hookThreeDividend] at hp
+  have he : n-(H+2)=2*k+d*s := by
+    apply Nat.eq_of_mul_eq_mul_left (Nat.succ_pos (3*H))
+    rw [hdk] at hp ⊢
+    exact Nat.add_right_cancel (show (3*H+1)*(n-(H+2))+2=(3*H+1)*(2*k+((3*H+1)*k+1)*s)+2 by
+      rw [← hp]; ring)
+  have hso : s%2=1 := by
+    by_contra! hh
+    obtain ⟨u,hu⟩ := Nat.dvd_of_mod_eq_zero (by omega : s%2=0)
+    rw [hu,show d*(2*u)=2*(d*u) by ring] at he
+    omega
+  exact ⟨k,s,hkp,by omega,hso,hdk,by omega⟩
+
+private noncomputable def hookThreeKey (μ : YoungDiagram) : Σ _ : ℕ, ℕ :=
+  let H := subdiagramCount (dropFirstRow (dropFirstRow μ))/3
+  let b := μ.rowLen 1
+  let k := if b%2=1 then b/2 else μ.rowLen 0-b/2
+  ⟨H,(3*H+1)*k+1⟩
+
+private theorem hook_three_construct {n H d : ℕ} (hH : 1 ≤ H) (hn : H+2 ≤ n)
+    (hpar : (n-(H+2))%2=1) (hd : d ∈ hookThreeFactors n H) :
+    ∃ μ : YoungDiagram, subdiagramCount μ=n ∧ durfeeRank μ=3 ∧
+      μ.rowLen 2=3 ∧ hookThreeKey μ=⟨H,d⟩ := by
+  obtain ⟨k,s,hk,hs,hso,hdk,hcount⟩ := hook_three_parameters hH hn hpar hd
+  let a := k+(s+1)/2
+  let b := min (2*k) s + 1
+  have ha : 2*a=2*k+s+1 := by dsimp only [a]; omega
+  have hb : b=2*k+1 ∨ b=s+1 := by dsimp only [b]; omega
+  have hb3 : 3 ≤ b := by omega
+  have hab : b ≤ a := by dsimp only [b]; omega
+  let σ := hookDiagram 3 (H-1) (by decide)
+  have hw : σ.rowLen 0 ≤ b := (hook_width_le_iff _ _ _ _).mpr hb3
+  let τ := prependRow b σ hw
+  have ht : τ.rowLen 0 = b := rowLen_prependRow _ _
+  let μ := prependRow a τ (ht.le.trans hab)
+  have hμ : dropFirstRow μ = τ := dropFirstRow_prependRow _ _
+  have hτ : dropFirstRow τ = σ := dropFirstRow_prependRow _ _
+  have hrow : μ.rowLen 2 = 3 := by
+    rw [← show 1+1=2 by decide,← rowLen_dropFirstRow_eq,hμ,← show 0+1=1 by decide,
+      ← rowLen_dropFirstRow_eq,hτ]
+    exact le_antisymm ((hook_width_le_iff _ _ _ _).mpr le_rfl)
+      ((hook_width_le_iff _ _ _ _).mp le_rfl)
+  refine ⟨μ,?_,?_,hrow,?_⟩
+  · obtain ⟨hC,hS⟩ := prepend_hook_moments b 3 (H-1) (by decide) hw
+    have hH' : ((H-1:ℕ):ℤ)+1=H := by omega
+    rw [hH'] at hC hS
+    have hF : (subdiagramCount μ:ℤ)+(firstRowSum τ:ℤ) =
+        ((a:ℤ)+1)*(subdiagramCount τ:ℤ) := by
+      exact_mod_cast subdiagramCount_prependRow_add_firstRowSum τ (ht.le.trans hab)
+    have ha' : 2*(a:ℤ)=2*k+s+1 := by exact_mod_cast ha
+    have hn' : (n:ℤ)=(H:ℤ)+2+2*k+((3*(H:ℤ)+1)*k+1)*s := by
+      rw [hdk] at hcount
+      exact_mod_cast hcount
+    apply Int.ofNat_inj.mp
+    have he : 6*(subdiagramCount μ:ℤ)=6*n := by
+      rcases hb with hb | hb
+      · have hb' : (b:ℤ)=2*k+1 := by exact_mod_cast hb
+        linear_combination 6*hF+3*((a:ℤ)+1)*hC-hS-6*hn' +
+          3*(((b:ℤ)-1)*(3*H+1)+2)*ha' + 3*((3*H+1)*((s:ℤ)+1-b))*hb'
+      · have hb' : (b:ℤ)=s+1 := by exact_mod_cast hb
+        linear_combination 6*hF+3*((a:ℤ)+1)*hC-hS-6*hn' +
+          3*(((b:ℤ)-1)*(3*H+1)+2)*ha' + 3*((3*H+1)*(2*(k:ℤ)+1-b))*hb'
+    omega
+  · have hl : 2 < durfeeRank μ := (mem_diag_iff_lt_durfeeRank μ 2).mp
+      (YoungDiagram.mem_iff_lt_rowLen.mpr (by omega))
+    have hu : ¬ 3 < durfeeRank μ := by
+      intro h
+      have := YoungDiagram.mem_iff_lt_rowLen.mp ((mem_diag_iff_lt_durfeeRank μ 3).mpr h)
+      have := μ.rowLen_anti 2 3 (by decide)
+      omega
+    omega
+  · have hσ := (hookDiagram_moments 3 (H-1) (by decide)).1
+    change subdiagramCount σ=_ at hσ
+    have he : subdiagramCount σ/3=H := by omega
+    have hmid : μ.rowLen 1=b := by
+      rw [← show 0+1=1 by decide,← rowLen_dropFirstRow_eq,hμ,ht]
+    have hkey : (if b%2=1 then b/2 else a-b/2)=k := by split <;> omega
+    dsimp only [hookThreeKey]
+    rw [hμ,hτ,he,hmid,show μ.rowLen 0=a from rowLen_prependRow _ _,hkey,hdk]
+
+/-- Every admissible divisor contributes at its own height. The smaller
+of the two ordered widths may come from either factor. -/
+theorem sum_hookThreeFactors_le_rank_three (n : ℕ) (S : Finset ℕ)
+    (hS : ∀ H ∈ S, 1 ≤ H ∧ H+2 ≤ n ∧ (n-(H+2))%2=1) :
+    (∑ H ∈ S, (hookThreeFactors n H).card) ≤
+      {μ : YoungDiagram | subdiagramCount μ=n ∧ durfeeRank μ=3 ∧ μ.rowLen 2=3}.ncard := by
+  let T := {μ : YoungDiagram | subdiagramCount μ=n ∧ durfeeRank μ=3 ∧ μ.rowLen 2=3}
+  have hT : T.Finite := (subdiagramCount_fiber_finite n).subset (fun _ h => h.1)
+  let U := S.sigma (hookThreeFactors n)
+  have hsub : (U : Set (Σ _ : ℕ, ℕ)) ⊆ hookThreeKey '' T := by
+    rintro ⟨H,d⟩ h
+    obtain ⟨hH,hd⟩ := Finset.mem_sigma.mp h
+    obtain ⟨h1,hn,hpar⟩ := hS H hH
+    obtain ⟨μ,hμ,hr,h3,hkey⟩ := hook_three_construct h1 hn hpar hd
+    exact ⟨μ,⟨hμ,hr,h3⟩,hkey⟩
+  have hh := (Set.ncard_le_ncard hsub (hT.image hookThreeKey)).trans (Set.ncard_image_le hT)
+  simpa only [U,T,Set.ncard_coe_finset,Finset.card_sigma] using hh
+
+/-- Discarding the factor one and a possible complementary factor
+3H+3 suffices, even when the dividend has repeated primes. -/
+theorem hookThreeFactors_ge_of_unit_divisors {n H : ℕ} (hH : 1 ≤ H)
+    (hpar : (n-(H+2))%2=1) (V : Finset ℕ)
+    (hprop : ∀ d ∈ V, 0 < d ∧ d ∣ hookThreeDividend n H ∧ d ≡ 1 [MOD 3*H+1]) :
+    V.card ≤ (hookThreeFactors n H).card+2 := by
+  let D := hookThreeDividend n H
+  let A := 3*H+1
+  have hsub : V ⊆ insert 1 (insert (D/(A+2)) (hookThreeFactors n H)) := by
+    intro d hd
+    obtain ⟨hd0,hdiv,hmod⟩ := hprop d hd
+    by_cases h1 : d=1
+    · exact Finset.mem_insert.mpr (Or.inl h1)
+    have hdm : d ∈ D.divisors :=
+      Nat.mem_divisors.mpr ⟨hdiv,by dsimp only [D,hookThreeDividend]; omega⟩
+    obtain ⟨s,hs⟩ := hook_three_cofactor hH hdm hmod
+    change D/d=A*s+2 at hs
+    have hp : d*(D/d)=D := Nat.mul_div_cancel' hdiv
+    have hs0 : s ≠ 0 := by
+      intro h
+      rw [h,mul_zero,zero_add] at hs
+      rw [hs] at hp
+      have hz : n-(H+2)=2*((d-1)/A) := by
+        obtain ⟨k,hk⟩ := (Nat.modEq_iff_dvd' hd0).mp hmod.symm
+        change d-1=A*k at hk
+        have hA : 0 < A := by dsimp only [A]; omega
+        rw [hk,Nat.mul_div_cancel_left _ hA]
+        apply Nat.eq_of_mul_eq_mul_left hA
+        have he : D=A*(n-(H+2))+2 := rfl
+        rw [he] at hp
+        rw [show A*(2*k)=2*(A*k) by ring]
+        omega
+      omega
+    by_cases hs1 : s=1
+    · rw [hs1,mul_one] at hs
+      rw [hs] at hp
+      exact Finset.mem_insert.mpr (Or.inr (Finset.mem_insert.mpr (Or.inl
+        (Nat.div_eq_of_eq_mul_left (by omega : 0 < A+2) hp.symm).symm)))
+    have hbig : A+2 < D/d := by
+      have hA : 0 < A := by dsimp only [A]; omega
+      have := Nat.mul_le_mul_left A (by omega : 2 ≤ s)
+      omega
+    exact Finset.mem_insert.mpr (Or.inr (Finset.mem_insert.mpr (Or.inr
+      (Finset.mem_filter.mpr ⟨hdm,by omega,hmod,hbig⟩))))
+  have hle := Finset.card_le_card hsub
+  have h2 := Finset.card_insert_le (D/(A+2)) (hookThreeFactors n H)
+  have h3 := Finset.card_insert_le 1 (insert (D/(A+2)) (hookThreeFactors n H))
+  omega
+
+theorem hookThreeFactors_ge_of_distinct_prime_factors {n H K : ℕ} (hH : 1 ≤ H)
+    (hpar : (n-(H+2))%2=1)
+    (hcount : (3*H+1).totient*K ≤ ((hookThreeDividend n H).primeFactors.filter
+      fun q => q.Coprime (3*H+1)).card) :
+    2^K-2 ≤ (hookThreeFactors n H).card := by
+  obtain ⟨V,hV,_,hprop⟩ := exists_exponentially_many_unit_divisors (by omega) hcount
+  have := hookThreeFactors_ge_of_unit_divisors hH hpar V hprop
+  omega
+
+theorem sum_hook_three_exponential_lower_bounds (n : ℕ) (S : Finset ℕ) (K : ℕ → ℕ)
+    (hS : ∀ H ∈ S, 1 ≤ H ∧ H+2 ≤ n ∧ (n-(H+2))%2=1)
+    (hcount : ∀ H ∈ S, (3*H+1).totient*K H ≤ ((hookThreeDividend n H).primeFactors.filter
+      fun q => q.Coprime (3*H+1)).card) :
+    (∑ H ∈ S, (2^(K H)-2)) ≤
+      {μ : YoungDiagram | subdiagramCount μ=n ∧ durfeeRank μ=3 ∧ μ.rowLen 2=3}.ncard :=
+  (Finset.sum_le_sum (fun H hH =>
+    hookThreeFactors_ge_of_distinct_prime_factors (hS H hH).1 (hS H hH).2.2 (hcount H hH))).trans
+      (sum_hookThreeFactors_le_rank_three n S hS)
+
+end HookThreeLowerRows
+
 end A116473FirstRow
