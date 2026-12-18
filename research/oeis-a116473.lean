@@ -1,3 +1,4 @@
+import Mathlib.Data.Int.CardIntervalMod
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.Combinatorics.Pigeonhole
 import Mathlib.Combinatorics.Young.YoungDiagram
@@ -29933,5 +29934,770 @@ theorem iterated_exponential_lift_fiber {n : ℕ} (hn : 3 ≤ n) (j : ℕ) :
       (ncard_cubic_arm_representations_le _))
 
 end ExponentSplitting
+
+section QuantitativeSieve
+
+private theorem residue_count_discrepancy (A L d x : ℕ) (hd : 0 < d) :
+    |(((Finset.Ico A (A+L)).filter fun n => n ≡ x [MOD d]).card : ℝ) -
+      (L:ℝ)/d| ≤ 1 := by
+  suffices h : |(((Finset.Ico A (A+L)).filter fun n => n ≡ x [MOD d]).card : ℚ) -
+      (L:ℚ)/d| ≤ 1 by
+    simpa using (Rat.cast_le (K := ℝ)).mpr h
+  have he : ((((Finset.Ico A (A+L)).filter fun n => n ≡ x [MOD d]).card : ℕ) : ℤ) =
+      max (⌈(((A+L:ℕ):ℚ)-x) / d⌉ - ⌈((A:ℚ)-x) / d⌉) 0 :=
+    Nat.Ico_filter_modEq_card _ _ hd _
+  let a := ((A:ℚ)-x)/d
+  let b := (((A+L:ℕ):ℚ)-x)/d
+  have hb : b=a+(L:ℚ)/d := by simp only [a,b,Nat.cast_add]; ring
+  have hab : ⌈a⌉ ≤ ⌈b⌉ := Int.ceil_mono (by rw [hb]; exact le_add_of_nonneg_right (by positivity))
+  rw [max_eq_left (sub_nonneg.mpr hab)] at he
+  have he' : (((Finset.Ico A (A+L)).filter fun n => n ≡ x [MOD d]).card : ℚ) =
+      (⌈b⌉:ℚ) - (⌈a⌉:ℚ) := by exact_mod_cast he
+  rw [he',abs_le]
+  constructor <;> linarith [Int.le_ceil a,Int.le_ceil b,Int.ceil_lt_add_one a,Int.ceil_lt_add_one b]
+
+private noncomputable def sieveWeight (P U : Finset ℕ) (n : ℕ) : ℝ :=
+  ∏ p ∈ P, if n%p ∈ U then (1:ℝ)/2 else 1
+
+private noncomputable def sieveSum (A L : ℕ) (P U : Finset ℕ) (d x : ℕ) : ℝ :=
+  ∑ n ∈ Finset.Ico A (A+L), if n ≡ x [MOD d] then sieveWeight P U n else 0
+
+private noncomputable def sieveMean (P U : Finset ℕ) : ℝ :=
+  ∏ p ∈ P, (1-(U.card:ℝ)/p/2)
+
+private noncomputable def sieveLoss (P U : Finset ℕ) : ℝ :=
+  ∏ p ∈ P, (1+(U.card:ℝ)/p)
+
+private theorem sieveSum_insert {p d : ℕ} {P U : Finset ℕ} (A L x : ℕ)
+    (hp : p ∉ P) (hc : d.Coprime p) (hU : ∀ u ∈ U, u < p) :
+    sieveSum A L (insert p P) U d x = sieveSum A L P U d x -
+      (∑ u ∈ U, sieveSum A L P U (d*p) (Nat.chineseRemainder hc x u).val)/2 := by
+  unfold sieveSum
+  rw [Finset.sum_comm (s := U),div_eq_mul_inv,Finset.sum_mul,← Finset.sum_sub_distrib]
+  refine Finset.sum_congr rfl fun n _ => ?_
+  have hh (u : ℕ) (hu : u ∈ U) :
+      (n ≡ (Nat.chineseRemainder hc x u).val [MOD d*p]) ↔ n ≡ x [MOD d] ∧ n%p=u := by
+    have heq : n%p=u ↔ n ≡ u [MOD p] := by
+      change _ ↔ n%p=u%p
+      rw [Nat.mod_eq_of_lt (hU u hu)]
+    rw [heq]
+    constructor
+    · intro h
+      exact ⟨(h.of_dvd (dvd_mul_right _ _)).trans (Nat.chineseRemainder hc x u).property.1,
+        (h.of_dvd (dvd_mul_left _ _)).trans (Nat.chineseRemainder hc x u).property.2⟩
+    · exact fun h => Nat.chineseRemainder_modEq_unique hc h.1 h.2
+  rw [Finset.sum_congr rfl (fun u hu => if_congr (hh u hu) rfl rfl)]
+  have hw : sieveWeight (insert p P) U n =
+      (if n%p ∈ U then (1:ℝ)/2 else 1) * sieveWeight P U n := Finset.prod_insert hp
+  by_cases h : n ≡ x [MOD d]
+  · simp only [hw,h,if_true,true_and,Finset.sum_ite_eq]
+    split <;> ring
+  · simp [h]
+
+private theorem sieveWeight_bounds (P U : Finset ℕ) (n : ℕ) :
+    0 ≤ sieveWeight P U n ∧ sieveWeight P U n ≤ 1 := by
+  constructor
+  · exact Finset.prod_nonneg fun _ _ => by split <;> norm_num
+  · exact Finset.prod_le_one (fun _ _ => by split <;> norm_num) (fun _ _ => by split <;> norm_num)
+
+
+private theorem sieveLoss_one_le (P U : Finset ℕ) : 1 ≤ sieveLoss P U :=
+  Finset.one_le_prod (fun _ _ => le_add_of_nonneg_right (by positivity))
+
+private theorem sieveMean_bounds (P U : Finset ℕ)
+    (hP : ∀ p ∈ P, U.card ≤ p) : 0 ≤ sieveMean P U ∧ sieveMean P U ≤ 1 := by
+  have hn (p : ℕ) (hp : p ∈ P) : 0 ≤ 1-(U.card:ℝ)/p/2 := by
+    by_cases h : p=0
+    · simp [h]
+    have hd := (div_le_one (by positivity : (0:ℝ) < p)).mpr
+      (show (U.card:ℝ) ≤ p by exact_mod_cast hP p hp)
+    linarith
+  exact ⟨Finset.prod_nonneg hn,Finset.prod_le_one hn fun _ _ => sub_le_self _ (by positivity)⟩
+
+private theorem sieve_discrepancy_zero (A L d x : ℕ) (hd : 0 < d) (P U : Finset ℕ)
+    (hP : ∀ p ∈ P, U.card ≤ p) :
+    |sieveSum A L P U d x - L/(d:ℝ)*sieveMean P U| ≤ (L/(d:ℝ)+1)*sieveLoss P U := by
+  have hw : 0 ≤ sieveSum A L P U d x := Finset.sum_nonneg fun n _ => by
+    split
+    · exact (sieveWeight_bounds _ _ _).1
+    · exact le_rfl
+  have ht : sieveSum A L P U d x ≤ (L:ℝ)/d+1 := by
+    unfold sieveSum
+    rw [← Finset.sum_filter]
+    apply le_trans (Finset.sum_le_card_nsmul _ _ 1 fun n _ => (sieveWeight_bounds _ _ n).2)
+    rw [nsmul_eq_mul,mul_one]
+    linarith [(abs_le.mp (residue_count_discrepancy A L d x hd)).2]
+  obtain ⟨h1,h2⟩ := sieveMean_bounds P U hP
+  apply le_trans _ (le_mul_of_one_le_right (by positivity) (sieveLoss_one_le P U))
+  have hl : 0 ≤ (L:ℝ)/d := by positivity
+  rw [abs_le]
+  constructor <;> nlinarith [mul_nonneg hl h1,mul_le_of_le_one_right hl h2]
+
+private noncomputable def sieveBudget (L d y k : ℕ) : ℝ :=
+  L/(d:ℝ)/2^k+(y:ℝ)^k
+
+private theorem sieveBudget_step {p y : ℕ} (L d k : ℕ) (hp : 0 < p) (hy : p ≤ y) :
+    sieveBudget L (d*p) y k ≤ 2*sieveBudget L d y (k+1)/p := by
+  have hp' : (0:ℝ) < p := by positivity
+  have hy' : (p:ℝ) ≤ y := by exact_mod_cast hy
+  have hpow : (y:ℝ)^k*p ≤ 2*(y:ℝ)^k*y := by
+    nlinarith only [mul_le_mul_of_nonneg_left hy' (by positivity : 0 ≤ (y:ℝ)^k),
+      show 0 ≤ (y:ℝ)^k*y by positivity]
+  rw [sieveBudget,sieveBudget,Nat.cast_mul,div_mul_eq_div_div,le_div_iff₀ hp']
+  rw [add_mul,div_right_comm (L/(d:ℝ)) (p:ℝ),div_mul_cancel₀ _ hp'.ne',pow_succ,pow_succ]
+  linarith only [hpow,show 2*((L:ℝ)/d/(2^k*2)) = (L:ℝ)/d/2^k by ring]
+
+/-- Truncation at depth k gives a uniform error in every residue class.
+The second term in the budget absorbs all rounding at the ends of the interval. -/
+private theorem sieve_discrepancy (A L y : ℕ) (hy : 1 ≤ y) (U P : Finset ℕ)
+    (hP : ∀ p ∈ P, p.Prime ∧ p ≤ y ∧ U.card ≤ p ∧ ∀ u ∈ U, u < p)
+    (d x k : ℕ) (hd : 0 < d) (hc : ∀ p ∈ P, d.Coprime p) :
+    |sieveSum A L P U d x - L/(d:ℝ)*sieveMean P U| ≤ sieveBudget L d y k*sieveLoss P U := by
+  induction P using Finset.induction_on generalizing d x k with
+  | empty =>
+    simp only [sieveSum,sieveWeight,sieveMean,sieveLoss,Finset.prod_empty,mul_one,
+      ← Finset.sum_filter,Finset.sum_const,nsmul_eq_mul]
+    apply le_trans (residue_count_discrepancy A L d x hd)
+    unfold sieveBudget
+    exact (one_le_pow₀ (show (1:ℝ) ≤ y by exact_mod_cast hy)).trans (le_add_of_nonneg_left (by positivity))
+  | @insert p P hp ih =>
+    have hP' := fun q (hq : q ∈ P) => hP q (Finset.mem_insert_of_mem hq)
+    have hc' := fun q (hq : q ∈ P) => hc q (Finset.mem_insert_of_mem hq)
+    obtain ⟨hpr,hpy,_,hu⟩ := hP p (Finset.mem_insert_self _ _)
+    have hdp := hc p (Finset.mem_insert_self _ _)
+    cases k with
+    | zero =>
+      simpa only [sieveBudget,pow_zero,div_one] using sieve_discrepancy_zero A L d x hd _
+        U (fun q hq => (hP q hq).2.2.1)
+    | succ k =>
+      have hcop (q : ℕ) (hq : q ∈ P) : (d*p).Coprime q :=
+        Nat.coprime_mul_iff_left.mpr ⟨hc' q hq,(Nat.coprime_primes hpr (hP' q hq).1).mpr
+          (by rintro rfl; exact hp hq)⟩
+      let E := sieveBudget L d y (k+1)*sieveLoss P U
+      let f (u : ℕ) := sieveSum A L P U (d*p) (Nat.chineseRemainder hdp x u).val
+      let m := (L:ℝ)/((d:ℝ)*p)*sieveMean P U
+      have hbranch (u : ℕ) : |f u-m| ≤ 2*E/p := by
+        have h := ih hP' (d*p) (Nat.chineseRemainder hdp x u).val k (Nat.mul_pos hd hpr.pos) hcop
+        rw [Nat.cast_mul] at h
+        apply h.trans
+        have hh := mul_le_mul_of_nonneg_right (sieveBudget_step L d k hpr.pos hpy)
+          (zero_le_one.trans (sieveLoss_one_le P U))
+        exact hh.trans_eq (by dsimp only [E]; ring)
+      have hs : |(∑ u ∈ U, f u)-(U.card:ℝ)*m| ≤ (U.card:ℝ)*(2*E/p) := by
+        have hh := (Finset.abs_sum_le_sum_abs (fun u => f u-m) U).trans
+          (Finset.sum_le_card_nsmul U _ _ (fun u _ => hbranch u))
+        simpa only [Finset.sum_sub_distrib,Finset.sum_const,nsmul_eq_mul] using hh
+      have h0 := ih hP' d x (k+1) hd hc'
+      have hm : sieveMean (insert p P) U = (1-(U.card:ℝ)/p/2)*sieveMean P U := Finset.prod_insert hp
+      have hg : sieveLoss (insert p P) U = (1+(U.card:ℝ)/p)*sieveLoss P U := Finset.prod_insert hp
+      rw [sieveSum_insert A L x hp hdp hu,hm,hg]
+      calc
+        _ = |(sieveSum A L P U d x-L/(d:ℝ)*sieveMean P U) -
+            ((∑ u ∈ U, f u)-(U.card:ℝ)*m)/2| := by
+              dsimp only [m,f]
+              congr 1
+              ring
+        _ ≤ E+(U.card:ℝ)*(2*E/p)/2 := by
+              apply le_trans (abs_sub _ _)
+              rw [abs_div,abs_of_pos (by norm_num : (0:ℝ)<2)]
+              exact add_le_add h0 (div_le_div_of_nonneg_right hs (by norm_num))
+        _ = _ := by dsimp only [E]; ring
+
+private theorem sieveLoss_le {P : Finset ℕ} (U : Finset ℕ) {y : ℕ}
+    (hP : P ⊆ Finset.Icc 1 y) : sieveLoss P U ≤ ((y:ℝ)+1)^U.card := by
+  have htel (a : ℕ) : (∏ p ∈ Finset.Icc 1 a, (1+(p:ℝ)⁻¹)) = a+1 := by
+    induction a with
+    | zero => simp
+    | succ a ih =>
+      rw [Finset.prod_Icc_succ_top (Nat.succ_pos _),ih,Nat.cast_succ,mul_add,mul_one,
+        mul_inv_cancel₀ (by positivity)]
+  calc
+    _ ≤ ∏ p ∈ P, (1+(p:ℝ)⁻¹)^U.card := by
+      apply Finset.prod_le_prod (fun _ _ => by positivity)
+      intro p _
+      rw [div_eq_mul_inv]
+      exact one_add_mul_le_pow (le_trans (by norm_num : (-2:ℝ) ≤ 0) (by positivity)) _
+    _ ≤ ∏ p ∈ Finset.Icc 1 y, (1+(p:ℝ)⁻¹)^U.card :=
+      Finset.prod_le_prod_of_subset_of_one_le hP (fun _ _ => by positivity)
+        fun _ _ _ => one_le_pow₀ (le_add_of_nonneg_right (by positivity))
+    _ = _ := by rw [Finset.prod_pow,htel]
+
+private def roughUpTo (y : ℕ) (P : Finset ℕ) :=
+  (Finset.Icc 1 y).filter fun n => ∀ p ∈ P, ¬p ∣ n
+
+private theorem rough_reciprocal_bound (y : ℕ) (P : Finset ℕ) (hp : ∀ p ∈ P, 1 ≤ p) :
+    (∏ p ∈ P, (1-(p:ℝ)⁻¹)) * (∑ n ∈ Finset.Icc 1 y, (n:ℝ)⁻¹) ≤
+      ∑ n ∈ roughUpTo y P, (n:ℝ)⁻¹ := by
+  induction P using Finset.induction_on with
+  | empty => simp [roughUpTo]
+  | @insert p P hpn ih =>
+    let U := roughUpTo y P
+    let V := U.filter fun n => p ∣ n
+    let f (n : ℕ) := n/p
+    have hV (n : ℕ) (hn : n ∈ V) : p*f n=n := Nat.mul_div_cancel' (Finset.mem_filter.mp hn).2
+    have hsub : V.image f ⊆ U := by
+      intro z hz
+      obtain ⟨n,hn,rfl⟩ := Finset.mem_image.mp hz
+      obtain ⟨hm,hd⟩ := Finset.mem_filter.mp (Finset.mem_filter.mp hn).1
+      obtain ⟨hn1,hny⟩ := Finset.mem_Icc.mp hm
+      have hpos : 0 < f n := by
+        by_contra! h
+        have he := hV n hn
+        rw [Nat.eq_zero_of_le_zero h,mul_zero] at he
+        omega
+      exact Finset.mem_filter.mpr ⟨Finset.mem_Icc.mpr
+        ⟨hpos,(Nat.div_le_self n p).trans hny⟩,fun q hq h =>
+          hd q hq (h.trans ⟨p,by rw [mul_comm, hV n hn]⟩)⟩
+    have hi : Set.InjOn f V := fun n hn m hm he =>
+      (hV n hn).symm.trans ((congrArg (p*·) he).trans (hV m hm))
+    have hsum : (∑ n ∈ V, (n:ℝ)⁻¹) ≤ (p:ℝ)⁻¹*(∑ n ∈ U, (n:ℝ)⁻¹) := by
+      apply le_trans _ (mul_le_mul_of_nonneg_left
+        (Finset.sum_le_sum_of_subset_of_nonneg hsub (fun _ _ _ => by positivity))
+        (by positivity : 0 ≤ (p:ℝ)⁻¹))
+      rw [Finset.sum_image hi,Finset.mul_sum]
+      apply Finset.sum_le_sum
+      intro n hn
+      rw [← mul_inv,← Nat.cast_mul,hV n hn]
+    have hrest : roughUpTo y (insert p P) = U.filter fun n => ¬p ∣ n := by
+      ext
+      simp only [U,roughUpTo,Finset.mem_filter,Finset.forall_mem_insert]
+      tauto
+    have htotal := Finset.sum_filter_add_sum_filter_not U (fun n => p ∣ n) (fun n => (n:ℝ)⁻¹)
+    have hpos : (1:ℝ) ≤ p := by exact_mod_cast hp p (Finset.mem_insert_self _ _)
+    rw [Finset.prod_insert hpn,mul_assoc,hrest]
+    apply le_trans (mul_le_mul_of_nonneg_left (ih fun q hq => hp q (Finset.mem_insert_of_mem hq))
+      (sub_nonneg.mpr (inv_le_one_of_one_le₀ hpos)))
+    change (1-(p:ℝ)⁻¹)*(∑ n ∈ U, (n:ℝ)⁻¹) ≤ _
+    dsimp only [V] at hsum
+    linarith
+
+private theorem harmonic_pow_two_lower (j : ℕ) :
+    ((j:ℝ)+1)/2 ≤ ∑ n ∈ Finset.Icc 1 ((2:ℕ)^j), (n:ℝ)⁻¹ := by
+  induction j with
+  | zero => norm_num
+  | succ j ih =>
+    let m := (2:ℕ)^j
+    have hm : 0 < m := by dsimp only [m]; positivity
+    have he : (Finset.Icc 1 m) ∪ (Finset.Ioc m (m*2)) = Finset.Icc 1 (2^(j+1)) := by
+      rw [pow_succ]
+      ext
+      simp only [Finset.mem_union,Finset.mem_Icc,Finset.mem_Ioc]
+      change _ ↔ 1 ≤ _ ∧ _ ≤ m*2
+      omega
+    have hd : Disjoint (Finset.Icc 1 m) (Finset.Ioc m (m*2)) :=
+      Finset.disjoint_left.mpr fun _ hu hv => (Finset.mem_Ioc.mp hv).1.not_ge (Finset.mem_Icc.mp hu).2
+    have hh : (1:ℝ)/2 ≤ ∑ n ∈ Finset.Ioc m (m*2), (n:ℝ)⁻¹ := by
+      apply le_trans _ (Finset.sum_le_sum (s := Finset.Ioc m (m*2)) (f := fun _ => ((m:ℝ)*2)⁻¹)
+        fun n hn => inv_anti₀ (by exact_mod_cast (hm.trans (Finset.mem_Ioc.mp hn).1))
+          (by exact_mod_cast (Finset.mem_Ioc.mp hn).2))
+      rw [Finset.sum_const,nsmul_eq_mul,Nat.card_Ioc,show m*2-m=m by omega]
+      exact le_of_eq (by field_simp)
+    rw [← he,Finset.sum_union hd,Nat.cast_succ]
+    dsimp only [m] at *
+    linarith
+
+private def primesThrough (y : ℕ) := (Finset.Icc 1 y).filter Nat.Prime
+
+private theorem primesThrough_mem {p y : ℕ} :
+    p ∈ primesThrough y ↔ p.Prime ∧ p ≤ y := by
+  rw [primesThrough,Finset.mem_filter,Finset.mem_Icc]
+  exact ⟨fun h => ⟨h.2,h.1.2⟩,fun h => ⟨⟨h.1.pos,h.2⟩,h.1⟩⟩
+
+private noncomputable def siftDensity (P : Finset ℕ) := ∏ p ∈ P, (1-(p:ℝ)⁻¹)
+
+private theorem siftDensity_pos {P : Finset ℕ} (hp : ∀ p ∈ P, p.Prime) :
+    0 < siftDensity P := by
+  apply Finset.prod_pos
+  intro p h
+  exact sub_pos.mpr (inv_lt_one_of_one_lt₀ (by exact_mod_cast (hp p h).one_lt))
+
+private theorem siftDensity_dyadic (j : ℕ) :
+    siftDensity (primesThrough (2^j))*((j:ℝ)+1) ≤ 2 := by
+  let P := primesThrough (2^j)
+  have hp (p : ℕ) (h : p ∈ P) := (primesThrough_mem.mp h).1
+  have he : roughUpTo (2^j) P = {1} := by
+    ext n
+    rw [roughUpTo,Finset.mem_filter,Finset.mem_Icc,Finset.mem_singleton]
+    constructor
+    · rintro ⟨⟨hn,hn'⟩,hh⟩
+      by_contra hne
+      exact hh _ (primesThrough_mem.mpr ⟨Nat.minFac_prime hne,(Nat.minFac_le (by omega)).trans hn'⟩)
+        (Nat.minFac_dvd n)
+    · rintro rfl
+      exact ⟨⟨le_rfl,one_le_pow₀ (by decide)⟩,fun p h => (hp p h).not_dvd_one⟩
+  have h := rough_reciprocal_bound (2^j) P (fun p h => (hp p h).pos)
+  rw [he,Finset.sum_singleton,Nat.cast_one,inv_one] at h
+  have hh := (mul_le_mul_of_nonneg_left (harmonic_pow_two_lower j) (siftDensity_pos hp).le).trans h
+  change siftDensity P * _ ≤ _
+  linarith
+
+private def siftPrimes (H j : ℕ) : Finset ℕ := primesThrough (2^j) \ primesThrough (2*H)
+
+private theorem siftPrimes_mem {H j p : ℕ} :
+    p ∈ siftPrimes H j ↔ p.Prime ∧ p ≤ 2^j ∧ 2*H < p := by
+  rw [siftPrimes,Finset.mem_sdiff,primesThrough_mem,primesThrough_mem]
+  grind
+
+private noncomputable def sieveConstant (D : ℕ) : ℝ :=
+  (2 / siftDensity (primesThrough (2*(2*D))))^D
+
+private theorem sieveMean_bound (D j : ℕ) (hj : 2*(2*D) ≤ 2^j) :
+    sieveMean (siftPrimes (2*D) j) (Finset.Icc 1 (2*D)) * ((j:ℝ)+1)^D ≤ sieveConstant D := by
+  let P := siftPrimes (2*D) j
+  let S := primesThrough (2*(2*D))
+  have hpos := siftDensity_pos (P := S) (fun _ hp => (primesThrough_mem.mp hp).1)
+  have hsub : S ⊆ primesThrough (2^j) :=
+    fun _ hp => primesThrough_mem.mpr ⟨(primesThrough_mem.mp hp).1,(primesThrough_mem.mp hp).2.trans hj⟩
+  have he : siftDensity P * siftDensity S = siftDensity (primesThrough (2^j)) :=
+    Finset.prod_sdiff hsub
+  have hc : sieveMean P (Finset.Icc 1 (2*D)) ≤ (siftDensity P)^D := by
+    rw [sieveMean,siftDensity,← Finset.prod_pow,Nat.card_Icc,Nat.add_sub_cancel]
+    apply Finset.prod_le_prod
+    · intro p hp
+      have h : ((2*D:ℕ):ℝ) ≤ p := by exact_mod_cast (show 2*D ≤ p by
+        have := (siftPrimes_mem.mp hp).2.2; omega)
+      have hp' : (0:ℝ) < p := by exact_mod_cast (siftPrimes_mem.mp hp).1.pos
+      linarith [(div_le_one hp').mpr h]
+    intro p hp
+    have h := inv_lt_one_of_one_lt₀ (by exact_mod_cast (siftPrimes_mem.mp hp).1.one_lt : (1:ℝ)<p)
+    convert one_add_mul_le_pow (a := -(p:ℝ)⁻¹) (by linarith) D using 1
+    · push_cast
+      ring
+    · rw [sub_eq_add_neg]
+  apply le_trans (mul_le_mul_of_nonneg_right hc (by positivity))
+  rw [← mul_pow]
+  apply pow_le_pow_left₀ (mul_nonneg (siftDensity_pos (fun _ h => (siftPrimes_mem.mp h).1)).le
+    (by positivity))
+  rw [le_div_iff₀ hpos,mul_right_comm,he]
+  exact siftDensity_dyadic j
+
+
+private theorem sieveBudget_bound (D j L : ℕ) (P U : Finset ℕ)
+    (hU : U.card=2*D) (hP : P ⊆ Finset.Icc 1 (2^j))
+    (hL : 2^(3*D*(j+1)^2) ≤ L) :
+    sieveBudget L 1 (2^j) (3*D*(j+1))*sieveLoss P U*((j:ℝ)+1)^D ≤ 2*L := by
+  let k := 3*D*(j+1)
+  have hp : (0:ℝ) < 2^k := by positivity
+  have hy : ((2:ℝ)^j)^k ≤ (L:ℝ)/2^k := by
+    rw [le_div_iff₀ hp,← pow_mul,← pow_add,show j*k+k=3*D*(j+1)^2 by dsimp only [k]; ring]
+    exact_mod_cast hL
+  have hb : sieveBudget L 1 (2^j) k ≤ 2*(L:ℝ)/2^k := by
+    rw [sieveBudget,Nat.cast_one,div_one,Nat.cast_pow,Nat.cast_ofNat, mul_div_assoc]
+    linarith
+  have h1 : (2:ℝ)^j+1 ≤ 2^(j+1) := by
+    rw [pow_succ]
+    linarith [one_le_pow₀ (by norm_num : (1:ℝ) ≤ 2) (n := j)]
+  have h2 : (j:ℝ)+1 ≤ 2^(j+1) := by
+    exact_mod_cast (Nat.le_of_lt (Nat.lt_two_pow_self (n := j+1)))
+  have hg : sieveLoss P U*((j:ℝ)+1)^D ≤ 2^k := by
+    have hh := sieveLoss_le U hP
+    rw [hU,Nat.cast_pow,Nat.cast_ofNat] at hh
+    apply le_trans (mul_le_mul (hh.trans (pow_le_pow_left₀ (by positivity) h1 (2*D)))
+      (pow_le_pow_left₀ (by positivity) h2 D) (by positivity) (by positivity))
+    rw [← pow_add,← pow_mul,show (j+1)*(2*D+D)=k by dsimp only [k]; ring]
+  rw [mul_assoc]
+  have hpos : 0 ≤ sieveLoss P U := zero_le_one.trans (sieveLoss_one_le P U)
+  exact (mul_le_mul hb hg (by positivity) (by positivity)).trans_eq (div_mul_cancel₀ _ hp.ne')
+
+private theorem sieveWeight_sum_bound (D j A L : ℕ) (hj : 2*(2*D) ≤ 2^j)
+    (hL : 2^(3*D*(j+1)^2) ≤ L) :
+    (∑ n ∈ Finset.Ico A (A+L), sieveWeight (siftPrimes (2*D) j) (Finset.Icc 1 (2*D)) n) *
+      ((j:ℝ)+1)^D ≤ (sieveConstant D+2)*L := by
+  let P := siftPrimes (2*D) j
+  let U := Finset.Icc 1 (2*D)
+  have hU : U.card=2*D := by simp [U]
+  have hsub : P ⊆ Finset.Icc 1 (2^j) := fun _ h => Finset.mem_Icc.mpr
+    ⟨(siftPrimes_mem.mp h).1.pos,(siftPrimes_mem.mp h).2.1⟩
+  have hP (p : ℕ) (hp : p ∈ P) :
+      p.Prime ∧ p ≤ 2^j ∧ U.card ≤ p ∧ ∀ u ∈ U, u < p := by
+    obtain ⟨hpr,hpy,hh⟩ := siftPrimes_mem.mp hp
+    exact ⟨hpr,hpy,by omega,fun _ hu => (Finset.mem_Icc.mp hu).2.trans_lt (by omega)⟩
+  have h := (abs_le.mp (sieve_discrepancy A L _ (one_le_pow₀ (by decide : 1 ≤ (2:ℕ)))
+    U P hP 1 0 (3*D*(j+1)) (by decide) (fun _ _ => Nat.coprime_one_left _))).2
+  simp only [sieveSum,Nat.modEq_one,if_true,Nat.cast_one,div_one] at h
+  have hh := (mul_le_mul_of_nonneg_right h (by positivity : (0:ℝ) ≤ ((j:ℝ)+1)^D)).trans
+    (sieveBudget_bound D j L P U hU hsub hL)
+  have hm := mul_le_mul_of_nonneg_left (sieveMean_bound D j hj) (Nat.cast_nonneg (α := ℝ) L)
+  dsimp only [P,U] at hh
+  linarith
+
+private def hitBudget (K : ℕ) := Nat.log 2 (2*K+1)+1
+
+private theorem sum_odd_widths (H : ℕ) : (∑ u ∈ Finset.Icc 1 H, (2*u-1))=H^2 := by
+  induction H with
+  | zero => simp
+  | succ H ih =>
+    rw [Finset.sum_Icc_succ_top (Nat.succ_pos _),ih]
+    rw [show 2*(H+1)-1=2*H+1 by omega]
+    ring
+
+private theorem cubic_tail_prime_capacity (K H n u : ℕ)
+    (hu : u ∈ Finset.Icc 1 H) (hn : 2*H < n)
+    (hf : {μ : YoungDiagram | subdiagramCount μ=n}.ncard < K) (P : Finset ℕ)
+    (hp : ∀ p ∈ P, p.Prime ∧ 2*H < p ∧ n ≡ u [MOD p]) :
+    P.card ≤ (2*u-1)*hitBudget K := by
+  let b := 2*u-1
+  obtain ⟨hu1,huH⟩ := Finset.mem_Icc.mp hu
+  have hb : 0 < b := by dsimp only [b]; omega
+  have hbH : b ≤ 2*H := by dsimp only [b]; omega
+  have hy : cubicWidthDividend n b=n-u := by
+    have ho : Odd b := ⟨u-1,by dsimp only [b]; omega⟩
+    rw [cubicWidthDividend,cubicWidthScale,if_neg (Nat.not_even_iff_odd.mpr ho)]
+    dsimp only [b]
+    omega
+  have hsub : P ⊆ ((cubicWidthDividend n b).primeFactors.filter (fun q => q.Coprime b)) := by
+    rw [hy]
+    intro p h
+    obtain ⟨hpr,hbig,hres⟩ := hp p h
+    exact Finset.mem_filter.mpr ⟨Nat.mem_primeFactors.mpr
+      ⟨hpr,(Nat.modEq_iff_dvd' (by omega : u ≤ n)).mp hres.symm,by omega⟩,
+      hpr.coprime_iff_not_dvd.mpr (fun hd => (hbH.trans_lt hbig).not_ge (Nat.le_of_dvd hb hd))⟩
+  by_contra! hlt
+  let f (w : ℕ) := if w=b then hitBudget K else 0
+  have h := sum_exponential_cubic_width_lower_bounds (n := n) f (by
+    intro w _ _
+    dsimp only [f]
+    split
+    · subst w
+      exact (Nat.mul_le_mul_right _ b.totient_le).trans
+        (hlt.le.trans (Finset.card_le_card hsub))
+    · simp) (by simp [f,hb.ne])
+  have hterm := (Finset.single_le_sum (f := fun w => 2^(f w)-1)
+    (fun _ _ => Nat.zero_le _) (Finset.mem_range.mpr (hbH.trans_lt hn))).trans h
+  simp only [f,if_true] at hterm
+  have hlt' := (ncard_cubic_arm_representations_le n).trans_lt hf
+  have ht : 2*K+1 < 2^hitBudget K := Nat.lt_pow_succ_log_self (by decide) _
+  omega
+
+private theorem sieveWeight_lower (K H j n : ℕ) (hn : 2*H < n)
+    (hf : {μ : YoungDiagram | subdiagramCount μ=n}.ncard < K) :
+    1 ≤ ((4*K+2:ℕ):ℝ)^(H^2)*sieveWeight (siftPrimes H j) (Finset.Icc 1 H) n := by
+  let P := siftPrimes H j
+  let U := Finset.Icc 1 H
+  let Q (u : ℕ) := P.filter fun p => n%p=u
+  let S := P.filter fun p => n%p ∈ U
+  have hsub : S ⊆ U.biUnion Q := by
+    intro p hp
+    obtain ⟨h,h'⟩ := Finset.mem_filter.mp hp
+    exact Finset.mem_biUnion.mpr ⟨_,h',Finset.mem_filter.mpr ⟨h,rfl⟩⟩
+  have hcard : S.card ≤ H^2*hitBudget K := by
+    refine ((Finset.card_le_card hsub).trans Finset.card_biUnion_le).trans ?_
+    have hh (u : ℕ) (hu : u ∈ U) : (Q u).card ≤ (2*u-1)*hitBudget K := by
+      apply cubic_tail_prime_capacity K H n u hu hn hf
+      intro p hp
+      obtain ⟨hm,he⟩ := Finset.mem_filter.mp hp
+      obtain ⟨hpr,_,hbig⟩ := siftPrimes_mem.mp hm
+      have hu' := (Finset.mem_Icc.mp hu).2
+      exact ⟨hpr,hbig,show n%p=u%p by rw [he,Nat.mod_eq_of_lt (by omega : u<p)]⟩
+    apply (Finset.sum_le_sum hh).trans
+    dsimp only [U]
+    rw [← Finset.sum_mul,sum_odd_widths]
+  have he : sieveWeight P U n = ((2:ℝ)^S.card)⁻¹ := by
+    rw [sieveWeight,← Finset.prod_filter,Finset.prod_const,one_div,inv_pow]
+  rw [he,← div_eq_mul_inv,le_div_iff₀ (by positivity),one_mul]
+  have hb : 2^hitBudget K ≤ 4*K+2 := by
+    unfold hitBudget
+    rw [pow_succ]
+    have := Nat.pow_log_le_self 2 (show 2*K+1 ≠ 0 by omega)
+    omega
+  apply le_trans (pow_le_pow_right₀ (by norm_num : (1:ℝ) ≤ 2) hcard)
+  rw [mul_comm (H^2),pow_mul]
+  exact pow_le_pow_left₀ (by positivity) (by exact_mod_cast hb) _
+
+private noncomputable def sieveBound (K D : ℕ) : ℝ :=
+  2*(2*D)+1 + ((4*K+2:ℕ):ℝ)^((2*D)^2)*(sieveConstant D+2)
+
+/-- A quantitative bound with the size of the prime cutoff as parameter.
+It holds uniformly in the starting point of the interval. -/
+theorem small_fiber_count_sieve (K D j A L : ℕ) (hj : 2*(2*D) ≤ 2^j)
+    (hL : 2^(3*D*(j+1)^2) ≤ L) :
+    (((Finset.Ico A (A+L)).filter (fun n =>
+      {μ : YoungDiagram | subdiagramCount μ=n}.ncard < K)).card:ℝ)*((j:ℝ)+1)^D ≤
+      sieveBound K D * L := by
+  let I := Finset.Ico A (A+L)
+  let F := I.filter fun n => {μ : YoungDiagram | subdiagramCount μ=n}.ncard < K
+  let m := 2*(2*D)+1
+  let W := sieveWeight (siftPrimes (2*D) j) (Finset.Icc 1 (2*D))
+  let C := ((4*K+2:ℕ):ℝ)^((2*D)^2)
+  have hC : 0 ≤ C := by dsimp only [C]; positivity
+  have hl : ((j:ℝ)+1)^D ≤ L := by
+    have he : j+1 ≤ 2^(j+1) := (Nat.lt_two_pow_self (n := j+1)).le
+    have hD : (j+1)*D ≤ 3*D*(j+1)^2 := by
+      nlinarith only [Nat.zero_le D,Nat.zero_le (j*D),Nat.zero_le (j^2*D)]
+    have h := Nat.pow_le_pow_left he D
+    rw [← pow_mul] at h
+    exact_mod_cast h.trans ((Nat.pow_le_pow_right (by decide : 0 < (2:ℕ)) hD).trans hL)
+  have hcard : (F.card:ℝ) ≤ m + C*∑ n ∈ I, W n := by
+    have h1 : (F \ Finset.range m).card ≤ C*∑ n ∈ I, W n := by
+      rw [Finset.mul_sum]
+      have hsub : F \ Finset.range m ⊆ I := Finset.sdiff_subset.trans (Finset.filter_subset _ _)
+      apply le_trans _ (Finset.sum_le_sum_of_subset_of_nonneg hsub
+        (fun n _ _ => mul_nonneg hC (sieveWeight_bounds _ _ n).1))
+      have he : ((F \ Finset.range m).card:ℝ) = ∑ _ ∈ F \ Finset.range m, (1:ℝ) := by simp
+      rw [he]
+      apply Finset.sum_le_sum
+      intro n hn
+      obtain ⟨hnF,hnot⟩ := Finset.mem_sdiff.mp hn
+      have hm := Nat.le_of_not_gt (fun h => hnot (Finset.mem_range.mpr h))
+      exact sieveWeight_lower K (2*D) j n hm (Finset.mem_filter.mp hnF).2
+    have hh : F.card ≤ m+(F \ Finset.range m).card := by
+      have h := Finset.card_le_card (show F ⊆ Finset.range m ∪ (F \ Finset.range m) by
+        intro n hn
+        simp only [Finset.mem_union,Finset.mem_sdiff]
+        tauto)
+      exact (h.trans (Finset.card_union_le _ _)).trans_eq (by rw [Finset.card_range])
+    exact (show (F.card:ℝ) ≤ m+((F \ Finset.range m).card:ℝ) by exact_mod_cast hh).trans
+      (add_le_add_right h1 _)
+  have hs : (∑ n ∈ I, W n)*((j:ℝ)+1)^D ≤ (sieveConstant D+2)*L := sieveWeight_sum_bound D j A L hj hL
+  apply le_trans (mul_le_mul_of_nonneg_right hcard (by positivity))
+  have he : sieveBound K D = (m:ℝ)+C*(sieveConstant D+2) := by
+    simp [sieveBound,m,C]
+  rw [he]
+  linarith only [mul_le_mul_of_nonneg_left hl (Nat.cast_nonneg (α := ℝ) m),
+    mul_le_mul_of_nonneg_left hs hC]
+
+
+private theorem sieve_scale (D L : ℕ) (hD : 0 < D)
+    (hL : 2^(3*D*(2*(2*D)+1)^2) ≤ L) :
+    ∃ j : ℕ, 2*(2*D) ≤ 2^j ∧ 2^(3*D*(j+1)^2) ≤ L ∧
+      Nat.log 2 L + 1 ≤ 12*D*(j+1)^2 := by
+  let m := (Nat.log 2 L / (3*D)).sqrt
+  have hh : 2*(2*D)+1 ≤ m := by
+    apply Nat.le_sqrt.mpr
+    rw [Nat.le_div_iff_mul_le (by positivity),mul_comm _ (3*D),← sq]
+    exact Nat.le_log_of_pow_le (by decide) hL
+  refine ⟨m-1,?_,?_,?_⟩
+  · exact (show 2*(2*D) ≤ m-1 by omega).trans (Nat.lt_two_pow_self.le)
+  · rw [Nat.sub_add_cancel (by omega : 1 ≤ m)]
+    have hlog : 3*D*m^2 ≤ Nat.log 2 L := by
+      rw [mul_comm (3*D),← Nat.le_div_iff_mul_le (by positivity),sq]
+      exact Nat.sqrt_le _
+    have hpos : 0 < L := lt_of_lt_of_le (by positivity) hL
+    exact (Nat.pow_le_pow_right (by decide : 0 < (2:ℕ)) hlog).trans (Nat.pow_log_le_self _ hpos.ne')
+  · rw [Nat.sub_add_cancel (by omega : 1 ≤ m)]
+    have hlog : Nat.log 2 L < (m+1)^2*(3*D) :=
+      (Nat.div_lt_iff_lt_mul (by positivity)).mp (Nat.lt_succ_sqrt' _)
+    apply le_trans hlog
+    have hm : m+1 ≤ 2*m := by omega
+    apply le_trans (Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hm 2))
+    exact le_of_eq (by ring)
+
+/-- For each fixed multiplicity threshold K the exceptional counts in every
+interval of length L are O(L/(1+floor(log₂ L))^a) for every positive integer a.
+The explicit power of 4K+2 allows the threshold to grow with L. -/
+theorem small_fiber_count_log_power_uniform (a : ℕ) (ha : 0 < a) :
+    ∃ C : ℝ, 0 < C ∧ ∀ K A L : ℕ,
+      (((Finset.Ico A (A+L)).filter (fun n =>
+        {μ : YoungDiagram | subdiagramCount μ=n}.ncard < K)).card:ℝ) *
+        ((Nat.log 2 L:ℝ)+1)^a ≤ C*((4*K+2:ℕ):ℝ)^(16*a^2)*L := by
+  let D := 2*a
+  let N := 2^(3*D*(2*(2*D)+1)^2)
+  let M := ((12*D:ℕ):ℝ)^a
+  let B : ℝ := 2*(2*D)+1
+  let C := max ((((N:ℕ):ℝ)+1)^a) ((B+(sieveConstant D+2))*M)
+  refine ⟨C,lt_of_lt_of_le (by positivity) (le_max_left _ _),?_⟩
+  intro K A L
+  let T := ((4*K+2:ℕ):ℝ)^(16*a^2)
+  have ht : 1 ≤ T := one_le_pow₀ (by exact_mod_cast (show 1 ≤ 4*K+2 by omega))
+  have hC : 0 ≤ C := le_trans (by positivity) (le_max_left _ _)
+  have hc : C ≤ C*T := le_mul_of_one_le_right hC ht
+  let F := (Finset.Ico A (A+L)).filter fun n => {μ : YoungDiagram | subdiagramCount μ=n}.ncard < K
+  by_cases hL : N ≤ L
+  · obtain ⟨j,hj,hL',hlog⟩ := sieve_scale D L (by dsimp [D]; omega) hL
+    have hpow : ((Nat.log 2 L:ℝ)+1)^a ≤ ((j:ℝ)+1)^D*M := by
+      have h : (Nat.log 2 L+1)^a ≤ (12*D*(j+1)^2)^a := Nat.pow_le_pow_left hlog _
+      rw [mul_pow,← pow_mul,mul_comm] at h
+      dsimp only [D,M]
+      exact_mod_cast h
+    have h := mul_le_mul_of_nonneg_right (small_fiber_count_sieve K D j A L hj hL')
+      (by dsimp only [M]; positivity : 0 ≤ M)
+    apply le_trans (mul_le_mul_of_nonneg_left hpow (Nat.cast_nonneg (α := ℝ) F.card))
+    rw [← mul_assoc]
+    apply h.trans
+    rw [mul_right_comm]
+    apply mul_le_mul_of_nonneg_right _ (Nat.cast_nonneg _)
+    apply le_trans _ (mul_le_mul_of_nonneg_right (le_max_right _ _) (zero_le_one.trans ht))
+    have he : sieveBound K D = B + T*(sieveConstant D+2) := by
+      dsimp only [sieveBound,B,T,D]
+      rw [show (2*(2*a))^2=16*a^2 by ring]
+    rw [he]
+    have hb : 0 ≤ B*M := by dsimp only [B,M]; positivity
+    linarith only [le_mul_of_one_le_right hb ht]
+  · have hcard : F.card ≤ L := (Finset.card_filter_le _ _).trans (by simp)
+    have hlog : Nat.log 2 L ≤ N := (Nat.log_le_self _ _).trans (by omega)
+    have hpow : ((Nat.log 2 L:ℝ)+1)^a ≤ C := le_trans
+      (pow_le_pow_left₀ (by positivity) (by exact_mod_cast Nat.add_le_add_right hlog 1) a)
+      (le_max_left _ _)
+    rw [mul_comm _ (L:ℝ)]
+    exact mul_le_mul (by exact_mod_cast hcard) (hpow.trans hc) (by positivity) (by positivity)
+
+theorem small_fiber_count_log_power (K a : ℕ) (ha : 0 < a) :
+    ∃ C : ℝ, 0 < C ∧ ∀ A L : ℕ,
+      (((Finset.Ico A (A+L)).filter (fun n =>
+        {μ : YoungDiagram | subdiagramCount μ=n}.ncard < K)).card:ℝ) *
+        ((Nat.log 2 L:ℝ)+1)^a ≤ C*L := by
+  obtain ⟨C,hC,h⟩ := small_fiber_count_log_power_uniform a ha
+  exact ⟨_,by positivity,h K⟩
+
+private theorem dyadic_series_transfer (K : ℕ → ℕ) (h : ℕ) {C : ℝ} (hC : 0 < C)
+    (hbound : ∀ j A : ℕ,
+      (((Finset.Ico A (A+2^j)).filter (fun n =>
+        {μ : YoungDiagram | subdiagramCount μ=n}.ncard < K j)).card:ℝ) *
+        ((j:ℝ)+1)^(h+2) ≤ C*2^j) :
+    ∃ B : ℝ, ∀ A : ℕ,
+      let w := fun n : ℕ => if {μ : YoungDiagram | subdiagramCount μ=A+n}.ncard < K (Nat.log 2 n)
+        then ((Nat.log 2 n:ℝ)+1)^h/n else 0
+      Summable w ∧ (∑' n, w n) ≤ B := by
+  let g (j : ℕ) := C*(((j:ℝ)+1)^2)⁻¹
+  have hg : Summable g := by
+    have hs := (summable_nat_add_iff 1).mpr (Real.summable_nat_pow_inv.mpr (by decide : 1 < 2))
+    simpa only [Nat.cast_add,Nat.cast_one,g] using hs.mul_left C
+  refine ⟨∑' j, g j,?_⟩
+  intro A w
+  have hw : 0 ≤ w := by
+    intro n
+    change 0 ≤ w n
+    dsimp only [w]
+    split <;> positivity
+  have hall (S : Finset ℕ) : ∑ n ∈ S, w n ≤ ∑' j, g j := by
+    let T := S.filter fun n => 0 < n ∧ {μ : YoungDiagram | subdiagramCount μ=A+n}.ncard < K (Nat.log 2 n)
+    have he : ∑ n ∈ S, w n = ∑ n ∈ T, w n := by
+      symm
+      apply Finset.sum_subset (Finset.filter_subset _ _)
+      intro n hn hnot
+      by_cases hn0 : n=0
+      · simp [w,hn0]
+      · exact if_neg fun h => hnot (Finset.mem_filter.mpr ⟨hn,Nat.pos_of_ne_zero hn0,h⟩)
+    have hmap (n : ℕ) (hn : n ∈ T) : Nat.log 2 n ∈ T.image (Nat.log 2) :=
+      Finset.mem_image_of_mem _ hn
+    rw [he,← Finset.sum_fiberwise_of_maps_to hmap]
+    refine (Finset.sum_le_sum ?_).trans (hg.sum_le_tsum _ (fun j _ => by dsimp only [g]; positivity))
+    intro j _
+    let U := T.filter fun n => Nat.log 2 n=j
+    let I := (Finset.Ico (A+2^j) (A+2^j+2^j)).filter fun n =>
+      {μ : YoungDiagram | subdiagramCount μ=n}.ncard < K j
+    have hu (n : ℕ) (hn : n ∈ U) : 2^j ≤ n ∧ n < 2^(j+1) ∧ Nat.log 2 n=j ∧
+        {μ : YoungDiagram | subdiagramCount μ=A+n}.ncard < K (Nat.log 2 n) := by
+      obtain ⟨ht,hj⟩ := Finset.mem_filter.mp hn
+      obtain ⟨_,hpos,hf⟩ := Finset.mem_filter.mp ht
+      rw [← hj]
+      exact ⟨Nat.pow_log_le_self _ hpos.ne',Nat.lt_pow_succ_log_self (by decide) _,rfl,hf⟩
+    have hcard : U.card ≤ I.card := by
+      have hsub : U.image (A+·) ⊆ I := by
+        intro m hm
+        obtain ⟨n,hn,rfl⟩ := Finset.mem_image.mp hm
+        obtain ⟨hlo,hhi,_,hf⟩ := hu n hn
+        have hej := (hu n hn).2.2.1
+        rw [hej] at hf
+        rw [pow_succ] at hhi
+        exact Finset.mem_filter.mpr ⟨Finset.mem_Ico.mpr ⟨by omega,by omega⟩,hf⟩
+      have hi : Function.Injective (fun n : ℕ => A+n) := fun _ _ h => Nat.add_left_cancel h
+      simpa only [Finset.card_image_of_injective _ hi] using
+        Finset.card_le_card hsub
+    have hwt : ∑ n ∈ U, w n ≤ (I.card:ℝ)*(((j:ℝ)+1)^h/2^j) := by
+      apply le_trans (Finset.sum_le_card_nsmul U w (((j:ℝ)+1)^h/2^j) ?_)
+      · rw [nsmul_eq_mul]
+        exact mul_le_mul_of_nonneg_right (by exact_mod_cast hcard) (by positivity)
+      intro n hn
+      obtain ⟨hlo,_,heq,hf⟩ := hu n hn
+      dsimp only [w]
+      rw [if_pos hf,heq]
+      exact div_le_div_of_nonneg_left (by positivity) (by positivity) (by exact_mod_cast hlo)
+    apply hwt.trans
+    have hh := hbound j (A+2^j)
+    rw [pow_add] at hh
+    change (I.card:ℝ)*(((j:ℝ)+1)^h*((j:ℝ)+1)^2) ≤ C*2^j at hh
+    dsimp only [g]
+    rw [← div_eq_mul_inv,← mul_div_assoc,div_le_div_iff₀ (by positivity) (by positivity),mul_assoc]
+    exact hh
+  exact ⟨summable_of_sum_le hw hall,Real.tsum_le_of_sum_le hw hall⟩
+
+/-- The exceptional reciprocal series converges even with any fixed logarithmic
+weight, uniformly after translating the target by an arbitrary A. -/
+theorem small_fiber_weighted_reciprocal_series (K h : ℕ) :
+    ∃ B : ℝ, ∀ A : ℕ,
+      let w := fun n : ℕ => if {μ : YoungDiagram | subdiagramCount μ=A+n}.ncard < K
+        then ((Nat.log 2 n:ℝ)+1)^h/n else 0
+      Summable w ∧ (∑' n, w n) ≤ B := by
+  obtain ⟨C,hC,hbound⟩ := small_fiber_count_log_power K (h+2) (by omega)
+  apply dyadic_series_transfer (fun _ => K) h hC
+  intro j A
+  have hh := hbound A (2^j)
+  rwa [Nat.log_pow (by decide),Nat.cast_pow,Nat.cast_ofNat] at hh
+
+/-- The set of inputs with fewer than K diagrams has a convergent reciprocal sum. -/
+theorem summable_small_fiber_reciprocals (K : ℕ) :
+    Summable (fun n : ℕ => if {μ : YoungDiagram | subdiagramCount μ=n}.ncard < K
+      then (n:ℝ)⁻¹ else 0) := by
+  obtain ⟨_,h⟩ := small_fiber_weighted_reciprocal_series K 0
+  simpa only [zero_add,pow_zero,one_div] using (h 0).1
+
+
+private def dyadicThreshold (j : ℕ) := (2:ℕ)^(Nat.log 2 (j+1)/144)
+
+private theorem dyadicThreshold_bound (j : ℕ) :
+    (4*dyadicThreshold j+2)^144 ≤ 6^144*(j+1) := by
+  have hp : 0 < dyadicThreshold j := by unfold dyadicThreshold; positivity
+  have he : (dyadicThreshold j)^144 ≤ j+1 := by
+    rw [dyadicThreshold,← pow_mul]
+    exact (Nat.pow_le_pow_right (by decide) (Nat.div_mul_le_self _ _)).trans
+      (Nat.pow_log_le_self _ (by omega))
+  apply le_trans (Nat.pow_le_pow_left (show 4*dyadicThreshold j+2 ≤ 6*dyadicThreshold j by omega) _)
+  rw [mul_pow]
+  exact Nat.mul_le_mul_left _ he
+
+private theorem below_dyadicThreshold {j m : ℕ} (h : (2*m)^144 ≤ j+1) :
+    m < dyadicThreshold j := by
+  by_contra! hge
+  have hh := (Nat.pow_le_pow_left (Nat.mul_le_mul_left 2 hge) 144).trans h
+  rw [dyadicThreshold,← pow_succ',← pow_mul] at hh
+  have hlog := Nat.le_log_of_pow_le (by decide) hh
+  omega
+
+/-- Apart from a set with convergent reciprocal sum, the multiplicity exceeds
+half the 144th root of one plus the integer binary logarithm. The reciprocal
+bound is uniform over all translates of the sequence. -/
+theorem summable_log_power_fiber_exceptions_uniform :
+    ∃ B : ℝ, ∀ A : ℕ,
+      let w := fun n : ℕ => if (2*{μ : YoungDiagram | subdiagramCount μ=A+n}.ncard)^144 ≤
+        Nat.log 2 n+1 then (n:ℝ)⁻¹ else 0
+      Summable w ∧ (∑' n, w n) ≤ B := by
+  obtain ⟨C,hC,hbound⟩ := small_fiber_count_log_power_uniform 3 (by decide)
+  have hb (j A : ℕ) :
+      (((Finset.Ico A (A+2^j)).filter (fun n =>
+        {μ : YoungDiagram | subdiagramCount μ=n}.ncard < dyadicThreshold j)).card:ℝ) *
+        ((j:ℝ)+1)^(0+2) ≤ C*6^144*2^j := by
+    have hh := hbound (dyadicThreshold j) A (2^j)
+    rw [Nat.log_pow (by decide),Nat.cast_pow,Nat.cast_ofNat,
+      show 16*3^2=144 by decide,show (3:ℕ)=0+2+1 by decide,pow_succ,← mul_assoc] at hh
+    have he : (((4*dyadicThreshold j+2:ℕ):ℝ))^144 ≤ (6:ℝ)^144*((j:ℝ)+1) := by
+      exact_mod_cast dyadicThreshold_bound j
+    apply le_of_mul_le_mul_right _ (show (0:ℝ) < j+1 by positivity)
+    apply hh.trans
+    apply le_trans (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left he hC.le) (by positivity))
+    exact le_of_eq (by ring)
+  obtain ⟨B,hB⟩ := dyadic_series_transfer dyadicThreshold 0 (by positivity) hb
+  refine ⟨B,?_⟩
+  intro A w
+  let v := fun n : ℕ => if {μ : YoungDiagram | subdiagramCount μ=A+n}.ncard <
+    dyadicThreshold (Nat.log 2 n) then ((Nat.log 2 n:ℝ)+1)^0/n else 0
+  have hv : Summable v ∧ (∑' n, v n) ≤ B := hB A
+  have hw : ∀ n, 0 ≤ w n := by intro n; dsimp only [w]; split <;> positivity
+  have hle (n : ℕ) : w n ≤ v n := by
+    dsimp only [w,v]
+    split
+    · rename_i h
+      rw [if_pos (below_dyadicThreshold h),pow_zero,one_div]
+    · split <;> positivity
+  have hs := hv.1.of_nonneg_of_le hw hle
+  exact ⟨hs,(hs.tsum_le_tsum hle hv.1).trans hv.2⟩
+
+theorem summable_log_power_fiber_exceptions :
+    Summable (fun n : ℕ => if (2*{μ : YoungDiagram | subdiagramCount μ=n}.ncard)^144 ≤
+      Nat.log 2 n+1 then (n:ℝ)⁻¹ else 0) := by
+  obtain ⟨_,h⟩ := summable_log_power_fiber_exceptions_uniform
+  simpa only [zero_add] using (h 0).1
+
+end QuantitativeSieve
 
 end A116473FirstRow
