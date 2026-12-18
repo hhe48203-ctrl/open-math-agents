@@ -30951,4 +30951,283 @@ theorem summable_small_fiber_affine_power_exponents {A d a : ℕ} (hA : 1 < A) (
 
 end ShiftFactorTransfer
 
+section SupplementaryArm
+
+/-- A frame whose completed counts are z+(W*i+v)*(j+r). -/
+def ShiftFrame (δ : YoungDiagram) (W r v z : ℕ) : Prop :=
+  subdiagramCount δ=W ∧ subdiagramCount (dropFirstRow (armFrame δ))=W*r ∧
+  subdiagramCount (dropFirstCol (armFrame δ))=v ∧ subdiagramCount (armFrame δ)=z+v*r
+
+/-- Every occupied class v modulo W contributes all its divisors except
+for a bounded number of pairs that would make an arm too short. -/
+theorem ShiftFrame.divisor_card_bound {δ : YoungDiagram} {W r v z n Y : ℕ}
+    (hs : ShiftFrame δ W r v z) (hn : z < n) (hY : Y ∣ n-z) (hcop : Y.Coprime W)
+    (hocc : ∃ d : ℕ, d ∣ Y ∧ d ≡ v [MOD W]) :
+    Y.divisors.card ≤ 3^(W.totient-1)*({μ : YoungDiagram | subdiagramCount μ=n}.ncard+v+r) := by
+  obtain ⟨hw,hu,hv,hc⟩ := hs
+  have hW : 0 < W := hw ▸ count_pos δ
+  have hpos := Nat.sub_pos_of_lt hn
+  have hYpos := Nat.pos_of_dvd_of_pos hY hpos
+  obtain ⟨q,hq,hqv⟩ := hocc
+  let D := divisorsInResidue W Y (v:ZMod W)
+  have hm : (v:ZMod W) ∈ divisorResidues W Y := Finset.mem_image.mpr
+    ⟨q,Nat.mem_divisors.mpr ⟨hq,hYpos.ne'⟩,(ZMod.natCast_eq_natCast_iff q v W).mpr hqv⟩
+  have hd (d : ℕ) (h : d ∈ D) : d ∣ n-z ∧ d ≡ v [MOD W] := by
+    obtain ⟨hd,he⟩ := Finset.mem_filter.mp h
+    exact ⟨(Nat.dvd_of_mem_divisors hd).trans hY,(ZMod.natCast_eq_natCast_iff d v W).mp he⟩
+  let y (d : ℕ) := (n-z)/d
+  have he (d : ℕ) (h : d ∈ D) : d*y d=n-z := Nat.mul_div_cancel' (hd d h).1
+  have hi : Set.InjOn y D := by
+    intro d hd d' hd' h
+    have hh := he d hd
+    have hp : 0 < y d := Nat.pos_of_mul_pos_left (hh.symm ▸ hpos)
+    exact Nat.eq_of_mul_eq_mul_right hp (hh.trans (by rw [h,he d' hd']))
+  let R := D.filter fun d => y d < r
+  have hR : R.card ≤ r := by
+    have hsub : R.image y ⊆ Finset.range r := by
+      intro t ht
+      obtain ⟨d,hr,rfl⟩ := Finset.mem_image.mp ht
+      exact Finset.mem_range.mpr (Finset.mem_filter.mp hr).2
+    have hh := Finset.card_le_card hsub
+    rwa [Finset.card_image_of_injOn (hi.mono (Finset.filter_subset _ _)),Finset.card_range] at hh
+  let G := D \ (Finset.range v ∪ R)
+  have hcard : D.card ≤ G.card+v+r := by
+    have hsub : D ⊆ G ∪ (Finset.range v ∪ R) := by
+      intro d hh
+      simp only [G,Finset.mem_union,Finset.mem_sdiff]
+      tauto
+    have hh := (Finset.card_le_card hsub).trans (Finset.card_union_le _ _)
+    have hle := Finset.card_union_le (Finset.range v) R
+    rw [Finset.card_range] at hle
+    omega
+  let T := InteriorArmFactorPairs δ n
+  have hfinite : T.Finite := by
+    apply ((Set.finite_Iic (W*(n-z))).prod (Set.finite_Iic (W*(n-z)))).subset
+    rintro ⟨a,b⟩ h
+    have h' := h.2.2.2.2
+    dsimp only at h'
+    rw [hu,hv,hw,hc] at h'
+    have hab : a*b=W*(n-z) := by
+      rw [Nat.mul_sub]
+      have hh : W*n=W*z+a*b := by
+        apply Nat.add_right_cancel (m := W*r*v)
+        rw [h']
+        ring
+      omega
+    have hp : 0 < a*b := hab.symm ▸ Nat.mul_pos hW hpos
+    rw [← hab]
+    exact ⟨Nat.le_mul_of_pos_right a (Nat.pos_of_mul_pos_left hp),
+      Nat.le_mul_of_pos_left b (Nat.pos_of_mul_pos_right hp)⟩
+  let g (d : ℕ) := (W*y d,d)
+  have hsub : g '' (G:Set ℕ) ⊆ T := by
+    rintro _ ⟨d,h,rfl⟩
+    obtain ⟨hD,hno⟩ := Finset.mem_sdiff.mp h
+    have hv' : v ≤ d := le_of_not_gt fun hh => hno (Finset.mem_union_left R (Finset.mem_range.mpr hh))
+    have hr' : r ≤ y d := le_of_not_gt fun hh => hno
+      (Finset.mem_union_right (Finset.range v) (Finset.mem_filter.mpr ⟨hD,hh⟩))
+    dsimp only [T,InteriorArmFactorPairs,Set.mem_ofPred_eq,g]
+    rw [hu,hv,hw,hc]
+    refine ⟨Nat.mul_le_mul_left W hr',hv',by simp [Nat.ModEq],(hd d hD).2.symm,?_⟩
+    have hn' : n=z+d*y d := by rw [he d hD]; omega
+    conv_lhs => rw [hn']
+    ring
+  have hg : Set.InjOn g G := fun _ _ _ _ h => congrArg Prod.snd h
+  have ht := Set.ncard_le_ncard hsub hfinite
+  rw [hg.ncard_image,Set.ncard_coe_finset,show T=InteriorArmFactorPairs δ n from rfl,
+    ← ncard_interior_fiber_eq_arm_factor_pairs] at ht
+  have hG := ht.trans (Set.ncard_le_ncard (fun _ h => h.1) (subdiagramCount_fiber_finite n))
+  exact (card_divisors_le_totient_mul_class hW hcop _ hm).trans (Nat.mul_le_mul_left _
+    (hcard.trans (Nat.add_le_add_right (Nat.add_le_add_right hG _) _)))
+
+
+private theorem support_bound_or_class {d b W v E : ℕ} (hd : 0 < d) (hb : 0 < b)
+    (hs : ∀ p : ℕ, p.Prime → p ∣ d → p ∣ b)
+    (hp : ∀ p ∈ b.primeFactors, ∃ e ≤ E, p^e ≡ v [MOD W]) :
+    d ≤ b^E ∨ ∃ q : ℕ, q ∣ d ∧ q ≡ v [MOD W] := by
+  by_cases h : ∃ q : ℕ, q ∣ d ∧ q ≡ v [MOD W]
+  · exact Or.inr h
+  left
+  apply Nat.le_of_dvd (pow_pos hb _)
+  apply (Nat.factorization_le_iff_dvd hd.ne' (pow_pos hb E).ne').mp
+  intro p
+  by_cases hpr : p.Prime
+  · by_cases hpd : p ∣ d
+    · have hpb := hs p hpr hpd
+      obtain ⟨e,he,hpe⟩ := hp p (Nat.mem_primeFactors.mpr ⟨hpr,hpb,hb.ne'⟩)
+      have ht : d.factorization p < e := lt_of_not_ge fun hge =>
+        h ⟨p^e,(hpr.pow_dvd_iff_le_factorization hd.ne').mpr hge,hpe⟩
+      exact (ht.le.trans he).trans ((hpr.pow_dvd_iff_le_factorization (pow_pos hb E).ne').mp
+        (pow_dvd_pow_of_dvd hpb E))
+    · rw [Nat.factorization_eq_zero_of_not_dvd hpd]
+      exact Nat.zero_le _
+  · rw [Nat.factorization_eq_zero_of_not_prime d hpr]
+    exact Nat.zero_le _
+
+/-- The cubic width takes the part coprime to 2z-1. A second frame deals
+with the complementary part, provided each of its possible prime factors
+has a power in the prescribed class. No factors of n-z are discarded. -/
+theorem ShiftFrame.full_shift_bound {δ : YoungDiagram} {W r v z E : ℕ}
+    (hs : ShiftFrame δ W r v z) (hz : 0 < z) (hc : (2*z-1).Coprime W)
+    (hp : ∀ p ∈ (2*z-1).primeFactors, ∃ e ≤ E, p^e ≡ v [MOD W])
+    {n : ℕ} (hn : 2*z ≤ n) :
+    let F := {μ : YoungDiagram | subdiagramCount μ=n}.ncard
+    (n-z).divisors.card ≤
+      ((2*z-1)^E + 3^(W.totient-1)*(F+v+r)) * (3^((2*z-1).totient-1)*(2*F+1)) := by
+  intro F
+  let b := 2*z-1
+  have hb : 0 < b := by dsimp only [b]; omega
+  have hbn : b < n := by dsimp only [b]; omega
+  have hpos : 0 < n-z := by omega
+  obtain ⟨d,a,he,ha,hp'⟩ := exists_coprime_factor_with_supported_complement (n-z) b hpos
+  have hd : 0 < d := Nat.pos_of_mul_pos_right (he ▸ hpos)
+  have hda : d.Coprime a := by
+    by_contra h
+    obtain ⟨p,hpr,hpd,hpa⟩ := Nat.Prime.not_coprime_iff_dvd.mp h
+    exact Nat.Prime.not_coprime_iff_dvd.mpr ⟨p,hpr,hpa,hp' _ hpr hpd⟩ ha
+  have hdW : d.Coprime W := by
+    by_contra h
+    obtain ⟨p,hpr,hpd,hpW⟩ := Nat.Prime.not_coprime_iff_dvd.mp h
+    exact Nat.Prime.not_coprime_iff_dvd.mpr ⟨p,hpr,hp' _ hpr hpd,hpW⟩ hc
+  rw [he,hda.card_divisors_mul]
+  apply Nat.mul_le_mul
+  · rcases support_bound_or_class hd hb hp' hp with h | h
+    · exact (Nat.card_divisors_le_self d).trans (h.trans (Nat.le_add_right _ _))
+    · exact (hs.divisor_card_bound (by omega : z<n) ⟨a,he⟩ hdW h).trans (Nat.le_add_left _ _)
+  · have hy : cubicWidthDividend n b=n-z := by
+      have ho : Odd b := ⟨z-1,by dsimp only [b]; omega⟩
+      rw [cubicWidthDividend,cubicWidthScale,if_neg (Nat.not_even_iff_odd.mpr ho)]
+      dsimp only [b]
+      omega
+    have ha' : a ∣ cubicWidthDividend n b := by rw [hy,he]; exact dvd_mul_left _ _
+    apply (divisor_card_le_cubic_width_periods hb hbn ha' ha).trans
+    apply Nat.mul_le_mul_left
+    apply Nat.add_le_add_right
+    apply le_trans _ (Nat.mul_le_mul_left 2 (ncard_cubic_arm_representations_le n))
+    rw [twice_ncard_cubicArmRepresentations_eq_width_period_sum]
+    exact Finset.single_le_sum (f := fun i => (cubicWidthPeriods n i).card)
+      (fun _ _ => Nat.zero_le _) (Finset.mem_range.mpr hbn)
+
+/-- A witness allowing unrestricted shifted divisor growth even at the
+primes dividing 2z-1. -/
+def CoveredShift (z : ℕ) : Prop :=
+  0 < z ∧ ∃ δ W r v E, ShiftFrame δ W r v z ∧ (2*z-1).Coprime W ∧
+    ∀ p ∈ (2*z-1).primeFactors, ∃ e ≤ E, p^e ≡ v [MOD W]
+
+open Filter in
+/-- Finite sets of covered shifts can be used together. No single one of
+the shifted divisor counts needs to tend to infinity on its own. -/
+theorem tendsto_fiber_of_covered_shift_divisor_sum
+    {ι : Type*} {l : Filter ι} {f : ι → ℕ} (S : Finset ℕ) (hS : ∀ z ∈ S, CoveredShift z)
+    (h : Tendsto (fun i => ∑ z ∈ S, (f i-z).divisors.card) l atTop) :
+    Tendsto (fun i => {μ : YoungDiagram | subdiagramCount μ=f i}.ncard) l atTop := by
+  refine tendsto_atTop.mpr fun K => ?_
+  have hex (z : ℕ) : ∃ B : ℕ, ∀ n : ℕ, z ∈ S →
+      {μ : YoungDiagram | subdiagramCount μ=n}.ncard < K → (n-z).divisors.card ≤ B := by
+    by_cases hm : z ∈ S
+    · obtain ⟨hz,δ,W,r,v,E,hs,hc,hp⟩ := hS z hm
+      let B := ((2*z-1)^E+3^(W.totient-1)*(K+v+r))*(3^((2*z-1).totient-1)*(2*K+1))
+      refine ⟨B+2*z,fun n _ hlt => ?_⟩
+      by_cases hn : 2*z ≤ n
+      · apply (hs.full_shift_bound hz hc hp hn).trans
+        apply le_trans _ (Nat.le_add_right B _)
+        dsimp only [B]
+        gcongr
+      · exact (Nat.card_divisors_le_self _).trans (by omega)
+    · exact ⟨0,fun _ hz => False.elim (hm hz)⟩
+  choose B hB using hex
+  filter_upwards [h.eventually (eventually_gt_atTop (∑ z ∈ S, B z))] with i hi
+  exact le_of_not_gt fun hsmall => hi.not_ge (Finset.sum_le_sum fun z hz => hB _ _ hz hsmall)
+
+open Filter in
+theorem CoveredShift.tendsto {z : ℕ} (h : CoveredShift z)
+    {ι : Type*} {l : Filter ι} {f : ι → ℕ}
+    (hdiv : Tendsto (fun i => (f i-z).divisors.card) l atTop) :
+    Tendsto (fun i => {μ : YoungDiagram | subdiagramCount μ=f i}.ncard) l atTop := by
+  apply tendsto_fiber_of_covered_shift_divisor_sum {z} (by simpa using h)
+  simpa only [Finset.sum_singleton] using hdiv
+
+private theorem shiftFrame_of_counts (rows : List ℕ) (W r v z : ℕ)
+    (hp : ∀ x ∈ rows, 0 < x)
+    (hW : fastCount (rows.headD 0) rows=W)
+    (hU : fastCount ((rows.map (·+1)).headD 0) (rows.map (·+1))=W*r)
+    (hV : let ys := ((rows.headD 0+1)::rows.map (·+1)).map (·-1)
+      fastCount (ys.headD 0) ys=v)
+    (hC : fastCount (rows.headD 0+1) ((rows.headD 0+1)::rows.map (·+1))=z+v*r) :
+    ShiftFrame (fromRows rows) W r v z := by
+  have hw : (rows.map (·+1)).headD 0 ≤ rows.headD 0+1 := by cases rows <;> simp
+  rw [ShiftFrame,armFrame_fromRows_of_positive rows hp,dropFirstRow_fromRows_cons hw,
+    dropFirstCol_fromRows_map]
+  simp only [subdiagramCount_fromRows,← fastCount_eq]
+  exact ⟨hW,hU,hV,hC⟩
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 1000000 in
+theorem coveredShift_111 : CoveredShift 111 := by
+  refine ⟨by decide,_,529,10,955,116,shiftFrame_of_counts
+    [4,4,2,2,2,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1] _ _ _ _ (by decide) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel),by decide,?_⟩
+  intro p hp
+  rw [show (2*111-1:ℕ).primeFactors={13,17} by decide +kernel] at hp
+  simp only [Finset.mem_insert,Finset.mem_singleton] at hp
+  rcases hp with rfl|rfl
+  · exact ⟨47,by decide,by decide +kernel⟩
+  · exact ⟨116,by decide,by decide +kernel⟩
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 1000000 in
+theorem coveredShift_127 : CoveredShift 127 := by
+  refine ⟨by decide,_,595,4,4841,44,shiftFrame_of_counts
+    [16,2,2,2,2,2,1,1,1] _ _ _ _ (by decide) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel),by decide,?_⟩
+  intro p hp
+  rw [show (2*127-1:ℕ).primeFactors={11,23} by decide +kernel] at hp
+  simp only [Finset.mem_insert,Finset.mem_singleton] at hp
+  rcases hp with rfl|rfl
+  · exact ⟨28,by decide,by decide +kernel⟩
+  · exact ⟨44,by decide,by decide +kernel⟩
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 1000000 in
+theorem coveredShift_186 : CoveredShift 186 := by
+  refine ⟨by decide,_,1091,3,4371,288,shiftFrame_of_counts
+    [10,6,5,2,1,1,1] _ _ _ _ (by decide) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel),by decide,?_⟩
+  intro p hp
+  rw [show (2*186-1:ℕ).primeFactors={7,53} by decide +kernel] at hp
+  simp only [Finset.mem_insert,Finset.mem_singleton] at hp
+  rcases hp with rfl|rfl
+  · exact ⟨1,by decide,by decide +kernel⟩
+  · exact ⟨288,by decide,by decide +kernel⟩
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 1000000 in
+theorem coveredShift_263 : CoveredShift 263 := by
+  refine ⟨by decide,_,1637,3,5858,955,shiftFrame_of_counts
+    [9,6,3,3,3,2,1,1] _ _ _ _ (by decide) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel),by decide,?_⟩
+  intro p hp
+  rw [show (2*263-1:ℕ).primeFactors={3,5,7} by decide +kernel] at hp
+  simp only [Finset.mem_insert,Finset.mem_singleton] at hp
+  rcases hp with rfl|rfl|rfl
+  · exact ⟨247,by decide,by decide +kernel⟩
+  · exact ⟨841,by decide,by decide +kernel⟩
+  · exact ⟨955,by decide,by decide +kernel⟩
+
+
+open Filter in
+theorem tendsto_fiber_of_four_shift_divisor_sum {ι : Type*} {l : Filter ι} {f : ι → ℕ}
+    (h : Tendsto (fun i => ∑ z ∈ ({111,127,186,263}:Finset ℕ), (f i-z).divisors.card) l atTop) :
+    Tendsto (fun i => {μ : YoungDiagram | subdiagramCount μ=f i}.ncard) l atTop := by
+  refine tendsto_fiber_of_covered_shift_divisor_sum _ ?_ h
+  intro z hz
+  simp only [Finset.mem_insert,Finset.mem_singleton] at hz
+  rcases hz with rfl|rfl|rfl|rfl
+  · exact coveredShift_111
+  · exact coveredShift_127
+  · exact coveredShift_186
+  · exact coveredShift_263
+
+
+end SupplementaryArm
+
 end A116473FirstRow
