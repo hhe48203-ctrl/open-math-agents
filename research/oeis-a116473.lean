@@ -30407,19 +30407,15 @@ private theorem sieveWeight_lower (K H j n : ℕ) (hn : 2*H < n)
 private noncomputable def sieveBound (K D : ℕ) : ℝ :=
   2*(2*D)+1 + ((4*K+2:ℕ):ℝ)^((2*D)^2)*(sieveConstant D+2)
 
-/-- A quantitative bound with the size of the prime cutoff as parameter.
-It holds uniformly in the starting point of the interval. -/
-theorem small_fiber_count_sieve (K D j A L : ℕ) (hj : 2*(2*D) ≤ 2^j)
-    (hL : 2^(3*D*(j+1)^2) ≤ L) :
-    (((Finset.Ico A (A+L)).filter (fun n =>
-      {μ : YoungDiagram | subdiagramCount μ=n}.ncard < K)).card:ℝ)*((j:ℝ)+1)^D ≤
-      sieveBound K D * L := by
+private theorem sieve_count_of_weight (R : ℕ → Prop) [DecidablePred R]
+    (m D j A L : ℕ) (hj : 2*(2*D) ≤ 2^j) (hL : 2^(3*D*(j+1)^2) ≤ L)
+    {C : ℝ} (hC : 0 ≤ C)
+    (hw : ∀ n ≥ m, R n → 1 ≤ C*sieveWeight (siftPrimes (2*D) j) (Finset.Icc 1 (2*D)) n) :
+    (((Finset.Ico A (A+L)).filter R).card:ℝ)*((j:ℝ)+1)^D ≤
+      ((m:ℝ)+C*(sieveConstant D+2))*L := by
   let I := Finset.Ico A (A+L)
-  let F := I.filter fun n => {μ : YoungDiagram | subdiagramCount μ=n}.ncard < K
-  let m := 2*(2*D)+1
+  let F := I.filter R
   let W := sieveWeight (siftPrimes (2*D) j) (Finset.Icc 1 (2*D))
-  let C := ((4*K+2:ℕ):ℝ)^((2*D)^2)
-  have hC : 0 ≤ C := by dsimp only [C]; positivity
   have hl : ((j:ℝ)+1)^D ≤ L := by
     have he : j+1 ≤ 2^(j+1) := (Nat.lt_two_pow_self (n := j+1)).le
     have hD : (j+1)*D ≤ 3*D*(j+1)^2 := by
@@ -30439,7 +30435,7 @@ theorem small_fiber_count_sieve (K D j A L : ℕ) (hj : 2*(2*D) ≤ 2^j)
       intro n hn
       obtain ⟨hnF,hnot⟩ := Finset.mem_sdiff.mp hn
       have hm := Nat.le_of_not_gt (fun h => hnot (Finset.mem_range.mpr h))
-      exact sieveWeight_lower K (2*D) j n hm (Finset.mem_filter.mp hnF).2
+      exact hw n hm (Finset.mem_filter.mp hnF).2
     have hh : F.card ≤ m+(F \ Finset.range m).card := by
       have h := Finset.card_le_card (show F ⊆ Finset.range m ∪ (F \ Finset.range m) by
         intro n hn
@@ -30450,12 +30446,21 @@ theorem small_fiber_count_sieve (K D j A L : ℕ) (hj : 2*(2*D) ≤ 2^j)
       (add_le_add_right h1 _)
   have hs : (∑ n ∈ I, W n)*((j:ℝ)+1)^D ≤ (sieveConstant D+2)*L := sieveWeight_sum_bound D j A L hj hL
   apply le_trans (mul_le_mul_of_nonneg_right hcard (by positivity))
-  have he : sieveBound K D = (m:ℝ)+C*(sieveConstant D+2) := by
-    simp [sieveBound,m,C]
-  rw [he]
   linarith only [mul_le_mul_of_nonneg_left hl (Nat.cast_nonneg (α := ℝ) m),
     mul_le_mul_of_nonneg_left hs hC]
 
+
+/-- A quantitative bound with the size of the prime cutoff as parameter.
+It holds uniformly in the starting point of the interval. -/
+theorem small_fiber_count_sieve (K D j A L : ℕ) (hj : 2*(2*D) ≤ 2^j)
+    (hL : 2^(3*D*(j+1)^2) ≤ L) :
+    (((Finset.Ico A (A+L)).filter (fun n =>
+      {μ : YoungDiagram | subdiagramCount μ=n}.ncard < K)).card:ℝ)*((j:ℝ)+1)^D ≤
+      sieveBound K D * L := by
+  have h := sieve_count_of_weight (fun n => {μ : YoungDiagram | subdiagramCount μ=n}.ncard < K)
+    (2*(2*D)+1) D j A L hj hL (by positivity : 0 ≤ ((4*K+2:ℕ):ℝ)^((2*D)^2))
+    (fun n hn => sieveWeight_lower K (2*D) j n hn)
+  simpa only [sieveBound,Nat.cast_add,Nat.cast_mul,Nat.cast_ofNat,Nat.cast_one] using h
 
 private theorem sieve_scale (D L : ℕ) (hD : 0 < D)
     (hL : 2^(3*D*(2*(2*D)+1)^2) ≤ L) :
@@ -30539,13 +30544,13 @@ theorem small_fiber_count_log_power (K a : ℕ) (ha : 0 < a) :
   obtain ⟨C,hC,h⟩ := small_fiber_count_log_power_uniform a ha
   exact ⟨_,by positivity,h K⟩
 
-private theorem dyadic_series_transfer (K : ℕ → ℕ) (h : ℕ) {C : ℝ} (hC : 0 < C)
+private theorem dyadic_series_transfer (f : ℕ → ℕ) (K : ℕ → ℕ) (h : ℕ) {C : ℝ} (hC : 0 < C)
     (hbound : ∀ j A : ℕ,
       (((Finset.Ico A (A+2^j)).filter (fun n =>
-        {μ : YoungDiagram | subdiagramCount μ=n}.ncard < K j)).card:ℝ) *
+        {μ : YoungDiagram | subdiagramCount μ=f n}.ncard < K j)).card:ℝ) *
         ((j:ℝ)+1)^(h+2) ≤ C*2^j) :
     ∃ B : ℝ, ∀ A : ℕ,
-      let w := fun n : ℕ => if {μ : YoungDiagram | subdiagramCount μ=A+n}.ncard < K (Nat.log 2 n)
+      let w := fun n : ℕ => if {μ : YoungDiagram | subdiagramCount μ=f (A+n)}.ncard < K (Nat.log 2 n)
         then ((Nat.log 2 n:ℝ)+1)^h/n else 0
       Summable w ∧ (∑' n, w n) ≤ B := by
   let g (j : ℕ) := C*(((j:ℝ)+1)^2)⁻¹
@@ -30560,7 +30565,7 @@ private theorem dyadic_series_transfer (K : ℕ → ℕ) (h : ℕ) {C : ℝ} (hC
     dsimp only [w]
     split <;> positivity
   have hall (S : Finset ℕ) : ∑ n ∈ S, w n ≤ ∑' j, g j := by
-    let T := S.filter fun n => 0 < n ∧ {μ : YoungDiagram | subdiagramCount μ=A+n}.ncard < K (Nat.log 2 n)
+    let T := S.filter fun n => 0 < n ∧ {μ : YoungDiagram | subdiagramCount μ=f (A+n)}.ncard < K (Nat.log 2 n)
     have he : ∑ n ∈ S, w n = ∑ n ∈ T, w n := by
       symm
       apply Finset.sum_subset (Finset.filter_subset _ _)
@@ -30575,9 +30580,9 @@ private theorem dyadic_series_transfer (K : ℕ → ℕ) (h : ℕ) {C : ℝ} (hC
     intro j _
     let U := T.filter fun n => Nat.log 2 n=j
     let I := (Finset.Ico (A+2^j) (A+2^j+2^j)).filter fun n =>
-      {μ : YoungDiagram | subdiagramCount μ=n}.ncard < K j
+      {μ : YoungDiagram | subdiagramCount μ=f n}.ncard < K j
     have hu (n : ℕ) (hn : n ∈ U) : 2^j ≤ n ∧ n < 2^(j+1) ∧ Nat.log 2 n=j ∧
-        {μ : YoungDiagram | subdiagramCount μ=A+n}.ncard < K (Nat.log 2 n) := by
+        {μ : YoungDiagram | subdiagramCount μ=f (A+n)}.ncard < K (Nat.log 2 n) := by
       obtain ⟨ht,hj⟩ := Finset.mem_filter.mp hn
       obtain ⟨_,hpos,hf⟩ := Finset.mem_filter.mp ht
       rw [← hj]
@@ -30620,7 +30625,7 @@ theorem small_fiber_weighted_reciprocal_series (K h : ℕ) :
         then ((Nat.log 2 n:ℝ)+1)^h/n else 0
       Summable w ∧ (∑' n, w n) ≤ B := by
   obtain ⟨C,hC,hbound⟩ := small_fiber_count_log_power K (h+2) (by omega)
-  apply dyadic_series_transfer (fun _ => K) h hC
+  apply dyadic_series_transfer id (fun _ => K) h hC
   intro j A
   have hh := hbound A (2^j)
   rwa [Nat.log_pow (by decide),Nat.cast_pow,Nat.cast_ofNat] at hh
@@ -30676,7 +30681,7 @@ theorem summable_log_power_fiber_exceptions_uniform :
     apply hh.trans
     apply le_trans (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left he hC.le) (by positivity))
     exact le_of_eq (by ring)
-  obtain ⟨B,hB⟩ := dyadic_series_transfer dyadicThreshold 0 (by positivity) hb
+  obtain ⟨B,hB⟩ := dyadic_series_transfer id dyadicThreshold 0 (by positivity) hb
   refine ⟨B,?_⟩
   intro A w
   let v := fun n : ℕ => if {μ : YoungDiagram | subdiagramCount μ=A+n}.ncard <
@@ -30699,5 +30704,251 @@ theorem summable_log_power_fiber_exceptions :
   simpa only [zero_add] using (h 0).1
 
 end QuantitativeSieve
+
+section ShiftFactorTransfer
+
+open Filter
+
+/-- For each fixed positive input shift, the number of distinct prime
+factors is bounded by that at some fixed positive output shift up to an
+additive constant. Only the input index has to be sufficiently large. -/
+def PreservesShiftFactors (f : ℕ → ℕ) : Prop :=
+  Tendsto f atTop atTop ∧ ∀ u : ℕ, 0 < u → ∃ v c : ℕ, 0 < v ∧
+    ∀ᶠ n in atTop, (n-u).primeFactors.card ≤ (f n-v).primeFactors.card + c
+
+theorem PreservesShiftFactors.comp {g f : ℕ → ℕ}
+    (hg : PreservesShiftFactors g) (hf : PreservesShiftFactors f) :
+    PreservesShiftFactors (g ∘ f) := by
+  refine ⟨hg.1.comp hf.1,fun u hu => ?_⟩
+  obtain ⟨v,c,hv,hc⟩ := hf.2 u hu
+  obtain ⟨w,d,hw,hd⟩ := hg.2 v hv
+  refine ⟨w,c+d,hw,?_⟩
+  filter_upwards [hc,hf.1.eventually hd] with n hn hm
+  dsimp only [Function.comp_apply]
+  omega
+
+theorem preservesShiftFactors_of_dvd {f : ℕ → ℕ} (hf : Tendsto f atTop atTop)
+    (hpos : ∀ u : ℕ, 0 < u → 0 < f u)
+    (hd : ∀ u n : ℕ, u ≤ n → n-u ∣ f n-f u) : PreservesShiftFactors f := by
+  refine ⟨hf,fun u hu => ⟨f u,0,hpos u hu,?_⟩⟩
+  filter_upwards [eventually_ge_atTop u,hf.eventually (eventually_gt_atTop (f u))] with n hn h
+  exact Finset.card_le_card (Nat.primeFactors_mono (hd _ _ hn) (by omega))
+
+theorem preservesShiftFactors_exp {A : ℕ} (hA : 1 < A) :
+    PreservesShiftFactors (fun n => A^n) := by
+  refine ⟨?_,fun u _ => ⟨A^u,1,pow_pos (by omega) _,?_⟩⟩
+  · refine tendsto_atTop.mpr fun k => ?_
+    filter_upwards [eventually_ge_atTop k] with n hn
+    exact hn.trans (Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_left hA n))
+  filter_upwards [eventually_gt_atTop u] with n hn
+  have h : A^n-A^u=A^u*(A^(n-u)-1) := by
+    rw [Nat.mul_sub,mul_one,← pow_add,Nat.add_sub_of_le hn.le]
+  have hpos : 0 < A^n-A^u := Nat.sub_pos_of_lt (Nat.pow_lt_pow_right hA hn)
+  have hd : A^(n-u)-1 ∣ A^n-A^u := ⟨A^u,h.trans (mul_comm _ _)⟩
+  have h1 := exponent_prime_factor_count_le_distinct_coprime_prime_factor_count hA
+    (show 0 < n-u by omega) (by decide : 0 < (1:ℕ))
+  simp only [Nat.primeFactors_one,Finset.card_empty,Nat.add_zero] at h1
+  have he : (n-u).primeFactors.card ≤ (n-u).primeFactorsList.length := by
+    rw [← Nat.toFinset_factors]
+    exact List.toFinset_card_le _
+  exact (he.trans h1).trans (Nat.add_le_add_right
+    (Finset.card_le_card ((Finset.filter_subset _ _).trans (Nat.primeFactors_mono hd hpos.ne'))) 1)
+
+theorem preservesShiftFactors_pow {d : ℕ} (hd : 0 < d) :
+    PreservesShiftFactors (fun n => n^d) := by
+  apply preservesShiftFactors_of_dvd
+  · refine tendsto_atTop.mpr fun k => ?_
+    filter_upwards [eventually_ge_atTop k,eventually_gt_atTop 0] with n hn hn0
+    exact hn.trans (Nat.le_self_pow hd.ne' n)
+  · exact fun _ hu => pow_pos hu _
+  intro u n hn
+  have hm : u ≡ n [MOD n-u] := (Nat.modEq_iff_dvd' hn).mpr dvd_rfl
+  exact (Nat.modEq_iff_dvd' (Nat.pow_le_pow_left hn d)).mp (hm.pow d)
+
+private theorem prime_factors_le_of_small_fiber (K v n : ℕ) (hv : 0 < v) (hn : 2*v < n)
+    (hf : {μ : YoungDiagram | subdiagramCount μ=n}.ncard < K) :
+    (n-v).primeFactors.card ≤ (2*v+1)+(2*v-1)*hitBudget K := by
+  let P := (n-v).primeFactors
+  let S := P \ Finset.range (2*v+1)
+  have hh : S.card ≤ (2*v-1)*hitBudget K := by
+    apply cubic_tail_prime_capacity K v n v (Finset.mem_Icc.mpr ⟨hv,le_rfl⟩) hn hf
+    intro p hp
+    obtain ⟨hm,hlt⟩ := Finset.mem_sdiff.mp hp
+    obtain ⟨hpr,hd,_⟩ := Nat.mem_primeFactors.mp hm
+    exact ⟨hpr,Nat.le_of_not_gt fun h => hlt (Finset.mem_range.mpr h),
+      ((Nat.modEq_iff_dvd' (by omega : v ≤ n)).mpr hd).symm⟩
+  have hsub : P ⊆ Finset.range (2*v+1) ∪ S := by
+    intro p hp
+    simp only [S,Finset.mem_union,Finset.mem_sdiff]
+    tauto
+  apply ((Finset.card_le_card hsub).trans (Finset.card_union_le _ _)).trans
+  rwa [Finset.card_range,Nat.add_le_add_iff_left]
+
+
+/-- A bounded fiber on a trajectory forces each fixed shift of the index to
+have bounded prime support, independently of the changing output shift. -/
+theorem PreservesShiftFactors.bound_of_small_fiber {f : ℕ → ℕ}
+    (hf : PreservesShiftFactors f) (K u : ℕ) (hu : 0 < u) :
+    ∃ B : ℕ, ∀ᶠ n in atTop, {μ : YoungDiagram | subdiagramCount μ=f n}.ncard < K →
+      (n-u).primeFactors.card ≤ B := by
+  obtain ⟨v,c,hv,h⟩ := hf.2 u hu
+  refine ⟨(2*v+1)+(2*v-1)*hitBudget K+c,?_⟩
+  filter_upwards [h,hf.1.eventually (eventually_gt_atTop (2*v))] with n hn hh
+  exact fun hsmall => hn.trans (Nat.add_le_add_right
+    (prime_factors_le_of_small_fiber K v (f n) hv hh hsmall) c)
+
+private theorem eventual_sieve_weight_trajectory {f : ℕ → ℕ} (hf : PreservesShiftFactors f)
+    (K H : ℕ) :
+    ∃ m b : ℕ, ∀ j n : ℕ, m ≤ n → {μ : YoungDiagram | subdiagramCount μ=f n}.ncard < K →
+      1 ≤ (2:ℝ)^b*sieveWeight (siftPrimes H j) (Finset.Icc 1 H) n := by
+  let U := Finset.Icc 1 H
+  have h (u : ℕ) : ∃ B : ℕ, ∀ᶠ n in atTop, u ∈ U →
+      {μ : YoungDiagram | subdiagramCount μ=f n}.ncard < K → (n-u).primeFactors.card ≤ B := by
+    by_cases hu : u ∈ U
+    · obtain ⟨B,hB⟩ := hf.bound_of_small_fiber K u (Finset.mem_Icc.mp hu).1
+      exact ⟨B,hB.mono fun _ hh _ => hh⟩
+    · exact ⟨0,Eventually.of_forall fun _ hu' => False.elim (hu hu')⟩
+  choose B hB using h
+  have hh : ∀ᶠ n in atTop, ∀ u ∈ U, {μ : YoungDiagram | subdiagramCount μ=f n}.ncard < K →
+      (n-u).primeFactors.card ≤ B u :=
+    (eventually_all_finset U).mpr fun u hu => (hB u).mono fun _ h => h hu
+  obtain ⟨m,hm⟩ := eventually_atTop.1 (hh.and (eventually_gt_atTop H))
+  refine ⟨m,∑ u ∈ U, B u,?_⟩
+  intro j n hn hsmall
+  let S := (siftPrimes H j).filter fun p => n%p ∈ U
+  have hsub : S ⊆ U.biUnion (fun u => (n-u).primeFactors) := by
+    intro p hp
+    obtain ⟨hp',hu⟩ := Finset.mem_filter.mp hp
+    have hl := (Finset.mem_Icc.mp hu).2.trans_lt (hm n hn).2
+    exact Finset.mem_biUnion.mpr ⟨n%p,hu,Nat.mem_primeFactors.mpr
+      ⟨(siftPrimes_mem.mp hp').1,(Nat.modEq_iff_dvd' hl.le).mp (Nat.mod_modEq _ _),
+        (Nat.sub_pos_of_lt hl).ne'⟩⟩
+  have hcard : S.card ≤ ∑ u ∈ U, B u :=
+    ((Finset.card_le_card hsub).trans Finset.card_biUnion_le).trans
+      (Finset.sum_le_sum fun u hu => (hm n hn).1 u hu hsmall)
+  have he : sieveWeight (siftPrimes H j) U n = ((2:ℝ)^S.card)⁻¹ := by
+    rw [sieveWeight,← Finset.prod_filter,Finset.prod_const,one_div,inv_pow]
+  rw [he,← div_eq_mul_inv,le_div_iff₀ (by positivity),one_mul]
+  exact pow_le_pow_right₀ (by norm_num) hcard
+
+theorem PreservesShiftFactors.small_fiber_count_log_power {f : ℕ → ℕ}
+    (hf : PreservesShiftFactors f) (K a : ℕ) (ha : 0 < a) :
+    ∃ C : ℝ, 0 < C ∧ ∀ A L : ℕ,
+      (((Finset.Ico A (A+L)).filter (fun n =>
+        {μ : YoungDiagram | subdiagramCount μ=f n}.ncard < K)).card:ℝ) *
+        ((Nat.log 2 L:ℝ)+1)^a ≤ C*L := by
+  let D := 2*a
+  let N := 2^(3*D*(2*(2*D)+1)^2)
+  let M := ((12*D:ℕ):ℝ)^a
+  obtain ⟨m,b,hw⟩ := eventual_sieve_weight_trajectory hf K (2*D)
+  let B := (m:ℝ)+2^b*(sieveConstant D+2)
+  let C := max ((((N:ℕ):ℝ)+1)^a) (B*M)
+  refine ⟨C,lt_of_lt_of_le (by positivity) (le_max_left _ _),?_⟩
+  intro A L
+  let F := (Finset.Ico A (A+L)).filter fun n => {μ : YoungDiagram | subdiagramCount μ=f n}.ncard < K
+  by_cases hL : N ≤ L
+  · obtain ⟨j,hj,hL',hlog⟩ := sieve_scale D L (by dsimp [D]; omega) hL
+    have hpow : ((Nat.log 2 L:ℝ)+1)^a ≤ ((j:ℝ)+1)^D*M := by
+      have h : (Nat.log 2 L+1)^a ≤ (12*D*(j+1)^2)^a := Nat.pow_le_pow_left hlog _
+      rw [mul_pow,← pow_mul,mul_comm] at h
+      dsimp only [D,M]
+      exact_mod_cast h
+    have h := sieve_count_of_weight (fun n => {μ : YoungDiagram | subdiagramCount μ=f n}.ncard < K)
+      m D j A L hj hL' (by positivity : 0 ≤ (2:ℝ)^b) (hw j)
+    apply le_trans (mul_le_mul_of_nonneg_left hpow (Nat.cast_nonneg (α := ℝ) F.card))
+    rw [← mul_assoc]
+    apply (mul_le_mul_of_nonneg_right h (by dsimp only [M]; positivity : 0 ≤ M)).trans
+    rw [mul_right_comm]
+    exact mul_le_mul_of_nonneg_right (le_max_right _ _) (Nat.cast_nonneg _)
+  · have hcard : F.card ≤ L := (Finset.card_filter_le _ _).trans (by simp)
+    have hlog : Nat.log 2 L ≤ N := (Nat.log_le_self _ _).trans (by omega)
+    have hpow : ((Nat.log 2 L:ℝ)+1)^a ≤ C := le_trans
+      (pow_le_pow_left₀ (by positivity) (by exact_mod_cast Nat.add_le_add_right hlog 1) a)
+      (le_max_left _ _)
+    rw [mul_comm C]
+    exact mul_le_mul (by exact_mod_cast hcard) hpow (by positivity) (by positivity)
+
+theorem PreservesShiftFactors.weighted_reciprocal_series {f : ℕ → ℕ}
+    (hf : PreservesShiftFactors f) (K h : ℕ) :
+    ∃ B : ℝ, ∀ A : ℕ,
+      let w := fun n : ℕ => if {μ : YoungDiagram | subdiagramCount μ=f (A+n)}.ncard < K
+        then ((Nat.log 2 n:ℝ)+1)^h/n else 0
+      Summable w ∧ (∑' n, w n) ≤ B := by
+  obtain ⟨C,hC,hbound⟩ := hf.small_fiber_count_log_power K (h+2) (by omega)
+  apply dyadic_series_transfer f (fun _ => K) h hC
+  intro j A
+  have hh := hbound A (2^j)
+  rwa [Nat.log_pow (by decide),Nat.cast_pow,Nat.cast_ofNat] at hh
+
+theorem PreservesShiftFactors.summable_small_fiber_reciprocals {f : ℕ → ℕ}
+    (hf : PreservesShiftFactors f) (K : ℕ) :
+    Summable (fun n : ℕ => if {μ : YoungDiagram | subdiagramCount μ=f n}.ncard < K
+      then (n:ℝ)⁻¹ else 0) := by
+  obtain ⟨_,h⟩ := hf.weighted_reciprocal_series K 0
+  simpa only [zero_add,pow_zero,one_div] using (h 0).1
+
+/-- The denominators in the reciprocal sum are the exponents themselves. -/
+theorem summable_small_fiber_exponents {A : ℕ} (hA : 1 < A) (K : ℕ) :
+    Summable (fun n : ℕ => if {μ : YoungDiagram | subdiagramCount μ=A^n}.ncard < K
+      then (n:ℝ)⁻¹ else 0) :=
+  (preservesShiftFactors_exp hA).summable_small_fiber_reciprocals K
+
+theorem summable_small_fiber_iterated_exponents {A : ℕ} (hA : 1 < A) (j K : ℕ) :
+    Summable (fun n : ℕ => if {μ : YoungDiagram |
+      subdiagramCount μ=(fun x : ℕ => A^x)^[j] n}.ncard < K then (n:ℝ)⁻¹ else 0) := by
+  suffices h : PreservesShiftFactors ((fun x : ℕ => A^x)^[j]) from
+    h.summable_small_fiber_reciprocals K
+  induction j with
+  | zero =>
+    exact ⟨tendsto_id,fun u hu => ⟨u,0,hu,Eventually.of_forall fun _ => le_rfl⟩⟩
+  | succ j ih =>
+    rw [Function.iterate_succ']
+    exact (preservesShiftFactors_exp hA).comp ih
+
+
+/-- One of any fixed finite list of shifts can supply the growing number of
+prime factors. Which shift supplies it can change with the index. -/
+theorem PreservesShiftFactors.tendsto_of_sum_shifted_prime_factors
+    {f : ℕ → ℕ} (hf : PreservesShiftFactors f) {ι : Type*} {l : Filter ι}
+    {x : ι → ℕ} (hx : Tendsto x l atTop) (U : Finset ℕ) (hU : ∀ u ∈ U, 0 < u)
+    (h : Tendsto (fun i => ∑ u ∈ U, (x i-u).primeFactors.card) l atTop) :
+    Tendsto (fun i => {μ : YoungDiagram | subdiagramCount μ=f (x i)}.ncard) l atTop := by
+  refine tendsto_atTop.mpr fun K => ?_
+  have hbound (u : ℕ) : ∃ B : ℕ, ∀ᶠ i in l, u ∈ U →
+      {μ : YoungDiagram | subdiagramCount μ=f (x i)}.ncard < K →
+        (x i-u).primeFactors.card ≤ B := by
+    by_cases hu : u ∈ U
+    · obtain ⟨B,hB⟩ := hf.bound_of_small_fiber K u (hU u hu)
+      exact ⟨B,(hx.eventually hB).mono fun _ hp _ => hp⟩
+    · exact ⟨0,Eventually.of_forall fun _ hu' => False.elim (hu hu')⟩
+  choose B hB using hbound
+  have hall : ∀ᶠ i in l, ∀ u ∈ U, {μ : YoungDiagram | subdiagramCount μ=f (x i)}.ncard < K →
+      (x i-u).primeFactors.card ≤ B u :=
+    (eventually_all_finset U).mpr fun u hu => (hB u).mono fun _ h => h hu
+  filter_upwards [hall,h.eventually (eventually_gt_atTop (∑ u ∈ U, B u))] with i hi hgt
+  exact le_of_not_gt fun hsmall => hgt.not_ge (Finset.sum_le_sum fun u hu => hi u hu hsmall)
+
+theorem preservesShiftFactors_affine {a : ℕ} (ha : 0 < a) (b : ℕ) :
+    PreservesShiftFactors (fun n => a*n+b) := by
+  apply preservesShiftFactors_of_dvd
+  · refine tendsto_atTop.mpr fun k => ?_
+    filter_upwards [eventually_ge_atTop k] with n hn
+    exact hn.trans ((Nat.le_mul_of_pos_left _ ha).trans (Nat.le_add_right _ b))
+  · exact fun u hu => (Nat.mul_pos ha hu).trans_le (Nat.le_add_right _ b)
+  · intro u n _
+    rw [Nat.add_sub_add_right,← Nat.mul_sub]
+    exact dvd_mul_left _ _
+
+/-- This also covers, for instance, exponential targets with nonsurjective
+polynomial exponents and a further affine change of the target. -/
+theorem summable_small_fiber_affine_power_exponents {A d a : ℕ} (hA : 1 < A) (hd : 0 < d)
+    (ha : 0 < a) (b K : ℕ) :
+    Summable (fun n : ℕ => if {μ : YoungDiagram | subdiagramCount μ=a*A^(n^d)+b}.ncard < K
+      then (n:ℝ)⁻¹ else 0) :=
+  ((preservesShiftFactors_affine ha b).comp
+    ((preservesShiftFactors_exp hA).comp (preservesShiftFactors_pow hd))).summable_small_fiber_reciprocals K
+
+
+end ShiftFactorTransfer
 
 end A116473FirstRow
