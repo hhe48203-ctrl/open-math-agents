@@ -34627,4 +34627,194 @@ theorem simultaneous_shift_compression {n k : ℕ} (D : ℕ) (P U : Finset ℕ)
 
 end ShiftCompression
 
+section CountingSelectedShifts
+
+private def shortSubsets {α : Type*} (S : Finset α) (r : ℕ) :=
+  S.powerset.filter (fun U => U.card ≤ r)
+
+private noncomputable def pairWeight (t : ℕ × ℕ) : ℝ := (t.1:ℝ)⁻¹
+
+private theorem pairWeight_nonneg (t : ℕ × ℕ) : 0 ≤ pairWeight t := by
+  unfold pairWeight
+  positivity
+
+private theorem short_subset_weight (S : Finset (ℕ × ℕ)) (a r m : ℕ)
+    (hm : (∑ t ∈ S, pairWeight t) ≤ 2^a*(m:ℝ)) :
+    (∑ U ∈ shortSubsets S r, ∏ t ∈ U, pairWeight t) ≤ (2:ℝ)^(a*r+2*m) := by
+  let z := (2:ℝ)^a
+  have hz : 0 < z := by dsimp [z]; positivity
+  let f (t : ℕ × ℕ) := pairWeight t/z
+  have hf (t : ℕ × ℕ) : 0 ≤ f t := div_nonneg (pairWeight_nonneg t) hz.le
+  have he : (∑ t ∈ S, f t) ≤ (m:ℝ) := by
+    unfold f
+    rw [← Finset.sum_div,div_le_iff₀ hz,mul_comm]
+    exact hm
+  have hh : (∑ U ∈ shortSubsets S r, ∏ t ∈ U, f t) ≤ (2:ℝ)^(2*m) := by
+    calc
+      _ ≤ ∑ U ∈ S.powerset, ∏ t ∈ U, f t :=
+        Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _)
+          (fun _ _ _ => Finset.prod_nonneg fun t _ => hf t)
+      _ = ∏ t ∈ S, (1+f t) := (Finset.prod_one_add _).symm
+      _ ≤ ∏ t ∈ S, Real.exp (f t) := Finset.prod_le_prod
+        (fun t _ => add_nonneg zero_le_one (hf t)) (fun t _ => by
+          rw [add_comm]; exact Real.add_one_le_exp _)
+      _ = Real.exp (∑ t ∈ S, f t) := (Real.exp_sum _ _).symm
+      _ ≤ Real.exp (m:ℝ) := Real.exp_le_exp.mpr he
+      _ = (Real.exp 1)^m := by rw [← Real.exp_nat_mul,mul_one]
+      _ ≤ _ := by
+        rw [pow_mul]
+        exact pow_le_pow_left₀ (Real.exp_pos _).le (Real.exp_one_lt_three.le.trans (by norm_num)) _
+  rw [pow_add,pow_mul (2:ℝ) a]
+  refine le_trans ?_ (mul_le_mul_of_nonneg_left hh (pow_nonneg hz.le r))
+  rw [Finset.mul_sum]
+  apply Finset.sum_le_sum
+  intro U hU
+  calc
+    _ = z^U.card * ∏ t ∈ U, f t := by
+      dsimp only [f]
+      rw [Finset.prod_div_distrib,Finset.prod_const,mul_div_cancel₀ _ (pow_ne_zero _ hz.ne')]
+    _ ≤ _ := mul_le_mul_of_nonneg_right (pow_le_pow_right₀
+      (one_le_pow₀ (by norm_num : (1:ℝ) ≤ 2)) (Finset.mem_filter.mp hU).2)
+      (Finset.prod_nonneg fun t _ => hf t)
+
+private theorem count_simultaneous_hits (A L y : ℕ) (P U C : Finset ℕ)
+    (S : Finset (ℕ × ℕ)) (hp : ∀ p ∈ P, p.Prime ∧ p ≤ y)
+    (hL : y^S.card ≤ L) (hC : C ⊆ Finset.Ico A (A+L)) :
+    (∑ n ∈ C, if S ⊆ shiftHits P U n then (1:ℝ) else 0) ≤
+      2*L*∏ t ∈ S, pairWeight t := by
+  let F := C.filter (fun n => S ⊆ shiftHits P U n)
+  rw [← Finset.sum_filter,Finset.sum_const,nsmul_eq_mul,mul_one]
+  change (F.card:ℝ) ≤ _
+  rcases F.eq_empty_or_nonempty with h|⟨b,hb⟩
+  · rw [h,Finset.card_empty,Nat.cast_zero]
+    exact mul_nonneg (by positivity) (Finset.prod_nonneg fun t _ => pairWeight_nonneg _)
+  have ht (t : ℕ × ℕ) (h : t ∈ S) := Finset.mem_filter.mp ((Finset.mem_filter.mp hb).2 h)
+  have hpr (t : ℕ × ℕ) (h : t ∈ S) := hp _ (Finset.mem_product.mp (ht t h).1).1
+  let d := ∏ t ∈ S, t.1
+  have hd : 0 < d := Finset.prod_pos fun t h => (hpr t h).1.pos
+  have hdl : d ≤ L := (Finset.prod_le_prod' (s := S) (f := Prod.fst) (g := fun _ => y)
+    (fun t h => (hpr t h).2)).trans ((Finset.prod_const _).le.trans hL)
+  have hsub : F ⊆ (Finset.Ico A (A+L)).filter (fun n => n ≡ b [MOD d]) := by
+    intro n h
+    obtain ⟨h₁,h₂⟩ := Finset.mem_filter.mp h
+    refine Finset.mem_filter.mpr ⟨hC h₁,modEq_of_pairwise_coprime_product S Prod.fst _ _ ?_ ?_⟩
+    · intro x hx z hz hne
+      exact (Nat.coprime_primes (hpr x hx).1 (hpr z hz).1).mpr
+        (fun he => hne (Prod.ext he ((ht _ hx).2.symm.trans (by rw [he,(ht _ hz).2]))))
+    intro t h
+    exact (Finset.mem_filter.mp (h₂ h)).2.trans (ht _ h).2.symm
+  have h₁ : (F.card:ℝ) ≤ (((Finset.Ico A (A+L)).filter fun n => n ≡ b [MOD d]).card:ℝ) :=
+    by exact_mod_cast Finset.card_le_card hsub
+  have h₂ := (abs_le.mp (residue_count_discrepancy A L d b hd)).2
+  have h₃ : 1 ≤ (L:ℝ)/d := (one_le_div (by positivity)).mpr (by exact_mod_cast hdl)
+  have hprod : (∏ t ∈ S, pairWeight t) = (d:ℝ)⁻¹ := by
+    simp only [d,pairWeight,Nat.cast_prod,Finset.prod_inv_distrib]
+  rw [hprod,← div_eq_mul_inv,mul_div_assoc]
+  linarith only [h₁,h₂,h₃]
+
+private theorem large_intersection_moment {Q W : Finset (ℕ × ℕ)} {T : ℕ}
+    (h : T ≤ (W ∩ Q).card) :
+    (2:ℝ)^T ≤ ∑ Z ∈ shortSubsets Q T, if Z ⊆ W then (1:ℝ) else 0 := by
+  obtain ⟨J,hJ,he⟩ := Finset.le_card_iff_exists_subset_card.mp h
+  have hsub : J.powerset ⊆ (shortSubsets Q T).filter (· ⊆ W) := by
+    intro Z hZ
+    have hz := Finset.mem_powerset.mp hZ
+    exact Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr
+      ⟨Finset.mem_powerset.mpr (hz.trans (hJ.trans Finset.inter_subset_right)),
+        (Finset.card_le_card hz).trans he.le⟩,hz.trans (hJ.trans Finset.inter_subset_left)⟩
+  rw [← Finset.sum_filter,Finset.sum_const,nsmul_eq_mul,mul_one]
+  have hh := Finset.card_le_card hsub
+  rw [Finset.card_powerset,he] at hh
+  exact_mod_cast hh
+
+private theorem count_hits_with_seed {P U C : Finset ℕ} {A L y m D : ℕ}
+    (hp : ∀ p ∈ P, p.Prime ∧ p ≤ y) (hy : 1 ≤ y) (hL : y^(17*m) ≤ L)
+    (hC : C ⊆ Finset.Ico A (A+L))
+    (B : Finset (ℕ × ℕ)) (hb : B.card ≤ m)
+    (hr : (∑ t ∈ residualShifts P U D B, pairWeight t) ≤ (m:ℝ)) :
+    (∑ n ∈ C, ∑ Z ∈ shortSubsets (residualShifts P U D B) (16*m),
+      if B ∪ Z ⊆ shiftHits P U n then (1:ℝ) else 0) ≤
+      2*L*(∏ t ∈ B, pairWeight t)*2^(2*m) := by
+  let Q := residualShifts P U D B
+  have hw := short_subset_weight Q 0 (16*m) m (by simpa using hr)
+  rw [zero_mul,zero_add] at hw
+  rw [Finset.sum_comm]
+  refine le_trans ?_ (mul_le_mul_of_nonneg_left hw (mul_nonneg (by positivity)
+    (Finset.prod_nonneg fun t _ => pairWeight_nonneg _)))
+  rw [Finset.mul_sum]
+  apply Finset.sum_le_sum
+  intro Z hZ
+  obtain ⟨h₁,h₂⟩ := Finset.mem_filter.mp hZ
+  have hsub := Finset.mem_powerset.mp h₁
+  have hdis : Disjoint B Z := Finset.disjoint_left.mpr fun t h h' =>
+    (Finset.mem_sdiff.mp (Finset.mem_filter.mp (hsub h')).1).2 h
+  have hsize : (B ∪ Z).card ≤ 17*m := by rw [Finset.card_union_of_disjoint hdis]; omega
+  have hbound := count_simultaneous_hits A L y P U C (B ∪ Z) hp
+    ((Nat.pow_le_pow_right hy hsize).trans hL) hC
+  rwa [Finset.prod_union hdis,← mul_assoc] at hbound
+
+private theorem high_hit_card_bound {P U C : Finset ℕ} {A L y m D : ℕ}
+    (hp : ∀ p ∈ P, p.Prime ∧ p ≤ y) (hy : 1 ≤ y) (hL : y^(17*m) ≤ L)
+    (hC : C ⊆ Finset.Ico A (A+L))
+    (hm : (∑ t ∈ P ×ˢ U, pairWeight t) ≤ 256*(m:ℝ))
+    (hr : ∀ B ∈ shortSubsets (P ×ˢ U) m, (∑ t ∈ residualShifts P U D B, pairWeight t) ≤ (m:ℝ))
+    (h : ∀ n ∈ C, ∃ B ⊆ shiftHits P U n, B.card ≤ m ∧
+      16*m ≤ (shiftHits P U n ∩ residualShifts P U D B).card) :
+    (C.card:ℝ)*2^(4*m) ≤ 2*L := by
+  let J := shortSubsets (P ×ˢ U) m
+  let Z (B : Finset (ℕ × ℕ)) := shortSubsets (residualShifts P U D B) (16*m)
+  let value (n : ℕ) (B : Finset (ℕ × ℕ)) :=
+    ∑ V ∈ Z B, if B ∪ V ⊆ shiftHits P U n then (1:ℝ) else 0
+  have hval (n : ℕ) (hn : n ∈ C) : (2:ℝ)^(16*m) ≤ ∑ B ∈ J, value n B := by
+    obtain ⟨B,hB,hsize,hres⟩ := h n hn
+    have hb : B ∈ J := Finset.mem_filter.mpr
+      ⟨Finset.mem_powerset.mpr (hB.trans (Finset.filter_subset _ _)),hsize⟩
+    have hnneg (B) (_ : B ∈ J) : 0 ≤ value n B :=
+      Finset.sum_nonneg fun V _ => by split <;> norm_num
+    refine le_trans ?_ (Finset.single_le_sum hnneg hb)
+    simpa only [value,Z,Finset.union_subset_iff,hB,true_and] using large_intersection_moment hres
+  have hw : (∑ B ∈ J, ∏ t ∈ B, pairWeight t) ≤ (2:ℝ)^(10*m) := by
+    have h' := short_subset_weight (P ×ˢ U) 8 m m (by norm_num; exact hm)
+    rw [show 8*m+2*m=10*m by omega] at h'
+    exact h'
+  apply le_of_mul_le_mul_right _ (by positivity : (0:ℝ)<2^(12*m))
+  calc
+    _ = ∑ _ ∈ C, (2:ℝ)^(16*m) := by
+      rw [mul_assoc,← pow_add,show 4*m+12*m=16*m by omega,Finset.sum_const,nsmul_eq_mul]
+    _ ≤ ∑ n ∈ C, ∑ B ∈ J, value n B := Finset.sum_le_sum hval
+    _ = ∑ B ∈ J, ∑ n ∈ C, value n B := Finset.sum_comm
+    _ ≤ ∑ B ∈ J, 2*(L:ℝ)*(∏ t ∈ B, pairWeight t)*2^(2*m) :=
+      Finset.sum_le_sum fun B hB => count_hits_with_seed hp hy hL hC B
+        (Finset.mem_filter.mp hB).2 (hr B hB)
+    _ = 2*(L:ℝ)*(∑ B ∈ J, ∏ t ∈ B, pairWeight t)*2^(2*m) := by rw [← Finset.sum_mul,← Finset.mul_sum]
+    _ ≤ 2*(L:ℝ)*2^(10*m)*2^(2*m) := by gcongr
+    _ = _ := by rw [mul_assoc,← pow_add,show 10*m+2*m=12*m by omega]
+
+/-- The upper tail of the hit count. A small fiber with many hits must
+admit a sparse description in terms of actual simultaneous congruences.
+The loss for encoding the seed is paid for by the prime divisors it forces. -/
+theorem high_hit_small_fiber_bound {P U C : Finset ℕ} {A L y m D k : ℕ}
+    (hp : ∀ p ∈ P, p.Prime ∧ 2^k < p ∧ p ≤ y) (hy : 1 ≤ y) (hL : y^(17*m) ≤ L)
+    (hu : ∀ u ∈ U, 0 < u ∧ 2*u-1 ≤ 2^k)
+    (hsize : U.card*((4*D+2)*k) ≤ m)
+    (hm : (∑ t ∈ P ×ˢ U, (t.1:ℝ)⁻¹) ≤ 256*(m:ℝ))
+    (hr : ∀ B ⊆ P ×ˢ U, B.card ≤ m → (∑ t ∈ residualShifts P U D B, (t.1:ℝ)⁻¹) ≤ (m:ℝ))
+    (hC : C ⊆ Finset.Ico A (A+L))
+    (h : ∀ n ∈ C, 2^k < n ∧ {μ : YoungDiagram | subdiagramCount μ=n}.ncard ≤ m ∧
+      20*m ≤ (shiftHits P U n).card) :
+    (C.card:ℝ)*2^(4*m) ≤ 2*L := by
+  refine high_hit_card_bound (P := P) (U := U) (D := D)
+    (fun p h => ⟨(hp p h).1,(hp p h).2.2⟩) hy hL hC hm ?_ ?_
+  · exact fun B hb => hr B (Finset.mem_powerset.mp (Finset.mem_filter.mp hb).1)
+      (Finset.mem_filter.mp hb).2
+  intro n hn
+  obtain ⟨hn₁,hn₂,hn₃⟩ := h n hn
+  obtain ⟨B,hb,hk,hl⟩ := simultaneous_shift_compression D P U
+    (fun u h => ⟨(hu u h).1,(hu u h).2.trans_lt hn₁,(hu u h).2⟩)
+    (fun p h => ⟨(hp p h).1,(hp p h).2.1⟩)
+  have he := Nat.mul_le_mul_left U.card (Nat.mul_le_mul_right k (show 2 ≤ 4*D+2 by omega))
+  exact ⟨B,hb,hk.trans (he.trans hsize),by omega⟩
+
+end CountingSelectedShifts
+
 end A116473FirstRow
