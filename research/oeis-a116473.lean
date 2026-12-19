@@ -34817,4 +34817,166 @@ theorem high_hit_small_fiber_bound {P U C : Finset ℕ} {A L y m D k : ℕ}
 
 end CountingSelectedShifts
 
+section TwoSidedShiftSieve
+
+private theorem dyadic_exp_comparison (i : ℕ) :
+    (2:ℝ)^i ≤ Real.exp (i:ℝ) ∧ Real.exp (i:ℝ) ≤ 2^(2*i) := by
+  rw [← mul_one (i:ℝ),Real.exp_nat_mul,pow_mul]
+  constructor
+  · exact pow_le_pow_left₀ (by norm_num) (by linarith [Real.add_one_le_exp 1]) _
+  · exact pow_le_pow_left₀ (Real.exp_pos _).le (Real.exp_one_lt_three.le.trans (by norm_num)) _
+
+private theorem shift_weight_eq (P U : Finset ℕ) (n : ℕ) :
+    sieveWeight P U n = ((2:ℝ)^(shiftHits P U n).card)⁻¹ := by
+  have he : (shiftHits P U n).image Prod.fst = P.filter (fun p => n%p ∈ U) := by
+    ext p
+    simp [shiftHits]
+  have hi : Set.InjOn Prod.fst (shiftHits P U n : Set (ℕ × ℕ)) := by
+    rintro ⟨a,b⟩ h ⟨c,d⟩ h' (e : a=c)
+    subst c
+    simp [shiftHits] at h h'
+    exact Prod.ext rfl (h.2.symm.trans h'.2)
+  rw [sieveWeight,← Finset.prod_filter,Finset.prod_const,one_div,inv_pow,
+    ← he,Finset.card_image_of_injOn hi]
+
+private theorem shift_sieve_bounds {P U : Finset ℕ} {m : ℕ}
+    (hp : ∀ p ∈ P, U.card ≤ p)
+    (hl : 128*(m:ℝ) ≤ U.card*∑ p ∈ P, (p:ℝ)⁻¹)
+    (hh : (U.card:ℝ)*(∑ p ∈ P, (p:ℝ)⁻¹) ≤ 256*m) :
+    sieveMean P U * 2^(24*m) ≤ 1 ∧ sieveLoss P U ≤ 2^(512*m) := by
+  constructor
+  · rw [← le_div_iff₀ (by positivity),one_div]
+    have hz (p : ℕ) (h : p ∈ P) : 0 ≤ 1-(U.card:ℝ)/p/2 := by
+      by_cases he : p=0
+      · simp [he]
+      have ht := (div_le_one (by positivity : (0:ℝ) < p)).mpr
+        (show (U.card:ℝ) ≤ p by exact_mod_cast hp p h)
+      linarith
+    calc
+      _ ≤ ∏ p ∈ P, Real.exp (-((U.card:ℝ)/p/2)) := Finset.prod_le_prod hz fun p _ => by
+        rw [sub_eq_neg_add]; exact Real.add_one_le_exp _
+      _ = Real.exp (-(U.card*(∑ p ∈ P, (p:ℝ)⁻¹)/2)) := by
+        rw [← Real.exp_sum,Finset.sum_neg_distrib,← Finset.sum_div,Finset.mul_sum]
+        simp only [div_eq_mul_inv]
+      _ ≤ Real.exp (-((24*m:ℕ):ℝ)) := by
+        rw [Real.exp_le_exp]; push_cast; linarith
+      _ ≤ _ := by
+        rw [Real.exp_neg]
+        simpa only [one_div] using
+          one_div_le_one_div_of_le (by positivity) (dyadic_exp_comparison (24*m)).1
+  · calc
+      _ ≤ ∏ p ∈ P, Real.exp ((U.card:ℝ)/p) := Finset.prod_le_prod
+        (fun _ _ => by positivity) (fun _ _ => by rw [add_comm]; exact Real.add_one_le_exp _)
+      _ = Real.exp (U.card*∑ p ∈ P, (p:ℝ)⁻¹) := by
+        rw [← Real.exp_sum,Finset.mul_sum]; simp only [div_eq_mul_inv]
+      _ ≤ Real.exp ((256*m:ℕ):ℝ) := Real.exp_le_exp.mpr (by push_cast; exact hh)
+      _ ≤ _ := by
+        rw [show 512*m=2*(256*m) by omega]
+        exact (dyadic_exp_comparison _).2
+
+private theorem low_hit_card_bound {P U C : Finset ℕ} {A L y m : ℕ}
+    (hp : ∀ p ∈ P, p.Prime ∧ p ≤ y ∧ U.card ≤ p ∧ ∀ u ∈ U, u < p)
+    (hy : 1 ≤ y) (hL : (2*y)^(600*m) ≤ L)
+    (hl : 128*(m:ℝ) ≤ U.card*∑ p ∈ P, (p:ℝ)⁻¹)
+    (hh : (U.card:ℝ)*(∑ p ∈ P, (p:ℝ)⁻¹) ≤ 256*m)
+    (hC : C ⊆ Finset.Ico A (A+L))
+    (h : ∀ n ∈ C, (shiftHits P U n).card ≤ 20*m) :
+    (C.card:ℝ)*2^(4*m) ≤ 3*L := by
+  let z := (2:ℝ)^(600*m)
+  have hz : 0 < z := by unfold z; positivity
+  obtain ⟨hm,he⟩ := shift_sieve_bounds (fun p h => (hp p h).2.2.1) hl hh
+  have hh' : (y:ℝ)^(600*m) ≤ L/z := by
+    rw [le_div_iff₀ hz,mul_comm,← mul_pow]
+    exact_mod_cast hL
+  have hb : sieveBudget L 1 y (600*m) ≤ 2*(L:ℝ)/z := by
+    rw [sieveBudget,Nat.cast_one,div_one,mul_div_assoc]
+    exact (add_le_add le_rfl hh').trans_eq (two_mul _).symm
+  have hs : sieveLoss P U * 2^(24*m) ≤ z := by
+    refine (mul_le_mul_of_nonneg_right he (by positivity : (0:ℝ) ≤ 2^(24*m))).trans ?_
+    rw [← pow_add]
+    exact pow_le_pow_right₀ (by norm_num) (by omega)
+  have he' : sieveBudget L 1 y (600*m)*sieveLoss P U * 2^(24*m) ≤ 2*L := by
+    rw [mul_assoc]
+    have h' := zero_le_one.trans (sieveLoss_one_le P U)
+    exact (mul_le_mul hb hs (by positivity) (by positivity)).trans_eq (div_mul_cancel₀ _ hz.ne')
+  have hg := (abs_le.mp (sieve_discrepancy A L y hy U P hp 1 0 (600*m) (by decide)
+    (fun _ _ => Nat.coprime_one_left _))).2
+  simp only [sieveSum,Nat.modEq_one,if_true,Nat.cast_one,div_one] at hg
+  have hu := (mul_le_mul_of_nonneg_right hg (by positivity : (0:ℝ) ≤ 2^(24*m))).trans he'
+  have hmean := mul_le_mul_of_nonneg_left hm (Nat.cast_nonneg (α := ℝ) L)
+  calc
+    _ = ∑ _ ∈ C, (2:ℝ)^(4*m) := by rw [Finset.sum_const,nsmul_eq_mul]
+    _ ≤ ∑ n ∈ C, sieveWeight P U n * 2^(24*m) := by
+      refine Finset.sum_le_sum fun n hn => ?_
+      rw [shift_weight_eq,← div_eq_inv_mul,le_div_iff₀ (by positivity),← pow_add]
+      exact pow_le_pow_right₀ (by norm_num) (by have := h n hn; omega)
+    _ ≤ ∑ n ∈ Finset.Ico A (A+L), sieveWeight P U n * 2^(24*m) :=
+      Finset.sum_le_sum_of_subset_of_nonneg hC fun n _ _ =>
+        mul_nonneg (sieveWeight_bounds _ _ _).1 (by positivity)
+    _ ≤ _ := by rw [← Finset.sum_mul]; linarith only [hu,hmean]
+
+/-- A finite sieve for a growing multiplicity threshold. The only
+residue hypothesis is a first moment bound for short seeds. -/
+theorem small_fiber_two_sided_sieve {P U : Finset ℕ} {A L y m D k : ℕ}
+    (hp : ∀ p ∈ P, p.Prime ∧ 2^k < p ∧ p ≤ y) (hy : 1 ≤ y)
+    (hL : (2*y)^(600*m) ≤ L)
+    (hu : ∀ u ∈ U, 0 < u ∧ 2*u-1 ≤ 2^k)
+    (hm : 1 ≤ m) (hk : k ≤ m) (hsize : U.card*((4*D+2)*k) ≤ m)
+    (hl : 128*(m:ℝ) ≤ U.card*∑ p ∈ P, (p:ℝ)⁻¹)
+    (hh : (U.card:ℝ)*(∑ p ∈ P, (p:ℝ)⁻¹) ≤ 256*m)
+    (hr : ∀ B ⊆ P ×ˢ U, B.card ≤ m → (∑ t ∈ residualShifts P U D B, (t.1:ℝ)⁻¹) ≤ (m:ℝ)) :
+    ((Finset.Ico A (A+L)).filter (fun n =>
+      {μ : YoungDiagram | subdiagramCount μ=n}.ncard ≤ m)).card * 2^m ≤ L := by
+  let F := (Finset.Ico A (A+L)).filter (fun n =>
+    {μ : YoungDiagram | subdiagramCount μ=n}.ncard ≤ m)
+  let S := Finset.range (2^k+1)
+  let C := F.filter fun n => (shiftHits P U n).card ≤ 20*m
+  let E := F.filter fun n => 2^k < n ∧ 20*m ≤ (shiftHits P U n).card
+  have hF : F ⊆ S ∪ C ∪ E := by
+    intro n hn
+    simp only [Finset.mem_union,S,C,E,Finset.mem_range,Finset.mem_filter,hn,true_and]
+    omega
+  have hs : S.card * 2^(4*m) ≤ L := by
+    rw [show S.card=2^k+1 from Finset.card_range _]
+    have h : 2^k+1 ≤ 2^(k+1) := by
+      rw [pow_succ]; have := Nat.two_pow_pos k; omega
+    apply le_trans (Nat.mul_le_mul_right _ h)
+    rw [← pow_add]
+    exact (Nat.pow_le_pow_right (by decide : 0<2) (by omega : k+1+4*m ≤ 600*m)).trans
+      ((Nat.pow_le_pow_left (by omega : 2 ≤ 2*y) _).trans hL)
+  have hU : U.card ≤ 2^k := by
+    have hsub : U ⊆ Finset.Icc 1 (2^k) := fun u h => Finset.mem_Icc.mpr
+      (by obtain ⟨_,_⟩ := hu u h; omega)
+    simpa using Finset.card_le_card hsub
+  have hC : (C.card:ℝ)*2^(4*m) ≤ 3*L := by
+    refine low_hit_card_bound (fun p h => ⟨(hp p h).1,(hp p h).2.2,
+      hU.trans (hp p h).2.1.le,?_⟩) hy hL hl hh
+      ((Finset.filter_subset _ F).trans (Finset.filter_subset _ _)) (fun n h => (Finset.mem_filter.mp h).2)
+    intro u h
+    obtain ⟨h₁,h₂⟩ := hu u h
+    exact lt_of_le_of_lt (by omega) (hp p ‹p ∈ P›).2.1
+  have hE : (E.card:ℝ)*2^(4*m) ≤ 2*L := by
+    refine high_hit_small_fiber_bound hp hy ?_ hu hsize ?_ hr
+      ((Finset.filter_subset _ F).trans (Finset.filter_subset _ _)) ?_
+    · exact (Nat.pow_le_pow_right hy (by omega : 17*m ≤ 600*m)).trans
+        ((Nat.pow_le_pow_left (by omega : y ≤ 2*y) _).trans hL)
+    · simpa only [Finset.sum_product,Finset.sum_const,nsmul_eq_mul,← Finset.mul_sum] using hh
+    · intro n h
+      obtain ⟨hf,hn,hh'⟩ := Finset.mem_filter.mp h
+      exact ⟨hn,(Finset.mem_filter.mp hf).2,hh'⟩
+  have hc : C.card*2^(4*m) ≤ 3*L := by exact_mod_cast hC
+  have he : E.card*2^(4*m) ≤ 2*L := by exact_mod_cast hE
+  have hf : F.card ≤ S.card+C.card+E.card := (Finset.card_le_card hF).trans
+    ((Finset.card_union_le _ _).trans (Nat.add_le_add_right (Finset.card_union_le _ _) _))
+  apply Nat.le_of_mul_le_mul_right _ (by decide : 0 < 6)
+  calc
+    _ ≤ F.card*2^(4*m) := by
+      rw [mul_assoc,show 4*m=m+3*m by omega,pow_add]
+      exact Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ ((by decide : 6 ≤ 2^3).trans
+        (Nat.pow_le_pow_right (by decide) (by omega))))
+    _ ≤ (S.card+C.card+E.card)*2^(4*m) := Nat.mul_le_mul_right _ hf
+    _ ≤ _ := by rw [add_mul,add_mul]; omega
+
+end TwoSidedShiftSieve
+
 end A116473FirstRow
