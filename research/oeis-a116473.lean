@@ -33247,4 +33247,444 @@ theorem no_hook_of_separated_fractions (R : ResidueProfile) (L : ℕ) (T : ℕ �
 
 end TwoPrimeHooks
 
+section MarkedQuadraticLabels
+open Filter
+
+private def hookNumerator (s : ℕ) : ℕ := 6*s^2+7*s-4
+
+private theorem hookNumerator_eq {s : ℕ} (hs : 1 ≤ s) :
+    hookNumerator s + 4 = (6*s+7)*s := by
+  unfold hookNumerator
+  rw [Nat.sub_add_cancel (by omega)]
+  ring
+
+private theorem hookNumerator_mod {s m : ℕ} (hs : 1 ≤ s) (hm : m ∣ s) :
+    hookNumerator s + 4 ≡ 0 [MOD m] := by
+  rw [hookNumerator_eq hs]
+  exact Nat.modEq_zero_iff_dvd.mpr (hm.mul_left _)
+
+private theorem hookNumerator_coprime {s : ℕ} (hs : s%6=3) :
+    (3*s).Coprime (hookNumerator s) := by
+  have hh : s.Coprime 4 := (Nat.coprime_two_right.mpr (Nat.odd_iff.mpr (by omega))).pow_right 2
+  have h (m : ℕ) (hm : m ∣ s) (hc : m.Coprime 4) : m.Coprime (hookNumerator s) := by
+    rw [Nat.coprime_iff_gcd_eq_one]
+    let d := m.gcd (hookNumerator s)
+    have hd : d ∣ 4 := by
+      have he : d ∣ hookNumerator s+4 := Nat.modEq_zero_iff_dvd.mp
+        (hookNumerator_mod (by omega) ((Nat.gcd_dvd_left m _).trans hm))
+      exact (Nat.dvd_add_right (Nat.gcd_dvd_right m _)).mp he
+    exact Nat.eq_one_of_dvd_coprimes hc (Nat.gcd_dvd_left _ _) hd
+  exact (h 3 (by omega) (by decide)).mul_left (h s (dvd_refl _) hh)
+
+private def markers : Finset ℕ := {5,17,29,37,43,47,59,71,73}
+
+private theorem marker_data :
+    markers.card=9 ∧ ∀ l ∈ markers, Nat.Prime l ∧ l ≤ 73 ∧ l.Coprime 6 ∧
+      l ∣ hookNumerator 288931260598449 := by
+  decide
+
+private def eighthRoot (p : ℕ) := p.sqrt.sqrt.sqrt
+
+private theorem eighthRoot_bounds (p : ℕ) :
+    eighthRoot p ^ 8 ≤ p ∧ p < (eighthRoot p+1)^8 := by
+  obtain ⟨h₁,h₂⟩ := fourth_root_floor_bounds p.sqrt
+  unfold eighthRoot
+  rw [show 8=4*2 by decide,pow_mul,pow_mul]
+  exact ⟨(Nat.pow_le_pow_left h₁ 2).trans (Nat.sqrt_le' _),Nat.sqrt_lt'.mp h₂⟩
+
+private theorem eighthRoot_growth : Tendsto eighthRoot atTop atTop := by
+  refine tendsto_atTop.mpr fun n => ?_
+  filter_upwards [eventually_ge_atTop (n^8)] with p hp
+  have := (Nat.pow_lt_pow_iff_left (by decide : 8 ≠ 0)).mp
+    (hp.trans_lt (eighthRoot_bounds p).2)
+  omega
+
+/-- The power separating a label from every other label with the same
+marker is chosen above the eighth root. Nine choices suffice since
+their product exceeds p+1. -/
+private def Marked (p s : ℕ) : Prop :=
+  s%6=3 ∧ ∃ l ∈ markers, ∃ e : ℕ, 0 < e ∧ l^e ∣ s ∧ ¬ l^e ∣ p+1 ∧
+    ∀ j ∈ markers, j ≠ l → j ∣ hookNumerator s
+
+private theorem exists_marker_power {p : ℕ} (hp : 0 < p) :
+    ∃ l ∈ markers, ∃ e : ℕ, 0 < e ∧ eighthRoot p < l^e ∧
+      l^e ≤ 73*eighthRoot p ∧ ¬ l^e ∣ p+1 := by
+  let x := eighthRoot p
+  have hx : 0 < x := by
+    by_contra! hz
+    have := (eighthRoot_bounds p).2
+    rw [show eighthRoot p=0 by omega] at this
+    norm_num at this
+    omega
+  let e (l : ℕ) := Nat.log l x + 1
+  have hl (l : ℕ) (h : l ∈ markers) : x < l^e l :=
+    Nat.lt_pow_succ_log_self (marker_data.2 l h).1.one_lt _
+  have hex : ∃ l ∈ markers, ¬ l^e l ∣ p+1 := by
+    by_contra! h
+    have hd : (∏ l ∈ markers, l^e l) ∣ p+1 := by
+      refine Finset.prod_dvd_of_isRelPrime (fun i hi j hj hne => ?_) h
+      exact Nat.coprime_iff_isRelPrime.mp
+        ((((Nat.coprime_primes (marker_data.2 i hi).1 (marker_data.2 j hj).1).mpr hne).pow_left _).pow_right _)
+    have hle : (x+1)^9 ≤ p+1 := by
+      refine le_trans ?_ (Nat.le_of_dvd (Nat.succ_pos _) hd)
+      rw [← marker_data.1,← Finset.prod_const]
+      exact Finset.prod_le_prod' (fun i hi => hl i hi)
+    have hlt : p+1 ≤ (x+1)^8 := (eighthRoot_bounds p).2
+    exact (Nat.pow_lt_pow_right (by omega : 1 < x+1) (by decide : 8 < 9)).not_ge (hle.trans hlt)
+  obtain ⟨l,h,hnd⟩ := hex
+  refine ⟨l,h,e l,Nat.succ_pos _,hl l h,?_,hnd⟩
+  rw [show e l=Nat.log l x+1 by rfl,pow_succ',show eighthRoot p=x from rfl]
+  exact Nat.mul_le_mul (marker_data.2 l h).2.1 (Nat.pow_log_le_self _ hx.ne')
+
+private def markerScale : ℕ := 73*(6*∏ i ∈ markers, i)
+
+private theorem markerScale_pos : 0 < markerScale := by
+  have : 0 < ∏ i ∈ markers, i := Finset.prod_pos (fun i hi => (marker_data.2 i hi).1.pos)
+  unfold markerScale
+  positivity
+
+private theorem exists_marked_label (p : ℕ) (hp : 0 < p) :
+    ∃ s : ℕ, Marked p s ∧ eighthRoot p < s ∧ s ≤ markerScale*eighthRoot p := by
+  obtain ⟨l,hl,e,he,hx,hbound,hnd⟩ := exists_marker_power hp
+  let M := 6*∏ j ∈ markers.erase l, j
+  have hM : 0 < M := Nat.mul_pos (by decide) (Finset.prod_pos fun i hi =>
+    (marker_data.2 i (Finset.mem_of_mem_erase hi)).1.pos)
+  obtain ⟨hlp,_,hl6,_⟩ := marker_data.2 l hl
+  have hcop : (l^e).Coprime M := by
+    apply Nat.Coprime.pow_left
+    apply hl6.mul_right
+    exact Nat.coprime_prod_right_iff.mpr fun j hj =>
+      (Nat.coprime_primes hlp (marker_data.2 j (Finset.mem_of_mem_erase hj)).1).mpr
+        (Finset.ne_of_mem_erase hj).symm
+  let s := (Nat.chineseRemainder hcop 0 288931260598449).val
+  have hs : l^e ∣ s := Nat.modEq_zero_iff_dvd.mp (Nat.chineseRemainder hcop 0 288931260598449).property.1
+  have hm : s ≡ 288931260598449 [MOD M] := (Nat.chineseRemainder hcop 0 288931260598449).property.2
+  have h6 : s%6=3 := (hm.of_dvd (show 6 ∣ M from dvd_mul_right _ _)).trans
+    (by decide : 288931260598449 ≡ 3 [MOD 6])
+  refine ⟨s,⟨h6,l,hl,e,he,hs,hnd,?_⟩,hx.trans_le (Nat.le_of_dvd (by omega) hs),?_⟩
+  · intro j hj hjl
+    have hu : s ≡ 288931260598449 [MOD j] := hm.of_dvd
+      ((Finset.dvd_prod_of_mem id (Finset.mem_erase.mpr ⟨hjl,hj⟩)).trans (dvd_mul_left _ _))
+    have hv : hookNumerator s+4 ≡ hookNumerator 288931260598449+4 [MOD j] := by
+      rw [hookNumerator_eq (by omega),hookNumerator_eq (by decide)]
+      exact (((hu.mul_left 6).add_right 7).mul hu)
+    exact Nat.modEq_zero_iff_dvd.mp ((Nat.ModEq.add_right_cancel' 4 hv).trans
+      (Nat.modEq_zero_iff_dvd.mpr (marker_data.2 j hj).2.2.2))
+  · have hle : M ≤ 6*∏ i ∈ markers, i := Nat.mul_le_mul_left _
+      (Finset.prod_le_prod_of_subset_of_one_le (Finset.erase_subset l markers)
+        (fun _ _ => Nat.zero_le _) (fun i hi _ => (marker_data.2 i hi).1.pos))
+    have hlt : s < l^e*M := Nat.chineseRemainder_lt_mul _ _ _ (pow_ne_zero _ hlp.ne_zero) hM.ne'
+    exact (hlt.le.trans (Nat.mul_le_mul hbound hle)).trans (by unfold markerScale; exact le_of_eq (by ring))
+
+private theorem marker_blocks_width {s t p l w : ℕ} (hs : 1 ≤ s) (ht : 1 ≤ t)
+    (hls : l ∣ s) (hlt : l ∣ t) (hc : l.Coprime 4) (hnd : ¬ l ∣ p+1)
+    (hw : 3*s*w = hookNumerator s + hookNumerator t*p) : False := by
+  have hd : l ∣ hookNumerator s + hookNumerator t*p := hw ▸ (hls.mul_left 3).mul_right w
+  have hd' : l ∣ (hookNumerator s + hookNumerator t*p)+4*(p+1) := by
+    rw [show _ + 4*(p+1) = (hookNumerator s+4)+(hookNumerator t+4)*p by ring]
+    exact dvd_add (Nat.modEq_zero_iff_dvd.mp (hookNumerator_mod hs hls))
+      ((Nat.modEq_zero_iff_dvd.mp (hookNumerator_mod ht hlt)).mul_right _)
+  exact hnd (hc.dvd_of_dvd_mul_left ((Nat.dvd_add_right hd).mp hd'))
+
+private theorem marked_separation {s t p r w : ℕ} (hs : Marked p s) (ht : Marked r t)
+    (h₁ : 3*s*w = hookNumerator s + hookNumerator t*p)
+    (h₂ : 3*t*w = hookNumerator t + hookNumerator s*r) : False := by
+  obtain ⟨hs,l,hl,e,he,hls,hp,_⟩ := hs
+  obtain ⟨ht,j,hj,f,hf,hjt,hr,hother⟩ := ht
+  have hl4 : l.Coprime 4 :=
+    ((marker_data.2 l hl).2.2.1.of_dvd_right (by decide : 2 ∣ 6)).pow_right 2
+  by_cases heq : l=j
+  · subst j
+    rcases le_total e f with h|h
+    · exact marker_blocks_width (by omega) (by omega) hls
+        ((Nat.pow_dvd_pow _ h).trans hjt) (hl4.pow_left _) hp h₁
+    · exact marker_blocks_width (by omega) (by omega) hjt
+        ((Nat.pow_dvd_pow _ h).trans hls) (hl4.pow_left _) hr h₂
+  have hd := (dvd_pow_self l he.ne').trans hls
+  have hd' : l ∣ hookNumerator s + hookNumerator t*p := h₁ ▸ (hd.mul_left 3).mul_right w
+  have hdiv : l ∣ hookNumerator s := (Nat.dvd_add_left ((hother l hl heq).mul_right _)).mp hd'
+  exact (marker_data.2 l hl).1.ne_one (Nat.eq_one_of_dvd_coprimes
+    (hookNumerator_coprime hs) (hd.mul_left _) hdiv)
+
+private def markerBound (p : ℕ) : ℕ := 13*markerScale^2 * eighthRoot p ^ 2
+
+private theorem markerBound_mono : Monotone markerBound := by
+  intro x y h
+  exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (Nat.sqrt_le_sqrt
+    (Nat.sqrt_le_sqrt (Nat.sqrt_le_sqrt h))) 2)
+
+private theorem markerBound_growth : Tendsto markerBound atTop atTop := by
+  refine tendsto_atTop.mpr fun b => ?_
+  filter_upwards [tendsto_atTop.mp eighthRoot_growth (b+1)] with p hp
+  have := markerScale_pos
+  exact (show b ≤ eighthRoot p ^ 2 by nlinarith).trans (Nat.le_mul_of_pos_left _ (by positivity))
+
+private theorem markerBound_small : ∀ᶠ p in atTop, markerBound p ^ 3 + markerBound p < p := by
+  let c := 13*markerScale^2
+  have hc : 0 < c := by have := markerScale_pos; dsimp [c]; positivity
+  filter_upwards [tendsto_atTop.mp eighthRoot_growth (2*c^3+1)] with p hp
+  let x := eighthRoot p
+  have hx : 0 < x := Nat.zero_lt_of_lt hp
+  have hh : 2*c^3 < x^2 := by nlinarith [show 2*c^3+1 ≤ x from hp]
+  change (c*x^2)^3+c*x^2 < p
+  calc
+    _ ≤ 2*(c*x^2)^3 := by
+      have : c*x^2 ≤ (c*x^2)^3 := Nat.le_self_pow (by decide) _
+      omega
+    _ = 2*c^3*x^6 := by ring
+    _ < x^2*x^6 := Nat.mul_lt_mul_of_pos_right hh (by positivity)
+    _ = x^8 := by ring
+    _ ≤ p := (eighthRoot_bounds p).1
+
+private theorem marked_bounds {p s : ℕ} (hm : Marked p s) (hs : s ≤ markerScale*eighthRoot p) :
+    3*s ≤ markerBound p ∧ hookNumerator s ≤ markerBound p := by
+  have ht : 13*s^2 ≤ markerBound p := (Nat.mul_le_mul_left 13 (Nat.pow_le_pow_left hs 2)).trans
+    (by unfold markerBound; exact le_of_eq (by ring))
+  have h := hm.1
+  unfold hookNumerator
+  constructor <;> nlinarith [show 1 ≤ s by omega,Nat.sub_le (6*s^2+7*s) 4]
+
+private theorem HookFraction.exclude_critical {R : ResidueProfile} {p T C : ℕ}
+    (f : HookFraction R p) (hf : f.den ≤ T) (hg : f.num ≤ T) (hc : 4*C ≤ T)
+    (ht : T^3+T < p) : ¬ CriticalHookPrime R C p := by
+  rintro ⟨hp,_,d,hd,_,hs,h⟩
+  have hle : 2*(T*d) < p := by
+    apply (Nat.pow_lt_pow_iff_left (by decide : 2 ≠ 0)).mp
+    calc
+      _ = T^2*4*d^2 := by ring
+      _ ≤ T^2*4*(C*p) := Nat.mul_le_mul_left _ hs
+      _ = T^2*(4*C)*p := by ring
+      _ ≤ T^2*T*p := Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ hc)
+      _ < p^2 := by
+        rw [← pow_succ,show 2+1=3 by decide,pow_two p]
+        exact Nat.mul_lt_mul_of_pos_right (by omega) hp.pos
+  rcases h with h|h
+  · have hh : 2*R.value p ≡ d+1 [MOD p] := by
+      apply Int.natCast_modEq_iff.mp
+      push_cast
+      exact h
+    have he := (hh.symm.mul_left f.den).trans f.residue
+    rw [Nat.mul_succ] at he
+    obtain ⟨a,ha,h₁⟩ := f.multiplier (Nat.ModEq.add_right_cancel' _ he) (by omega)
+    have := Nat.mul_le_mul_right d hf
+    have := Nat.le_mul_of_pos_left p ha
+    omega
+  · have hh : 2*d*R.value p + 1 ≡ d [MOD p] := by
+      apply Int.natCast_modEq_iff.mp
+      push_cast
+      have he := Int.ModEq.add_right 1 h
+      rw [sub_add_cancel] at he
+      push_cast at he
+      exact he
+    have he : f.num*d+f.den ≡ 0 [MOD p] := by
+      apply Nat.ModEq.add_right_cancel' (f.den*d)
+      calc
+        _ = (f.num+f.den)*d+f.den := by ring
+        _ ≡ f.den*(2*R.value p)*d+f.den [MOD p] :=
+          (f.residue.symm.mul_right _).add_right _
+        _ = f.den*(2*d*R.value p+1) := by ring
+        _ ≡ 0+f.den*d [MOD p] := by rw [zero_add]; exact hh.mul_left _
+    have hdv := Nat.le_of_dvd (by have := f.den_gt; omega) (Nat.modEq_zero_iff_dvd.mp he)
+    have := Nat.mul_le_mul_right d hg
+    have := Nat.le_mul_of_pos_right T hd
+    omega
+
+private theorem marked_fraction_avoids {R : ResidueProfile} {s p T a : ℕ} {z : ℤ}
+    (hs : 1 ≤ s) (ha : 0 < a) (hz : z.natAbs < s)
+    (hsize : 2*(a+z.natAbs) ≤ T) (hT : T^3+T < p)
+    (hd : 3*s ≤ T) (hn : hookNumerator s ≤ T)
+    (hr : 3*s*(2*R.value p) ≡ hookNumerator s + 3*s [MOD p]) : ¬ R.agreesAt a z p := by
+  intro h
+  have hcon : ((a:ℤ)*(hookNumerator s+3*(s:ℤ))) ≡ z*(6*(s:ℤ)) [ZMOD p] := by
+    have hw := (Int.natCast_modEq_iff.mpr hr.symm).mul_left (a:ℤ)
+    push_cast at hw
+    exact hw.trans (by
+      rw [show (a:ℤ)*(3*s*(2*R.value p))=a*(R.value p:ℤ)*(6*s) by ring]
+      exact Int.ModEq.mul_right _ h)
+  have hz' : -(z.natAbs:ℤ) ≤ z ∧ z ≤ (z.natAbs:ℤ) := by
+    rw [Int.natCast_natAbs]
+    exact ⟨neg_abs_le z,le_abs_self z⟩
+  have hu : 0 < (a:ℤ)*(hookNumerator s+3*(s:ℤ)) - z*(6*(s:ℤ)) := by
+    have h₁ : (hookNumerator s:ℤ)+4=(6*(s:ℤ)+7)*s := by exact_mod_cast hookNumerator_eq hs
+    have h₂ : 1 ≤ (a:ℤ) := by omega
+    have h₃ : z < (s:ℤ) := by omega
+    have h₄ : 0 ≤ (hookNumerator s:ℤ)+3*s := by positivity
+    nlinarith [mul_le_mul_of_nonneg_right h₂ h₄]
+  have hl : (a:ℤ)*(hookNumerator s+3*(s:ℤ)) - z*(6*(s:ℤ)) < p := by
+    have h₁ : (a:ℤ)*(hookNumerator s+3*(s:ℤ)) ≤ a*(2*(T:ℤ)) :=
+      mul_le_mul_of_nonneg_left (by omega) (by positivity)
+    have h₂ : -z*(6*(s:ℤ)) ≤ z.natAbs*(2*(T:ℤ)) :=
+      (mul_le_mul_of_nonneg_right (by omega : -z ≤ (z.natAbs:ℤ)) (by positivity)).trans
+        (mul_le_mul_of_nonneg_left (by omega) (by positivity))
+    have h₃ : (2*((a:ℤ)+z.natAbs))*T ≤ (T:ℤ)*T := mul_le_mul_of_nonneg_right
+      (by omega) (by positivity)
+    have h₄ : (T:ℤ)*T < p := by
+      exact_mod_cast (show T*T < p by
+        rw [← pow_two]
+        exact (Nat.pow_le_pow_right (by omega : 0 < T) (by decide : 2 ≤ 3)).trans_lt (by omega))
+    linarith
+  have hv := Int.emod_eq_zero_of_dvd (Int.modEq_iff_dvd.mp hcon.symm)
+  rw [Int.emod_eq_of_lt hu.le hl] at hv
+  omega
+
+private theorem quadratic_of_marked {n s p : ℕ} (hp : p.Prime) (h3 : 3 < p) (hs : 1 ≤ s)
+    (he : 3*s*(2*n) ≡ hookNumerator s + 3*s [MOD p]) :
+    3*(3*s)*n+6 ≡ (3*s)*(3*s+5) [MOD p] := by
+  have hcop : p.Coprime 2 := (Nat.coprime_primes hp Nat.prime_two).mpr (by omega)
+  apply Nat.ModEq.cancel_left_of_coprime hcop
+  calc
+    _ = 3*(3*s*(2*n))+12 := by ring
+    _ ≡ 3*(hookNumerator s+3*s)+12 [MOD p] := (he.mul_left _).add_right _
+    _ = 2*(3*s*(3*s+5)) := by nlinarith only [hookNumerator_eq (by omega : 1 ≤ s)]
+
+/-- A sequence can have unbounded rank-three multiplicity even when no
+fixed rational supplies the residues and neither ordinary hook coordinate
+can supply the labels. Only stabilization at individual primes is used. -/
+theorem tendsto_rank_three_of_eventual_prime_digits {ι : Type*} {l : Filter ι}
+    (R : ResidueProfile) {n : ι → ℕ} (hn : Tendsto n l atTop)
+    (hr : ∀ p : ℕ, p.Prime → ∀ᶠ i in l, n i % p = R.value p)
+    (hq : ∀ᶠ p : ℕ in atTop, p.Prime →
+      ∃ s : ℕ, 3 ≤ s ∧ s%2=1 ∧ 3*s < p ∧ (3*s)^2 ≤ p ∧
+        3*(3*s)*R.value p+6 ≡ (3*s)*(3*s+5) [MOD p]) :
+    Tendsto (fun i => Set.ncard {μ : YoungDiagram | subdiagramCount μ=n i ∧
+      durfeeRank μ=3 ∧ μ.rowLen 2=3}) l atTop := by
+  obtain ⟨N,hN⟩ := eventually_atTop.1 hq
+  apply tendsto_rank_three_of_eventual_quadratic_primes hn (by decide : 0 < 1)
+    {p : ℕ | p.Prime ∧ N ≤ p}
+  · intro hs
+    apply not_summable_one_div_on_primes
+    apply hs.congr_cofinite
+    rw [Nat.cofinite_eq_atTop]
+    filter_upwards [eventually_ge_atTop N] with p hp
+    simp [Set.indicator_apply,hp,one_div]
+  intro p hp
+  have hpr := hp.1
+  obtain ⟨s,hs,ho,hd,hb,hc⟩ := hN p hp.2 hpr
+  filter_upwards [hr p hpr] with i hi
+  have hm : n i ≡ R.value p [MOD p] := hi.trans (Nat.mod_eq_of_lt (R.value_lt _ hpr.pos)).symm
+  exact ⟨hpr,by omega,3*s,by omega,hd,by simpa using hb,Or.inr ⟨s,hs,ho,rfl⟩,
+    ((hm.mul_left _).add_right _).trans hc⟩
+
+private theorem marked_prime_digit {p s T : ℕ} (hp : p.Prime) (h3 : 3 < p)
+    (hm : Marked p s) (hd : 3*s ≤ T) (ht : T^3+T < p) :
+    ∃ v : ℕ, v < p ∧ 3*s*(2*v) ≡ hookNumerator s + 3*s [MOD p] := by
+  have h := hm.1
+  have hc : (3*s*2).Coprime p :=
+    (hp.coprime_iff_not_dvd.mpr fun hdiv => (hp.dvd_mul.mp hdiv).elim
+      (fun d => (show 3*s < p by omega).not_ge (Nat.le_of_dvd (by omega) d))
+      (fun d => (show 2 < p by omega).not_ge (Nat.le_of_dvd (by decide) d))).symm
+  obtain ⟨v,hv⟩ := exists_linear_modEq 0 _ (hookNumerator s + 3*s) p hp.pos hc
+  refine ⟨v%p,Nat.mod_lt _ hp.pos,?_⟩
+  rw [zero_add,mul_comm v] at hv
+  rw [← mul_assoc]
+  exact ((Nat.mod_modEq _ _).mul_left _).trans hv
+
+/-- There is a compatible profile with the following simultaneous properties.
+Every sufficiently large prime admits a quadratic column label. Every fixed
+rational agrees at only finitely many moduli. Both ordinary hook coordinates
+eventually exceed every fixed multiple of the square root of the prime.
+No ordinary hook matches at a large prime or semiprime period, even a square. -/
+theorem exists_quadratic_profile_without_short_hook_periods :
+    ∃ R : ResidueProfile,
+      (∀ᶠ p : ℕ in atTop, p.Prime →
+        ∃ s : ℕ, 3 ≤ s ∧ s%2=1 ∧ 3*s < p ∧ (3*s)^2 ≤ p ∧
+          3*(3*s)*R.value p+6 ≡ (3*s)*(3*s+5) [MOD p]) ∧
+      (∀ (a : ℕ) (z : ℤ), 0 < a → {m : ℕ | 0 < m ∧ R.agreesAt a z m}.Finite) ∧
+      (∀ C : ℕ, ∀ᶠ p : ℕ in atTop, ¬ CriticalHookPrime R C p) ∧
+      (∀ᶠ p : ℕ in atTop, p.Prime → ∀ r : ℕ, r ≤ p → (r=1 ∨ r.Prime) →
+        ∀ w h : ℕ, ∀ hw : 1 ≤ w, subdiagramCount (hookDiagram w h hw)=p*r →
+          ¬ profileMatches R (hookDiagram w h hw)) := by
+  classical
+  obtain ⟨L,hL⟩ := eventually_atTop.mp markerBound_small
+  let B := max 3 L
+  have hB (p : ℕ) (h : B < p) : markerBound p ^ 3 + markerBound p < p :=
+    hL p ((le_max_right _ _).trans h.le)
+  have h3 (p : ℕ) (h : B < p) : 3 < p := (le_max_left _ _).trans_lt h
+  have hex (p : ℕ) : ∃ s v : ℕ, p.Prime → v < p ∧ (B < p →
+      Marked p s ∧ eighthRoot p < s ∧ 3*s ≤ markerBound p ∧ hookNumerator s ≤ markerBound p ∧
+      3*s*(2*v) ≡ hookNumerator s+3*s [MOD p]) := by
+    by_cases hh : p.Prime ∧ B < p
+    · obtain ⟨s,hm,hx,hk⟩ := exists_marked_label p hh.1.pos
+      obtain ⟨hd,hn⟩ := marked_bounds hm hk
+      obtain ⟨v,hv,he⟩ := marked_prime_digit hh.1 (h3 p hh.2) hm hd (hB p hh.2)
+      exact ⟨s,v,fun _ => ⟨hv,fun _ => ⟨hm,hx,hd,hn,he⟩⟩⟩
+    exact ⟨0,0,fun hp => ⟨hp.pos,fun h => (hh ⟨hp,h⟩).elim⟩⟩
+  choose s v hv using hex
+  obtain ⟨R,hR⟩ := exists_sparse_extension_at_primes (fun _ => 1) v
+    (fun p hp => by simpa using (hv p hp).1)
+  have H (p : ℕ) (hp : p.Prime) (hb : B < p) : Marked p (s p) ∧ eighthRoot p < s p ∧
+      3*s p ≤ markerBound p ∧ hookNumerator (s p) ≤ markerBound p ∧
+      3*s p*(2*R.value p) ≡ hookNumerator (s p)+3*s p [MOD p] := by
+    rw [show R.value p=v p by simpa using (hR p hp).1]
+    exact (hv p hp).2 hb
+  let F (p : ℕ) (hp : p.Prime) (hb : B < p) : HookFraction R p :=
+    { den := 3*s p
+      num := hookNumerator (s p)
+      den_gt := by have := (H p hp hb).1.1; omega
+      num_pos := by have := (H p hp hb).1.1; unfold hookNumerator; omega
+      cop := hookNumerator_coprime (H p hp hb).1.1
+      residue := (H p hp hb).2.2.2.2 }
+  have hf (p : ℕ) (hp : p.Prime) (hb : B < p) :
+      (F p hp hb).den ≤ markerBound p ∧ (F p hp hb).num ≤ markerBound p :=
+    ⟨(H p hp hb).2.2.1,(H p hp hb).2.2.2.1⟩
+  refine ⟨R,?_,?_,?_,?_⟩
+  · filter_upwards [eventually_gt_atTop B] with p hb hp
+    obtain ⟨hm,_,hd,_,he⟩ := H p hp hb
+    have ht := hB p hb
+    have hs := hm.1
+    have hlt : 3*s p < p := by omega
+    have hs2 : (3*s p)^2 ≤ p := (Nat.pow_le_pow_left hd _).trans
+      ((Nat.pow_le_pow_right (by omega : 0 < markerBound p) (by decide : 2 ≤ 3)).trans (by omega))
+    exact ⟨s p,by omega,by omega,hlt,hs2,quadratic_of_marked hp (h3 p hb) (by omega) he⟩
+  · intro a z ha
+    obtain ⟨N,hN⟩ := eventually_atTop.mp
+      ((tendsto_atTop.mp eighthRoot_growth z.natAbs).and
+        (tendsto_atTop.mp markerBound_growth (2*(a+z.natAbs))))
+    refine finite_agreement_of_prime_avoidance R a (max B N) z ?_
+      (fun p hp => (hR p hp).2.2 a z ha)
+    intro p hp hl
+    have hb := (le_max_left B N).trans_lt hl
+    obtain ⟨_,hx,hd,hn,he⟩ := H p hp hb
+    obtain ⟨hz,hsize⟩ := hN p ((le_max_right _ _).trans hl.le)
+    exact marked_fraction_avoids (by omega) ha (hz.trans_lt hx) hsize (hB p hb) hd hn he
+  · intro C
+    filter_upwards [eventually_gt_atTop B,tendsto_atTop.mp markerBound_growth (4*C)] with p hb hc
+    intro h
+    exact (F p h.1 hb).exclude_critical (hf p h.1 hb).1 (hf p h.1 hb).2 hc (hB p hb) h
+  · filter_upwards [eventually_gt_atTop B,tendsto_atTop.mp markerBound_growth B] with p hb hT
+    intro hp r hrp hr w h hw he
+    exact no_hook_of_separated_fractions R B markerBound markerBound_mono hB F hf
+      (fun x hx hxb y hy hyb _ => marked_separation (H x hx hxb).1 (H y hy hyb).1)
+      hp hb hT hr hrp hw he
+
+/-- The factorial representatives give actual unbounded integer inputs.
+Along them the exact rank-three count grows, although the limiting residues
+exclude large prime and semiprime hook periods and avoid all fixed fractions. -/
+theorem exists_rank_three_growth_beyond_short_hooks :
+    ∃ (R : ResidueProfile) (n : ℕ → ℕ), Tendsto n atTop atTop ∧
+      (∀ m : ℕ, 0 < m → ∀ᶠ i in atTop, n i % m = R.value m) ∧
+      (∀ (a : ℕ) (z : ℤ), 0 < a → {m : ℕ | 0 < m ∧ R.agreesAt a z m}.Finite) ∧
+      (∀ C : ℕ, ∀ᶠ p : ℕ in atTop, ¬ CriticalHookPrime R C p) ∧
+      (∀ᶠ p : ℕ in atTop, p.Prime → ∀ r : ℕ, r ≤ p → (r=1 ∨ r.Prime) →
+        ∀ w h : ℕ, ∀ hw : 1 ≤ w, subdiagramCount (hookDiagram w h hw)=p*r →
+          ¬ profileMatches R (hookDiagram w h hw)) ∧
+      Tendsto (fun i => Set.ncard {μ : YoungDiagram | subdiagramCount μ=n i ∧
+        durfeeRank μ=3 ∧ μ.rowLen 2=3}) atTop atTop := by
+  obtain ⟨R,hq,ha,hc,hp⟩ := exists_quadratic_profile_without_short_hook_periods
+  let n (i : ℕ) := i.factorial + R.value i.factorial
+  have hn : Tendsto n atTop atTop := by
+    refine tendsto_atTop.mpr fun b => ?_
+    filter_upwards [eventually_ge_atTop b] with i hi
+    exact (hi.trans (Nat.self_le_factorial _)).trans (Nat.le_add_right _ _)
+  have hr (m : ℕ) (hm : 0 < m) : ∀ᶠ i in atTop, n i % m = R.value m := by
+    filter_upwards [eventually_ge_atTop m] with i hi
+    have hd := Nat.dvd_factorial hm hi
+    dsimp only [n]
+    rw [Nat.add_mod,Nat.mod_eq_zero_of_dvd hd,zero_add,Nat.mod_mod]
+    exact R.compatible (Nat.factorial_pos i) hm hd
+  exact ⟨R,n,hn,hr,ha,hc,hp,tendsto_rank_three_of_eventual_prime_digits R hn
+    (fun p h => hr p h.pos) hq⟩
+
+end MarkedQuadraticLabels
+
 end A116473FirstRow
