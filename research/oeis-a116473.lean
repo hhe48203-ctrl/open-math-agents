@@ -31724,4 +31724,306 @@ theorem joint_hook_capacity_of_finite_matches (R : ResidueProfile)
 
 end JointHookCapacity
 
+section PrimeProgressionSieve
+
+private theorem siftDensity_totient (D : ℕ) :
+    (D.totient:ℝ) = (D:ℝ)*siftDensity D.primeFactors := by
+  have h := congrArg (fun q : ℚ => (q : ℝ)) (Nat.totient_eq_mul_prod_factors D)
+  push_cast at h
+  exact h
+
+private theorem siftDensity_anti {P Q : Finset ℕ} (hp : ∀ p ∈ Q, p.Prime) (h : P ⊆ Q) :
+    siftDensity Q ≤ siftDensity P := by
+  rw [show siftDensity Q=siftDensity (Q \ P)*siftDensity P from (Finset.prod_sdiff h).symm]
+  apply mul_le_of_le_one_left (siftDensity_pos (fun p hm => hp p (h hm))).le
+  refine Finset.prod_le_one (fun p hm => ?_) (fun p _ => sub_le_self _ (by positivity))
+  exact sub_nonneg.mpr <| inv_le_one_of_one_le₀
+    (by exact_mod_cast (hp p (Finset.mem_sdiff.mp hm).1).pos)
+
+private theorem progression_mean_bound (D j : ℕ) :
+    (sieveMean (primesThrough (2^j) \ D.primeFactors) {0})^3 * ((j:ℝ)+1) * D.totient ≤
+      2*(D:ℝ) := by
+  let U := primesThrough (2^j)
+  let P := U \ D.primeFactors
+  have hp (p : ℕ) (hm : p ∈ P) := (primesThrough_mem.mp (Finset.mem_sdiff.mp hm).1).1
+  have hprod : (sieveMean P {0})^3 ≤ siftDensity P := by
+    rw [sieveMean,← Finset.prod_pow,Finset.card_singleton,Nat.cast_one]
+    apply Finset.prod_le_prod
+    · intro p hm
+      have h : (1:ℝ)/p ≤ 1 := (div_le_one (by exact_mod_cast (hp p hm).pos)).mpr
+        (by exact_mod_cast (hp p hm).pos)
+      exact pow_nonneg (by linarith) _
+    intro p hm
+    have h : (p:ℝ)⁻¹ ≤ 1/2 := by
+      rw [one_div]
+      exact inv_anti₀ (by norm_num) (by exact_mod_cast (hp p hm).two_le)
+    rw [one_div]
+    have h0 : 0 ≤ (p:ℝ)⁻¹ := by positivity
+    nlinarith only [mul_le_mul_of_nonneg_left h h0,pow_nonneg h0 3,h0]
+  have hs : siftDensity P * siftDensity D.primeFactors ≤ siftDensity U := by
+    have hd : Disjoint P D.primeFactors := Finset.sdiff_disjoint
+    rw [show siftDensity P*siftDensity D.primeFactors = siftDensity (P ∪ D.primeFactors) from
+      (Finset.prod_union hd).symm]
+    apply siftDensity_anti
+    · intro p hm
+      rcases Finset.mem_union.mp hm with he|he
+      · exact hp p he
+      · exact Nat.prime_of_mem_primeFactors he
+    · exact fun p hm => Finset.mem_union.mpr <| or_iff_not_imp_right.mpr fun h =>
+        Finset.mem_sdiff.mpr ⟨hm,h⟩
+  have hb := (mul_le_mul_of_nonneg_right hprod
+    (siftDensity_pos (fun p hm => Nat.prime_of_mem_primeFactors hm)).le).trans hs
+  have hh := (mul_le_mul_of_nonneg_right hb (by positivity : 0 ≤ (j:ℝ)+1)).trans
+    (siftDensity_dyadic j)
+  rw [siftDensity_totient]
+  change (sieveMean P {0})^3*_ * _ ≤ _
+  exact le_trans (le_of_eq (by ring)) (mul_le_mul_of_nonneg_right hh (Nat.cast_nonneg D))
+
+private theorem progression_error_bound {D X j : ℕ} (hD : 0 < D)
+    (hX : D * 2^(2*(j+1)^2) ≤ X) (P : Finset ℕ) (hP : P ⊆ Finset.Icc 1 (2^j)) :
+    sieveBudget X D (2^j) (2*(j+1))*sieveLoss P {0}*((j:ℝ)+1)*D ≤ 2*X := by
+  let k := 2*(j+1)
+  have hd : 0 < (D:ℝ) := by positivity
+  have ht : ((2:ℝ)^j)^k ≤ (X:ℝ)/D/2^k := by
+    rw [le_div_iff₀ (by positivity),le_div_iff₀ hd,← pow_mul,← pow_add,
+      show j*k+k=2*(j+1)^2 by dsimp only [k]; ring,mul_comm]
+    exact_mod_cast hX
+  have hb : sieveBudget X D (2^j) k ≤ 2*((X:ℝ)/D/2^k) := by
+    rw [sieveBudget,Nat.cast_pow,Nat.cast_ofNat]
+    linarith only [ht]
+  have h1 : (2:ℝ)^j+1 ≤ 2^(j+1) := by
+    rw [pow_succ]
+    linarith [one_le_pow₀ (by norm_num : (1:ℝ) ≤ 2) (n := j)]
+  have h2 : (j:ℝ)+1 ≤ 2^(j+1) := by
+    exact_mod_cast (Nat.le_of_lt (Nat.lt_two_pow_self (n := j+1)))
+  have hg : sieveLoss P {0}*((j:ℝ)+1) ≤ 2^k := by
+    have hh := sieveLoss_le {0} hP
+    rw [Finset.card_singleton,pow_one,Nat.cast_pow,Nat.cast_ofNat] at hh
+    apply le_trans (mul_le_mul (hh.trans h1) h2 (by positivity) (by positivity))
+    rw [← pow_add,show j+1+(j+1)=k by dsimp only [k]; omega]
+  rw [mul_assoc (sieveBudget _ _ _ _) (sieveLoss _ _)]
+  have hpos : 0 ≤ sieveLoss P {0} := zero_le_one.trans (sieveLoss_one_le P _)
+  apply (mul_le_mul_of_nonneg_right (mul_le_mul hb hg (by positivity) (by positivity)) hd.le).trans
+  rw [mul_assoc (2:ℝ) _ (2^k),div_mul_cancel₀ _ (by positivity),mul_assoc,
+    div_mul_cancel₀ _ hd.ne']
+
+/-- A uniform upper bound for primes in one progression, effective when
+X/D is large. Keeping the exact factor φ(D) permits cancellation against
+the simultaneous product bound for units modulo D. -/
+theorem prime_progression_count_bound {D X j K : ℕ} (hD : 0 < D)
+    (hX : D * 2^(2*(j+1)^2) ≤ X) (hK : K^3 ≤ j+1)
+    (u : ℕ) (P : Finset ℕ) (hp : ∀ p ∈ P, p.Prime ∧ 2^j < p ∧ p < X ∧ p ≡ u [MOD D]) :
+    P.card * K * D.totient ≤ 4*X := by
+  let S := primesThrough (2^j) \ D.primeFactors
+  have hs (p : ℕ) (hm : p ∈ S) := primesThrough_mem.mp (Finset.mem_sdiff.mp hm).1
+  have hP (p : ℕ) (hm : p ∈ S) :
+      p.Prime ∧ p ≤ 2^j ∧ ({0} : Finset ℕ).card ≤ p ∧ ∀ x ∈ ({0} : Finset ℕ), x < p := by
+    have h := hs p hm
+    exact ⟨h.1,h.2,by rw [Finset.card_singleton]; exact h.1.pos,by simpa using h.1.pos⟩
+  have hc (p : ℕ) (hm : p ∈ S) : D.Coprime p :=
+    ((hs p hm).1.coprime_iff_not_dvd.mpr fun h =>
+      (Finset.mem_sdiff.mp hm).2 (Nat.mem_primeFactors.mpr ⟨(hs p hm).1,h,hD.ne'⟩)).symm
+  have hsub : S ⊆ Finset.Icc 1 (2^j) := fun p h =>
+    Finset.mem_Icc.mpr ⟨(hs p h).1.pos,(hs p h).2⟩
+  have hw : (P.card:ℝ) ≤ sieveSum 0 X S {0} D u := by
+    let f (n : ℕ) := if n ≡ u [MOD D] then sieveWeight S {0} n else 0
+    have hi : P ⊆ Finset.Ico 0 (0+X) := fun p hm =>
+      Finset.mem_Ico.mpr ⟨Nat.zero_le _,by simpa using (hp p hm).2.2.1⟩
+    have hz (p : ℕ) (hm : p ∈ P) : f p=1 := by
+      rw [show f p = sieveWeight S {0} p from if_pos (hp p hm).2.2.2]
+      refine Finset.prod_eq_one fun q hq => if_neg ?_
+      rw [Finset.mem_singleton,← Nat.dvd_iff_mod_eq_zero]
+      exact (hs q hq).1.coprime_iff_not_dvd.mp ((Nat.coprime_primes (hs q hq).1
+        (hp p hm).1).mpr ((hs q hq).2.trans_lt (hp p hm).2.1).ne)
+    calc
+      _ = ∑ p ∈ P, f p := by rw [Finset.sum_congr rfl hz]; simp
+      _ ≤ ∑ p ∈ Finset.Ico 0 (0+X), f p := by
+        apply Finset.sum_le_sum_of_subset_of_nonneg hi
+        intro p _ _
+        dsimp only [f]
+        split
+        · exact (sieveWeight_bounds _ _ _).1
+        · exact le_rfl
+  let m := sieveMean S {0}
+  have hm : 0 ≤ m := (sieveMean_bounds S {0} (fun p h => (hP p h).2.2.1)).1
+  have ht : 0 < (D.totient:ℝ) := by exact_mod_cast Nat.totient_pos.mpr hD
+  have htd : (D.totient:ℝ) ≤ D := by exact_mod_cast Nat.totient_le _
+  have hK' : (K:ℝ)^3 ≤ (j:ℝ)+1 := by exact_mod_cast hK
+  have hs1 : m*K*D.totient ≤ 2*(D:ℝ) := by
+    apply (pow_le_pow_iff_left₀ (by positivity) (by positivity) (by decide : 3 ≠ 0)).mp
+    have hh : m^3*((j:ℝ)+1)*D.totient ≤ 2*D := progression_mean_bound D j
+    calc
+      _ = m^3*(K:ℝ)^3*D.totient*(D.totient:ℝ)^2 := by ring
+      _ ≤ (2*D:ℝ)*(D:ℝ)^2 := mul_le_mul
+        ((mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hK' (by positivity)) ht.le).trans hh)
+        (pow_le_pow_left₀ ht.le htd 2) (by positivity) (by positivity)
+      _ ≤ _ := by nlinarith only [pow_nonneg (Nat.cast_nonneg (α := ℝ) D) 3]
+  let E := sieveBudget X D (2^j) (2*(j+1))*sieveLoss S {0}
+  have he : E*K*D.totient ≤ 2*X := by
+    have hK1 : (K:ℝ) ≤ (j:ℝ)+1 := by exact_mod_cast (Nat.le_self_pow (by decide : 3 ≠ 0) K).trans hK
+    have he0 : 0 ≤ E := mul_nonneg (by unfold sieveBudget; positivity)
+      (zero_le_one.trans (sieveLoss_one_le S _))
+    exact (mul_le_mul (mul_le_mul_of_nonneg_left hK1 he0) htd ht.le (by positivity)).trans
+      (progression_error_bound hD hX S hsub)
+  have hs2 : (P.card:ℝ) ≤ (X:ℝ)/D*m+E := by
+    have hh := (abs_le.mp (sieve_discrepancy 0 X _ (one_le_pow₀ (by decide : 1 ≤ (2:ℕ)))
+      _ _ hP D u (2*(j+1)) hD hc)).2
+    exact hw.trans (by rw [add_comm]; exact sub_le_iff_le_add.mp hh)
+  have hs3 : (X:ℝ)/D*m*K*D.totient ≤ 2*X := by
+    calc
+      _ = (X:ℝ)/D*(m*K*D.totient) := by ring
+      _ ≤ (X:ℝ)/D*(2*D) := mul_le_mul_of_nonneg_left hs1 (by positivity)
+      _ = _ := by field_simp
+  have hh := mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right hs2 (Nat.cast_nonneg K)) ht.le
+  rw [add_mul,add_mul] at hh
+  exact_mod_cast (show (P.card:ℝ)*K*D.totient ≤ 4*X by linarith only [hh,he,hs3])
+
+private theorem combine_progression_capacity {N F M K X : ℕ}
+    (hK : 0 < K) (hF : F^2 ≤ X) (hm : M * K^8 * F ≤ 4*X)
+    (hb : (N-(K^2+1)^3*M)*K^2 ≤ 2*F) :
+    N*K^2*F ≤ 34*X := by
+  have hs : (K^2+1)^3*M*K^2*F ≤ 32*X := by
+    have hh : K^2+1 ≤ 2*K^2 := by have : 0 < K^2 := Nat.pow_pos hK; omega
+    calc
+      _ ≤ (2*K^2)^3*M*K^2*F := Nat.mul_le_mul_right _
+        (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hh 3)))
+      _ = 8*(M*K^8*F) := by ring
+      _ ≤ _ := by omega
+  have ht := Nat.mul_le_mul_right F hb
+  have hn := Nat.mul_le_mul_right F (Nat.mul_le_mul_right (K^2)
+    (show N ≤ N-(K^2+1)^3*M+(K^2+1)^3*M by omega))
+  rw [Nat.add_mul,Nat.add_mul] at hn
+  rw [mul_assoc 2 F F,← pow_two] at ht
+  omega
+
+/-- Sieve individual progressions and combine the two group bounds.
+The totient factors cancel, leaving a square root of the interval length
+and both a logarithmic saving and a factor for each eligible prime. -/
+theorem prime_product_free_square_bound {D X K L : ℕ} (hD : 0 < D) (hK : 0 < K) (hL : 0 < L)
+    (hdepth : 2^(2*(K^24+1)^2) ≤ D) (hX : D^2 ≤ X) (W : ℕ → ℕ)
+    (hW : ∀ p : ℕ, p.Prime → W p ≤ 1 ∨ ∃ q : ℕ, q.Prime ∧ q ∣ L ∧ q ∣ p-1 ∧ W p ^ 8 ≤ q)
+    (P : Finset ℕ) (hp : ∀ p ∈ P, p.Prime ∧ D < p ∧ p < X)
+    (hno : ∀ Q ⊆ P, Q.Nonempty → ¬ ((∏ p ∈ Q, p) ≡ 1 [MOD D])) :
+    (P.card*K*(∏ p ∈ D.primeFactors, W p))^2 ≤ 34*(8*L+3)*X := by
+  have hc (p : ℕ) (h : p ∈ P) : p.Coprime D :=
+    (hp p h).1.coprime_iff_not_dvd.mpr (fun he => (hp p h).2.1.not_ge (Nat.le_of_dvd hD he))
+  have hlow : 2^(K^24) ≤ D := by
+    apply le_trans _ hdepth
+    apply Nat.pow_le_pow_right (by decide)
+    have ht := Nat.le_self_pow (by decide : 2 ≠ 0) (K^24+1)
+    omega
+  have hsize : D*2^(2*(K^24+1)^2) ≤ X :=
+    (Nat.mul_le_mul_left D hdepth).trans (by simpa only [pow_two] using hX)
+  let A (u : ℕ) := P.filter fun p => p ≡ u [MOD D]
+  let M := P.sup fun u => (A u).card
+  have hm (u : ℕ) : (A u).card ≤ M := by
+    by_cases h : (A u).Nonempty
+    · obtain ⟨p,hp⟩ := h
+      obtain ⟨hm',he⟩ := Finset.mem_filter.mp hp
+      have heq : A u=A p := by
+        ext x
+        simp only [A,Finset.mem_filter]
+        exact and_congr_right fun _ => ⟨fun h => h.trans he.symm,fun h => h.trans he⟩
+      rw [heq]
+      exact Finset.le_sup (f := fun v => (A v).card) hm'
+    · simp [Finset.not_nonempty_iff_eq_empty.mp h]
+  have hbound : M*K^8*D.totient ≤ 4*X := by
+    by_cases h : P.Nonempty
+    · obtain ⟨u,_,he⟩ := Finset.exists_mem_eq_sup P h (fun u => (A u).card)
+      rw [show M=(A u).card from he]
+      apply prime_progression_count_bound (j := K^24) hD hsize
+        (by rw [← pow_mul]; exact Nat.le_succ _) u
+      intro p h
+      obtain ⟨hP,heq⟩ := Finset.mem_filter.mp h
+      exact ⟨(hp p hP).1,hlow.trans_lt (hp p hP).2.1,(hp p hP).2.2,heq⟩
+    · simp [M,Finset.not_nonempty_iff_eq_empty.mp h]
+  have hb := multiplicity_bound_of_no_unit_product hD P hc hno (K^2+1) M hm
+  rw [Nat.add_sub_cancel] at hb
+  have hh := combine_progression_capacity hK
+    ((Nat.pow_le_pow_left (Nat.totient_le D) 2).trans hX) hbound hb
+  have hv (p : ℕ) (h : p.Prime) : (W p)^2 ≤ 1 ∨
+      ∃ q : ℕ, q.Prime ∧ q ∣ L ∧ q ∣ p-1 ∧ (W p ^ 2) ^ 4 ≤ q := by
+    rcases hW p h with ht|⟨q,h1,h2,h3,h4⟩
+    · exact Or.inl (by simpa using Nat.pow_le_pow_left ht 2)
+    · exact Or.inr ⟨q,h1,h2,h3,by rw [← pow_mul]; exact h4⟩
+  have hu := bound_of_no_unit_product hD hL (fun p => W p ^ 2) hv P hc hno
+  rw [Finset.prod_pow] at hu
+  apply Nat.le_of_mul_le_mul_right _ (Nat.totient_pos.mpr hD)
+  calc
+    _ = P.card*K^2*D.totient * (P.card*(∏ p ∈ D.primeFactors, W p)^2) := by ring
+    _ ≤ 34*X*((8*L+3)*D.totient) := Nat.mul_le_mul hh hu
+    _ = _ := by ring
+
+private theorem prime_scale_bounds {D C p : ℕ} (hD : 0 < D) (hC : 0 < C) (hp : D^2 ≤ C*p) :
+    let t := Nat.log 4 (C*p/D^2)
+    (D*2^t)^2 ≤ C*p ∧ p < (D*2^(t+1))^2 := by
+  let t := Nat.log 4 (C*p/D^2)
+  have hd : 0 < D^2 := by positivity
+  have ht := Nat.pow_log_le_self 4 (Nat.div_pos hp hd).ne'
+  have hu := Nat.lt_pow_succ_log_self (by decide : 1 < (4:ℕ)) (C*p/D^2)
+  have he (n : ℕ) : (D*2^n)^2=4^n*D^2 := by
+    rw [mul_pow,← pow_mul,mul_comm n, pow_mul, mul_comm]; rfl
+  dsimp only
+  rw [he,he]
+  exact ⟨(Nat.le_div_iff_mul_le hd).mp ht,
+    (Nat.le_mul_of_pos_left _ hC).trans_lt ((Nat.div_lt_iff_lt_mul hd).mp hu)⟩
+
+/-- The entire reciprocal mass of an arbitrary product-free prime bucket.
+Its primes may lie in infinitely many different intervals. -/
+theorem prime_product_free_reciprocal_bound {D C K L : ℕ} (hD : 0 < D) (hC : 0 < C)
+    (hK : 0 < K) (hL : 0 < L) (hdepth : 2^(2*(K^24+1)^2) ≤ D)
+    (W : ℕ → ℕ) (hW : ∀ p : ℕ, p.Prime →
+      W p ≤ 1 ∨ ∃ q : ℕ, q.Prime ∧ q ∣ L ∧ q ∣ p-1 ∧ W p ^ 8 ≤ q)
+    (P : Finset ℕ) (hp : ∀ p ∈ P, p.Prime ∧ D < p ∧ D^2 ≤ C*p)
+    (hno : ∀ Q ⊆ P, Q.Nonempty → ¬ ((∏ p ∈ Q, p) ≡ 1 [MOD D])) :
+    (∑ p ∈ P, (p:ℝ)⁻¹) * (D*K*(∏ p ∈ D.primeFactors, W p) : ℕ) ≤
+      4*C*34*(8*(L:ℝ)+3) := by
+  let A := 34*(8*L+3)
+  let V := ∏ p ∈ D.primeFactors, W p
+  let t (p : ℕ) := Nat.log 4 (C*p/D^2)
+  let S (i : ℕ) := P.filter (fun p => t p=i)
+  have hterm (i : ℕ) :
+      (∑ p ∈ S i, (p:ℝ)⁻¹)*((D*K*V:ℕ):ℝ) ≤
+        2*C*A*((1/2:ℝ)^i) := by
+    have hmem (p : ℕ) (h : p ∈ S i) : p ∈ P ∧ (D*2^i)^2 ≤ C*p ∧ p < (D*2^(i+1))^2 := by
+      obtain ⟨hm,he⟩ := Finset.mem_filter.mp h
+      exact ⟨hm,he ▸ prime_scale_bounds hD hC (hp p hm).2.2⟩
+    have hx : D^2 ≤ (D*2^(i+1))^2 := Nat.pow_le_pow_left (Nat.le_mul_of_pos_right _ (by positivity)) _
+    have hb := prime_product_free_square_bound hD hK hL hdepth hx W hW (S i)
+      (fun p h => ⟨(hp p (hmem p h).1).1,(hp p (hmem p h).1).2.1,(hmem p h).2.2⟩)
+      (fun Q hQ => hno Q (hQ.trans (Finset.filter_subset _ _)))
+    have hc : (S i).card*K*V ≤ A*(D*2^(i+1)) := by
+      apply (Nat.pow_le_pow_iff_left (by decide : 2 ≠ 0)).mp
+      rw [mul_pow A]
+      exact hb.trans (Nat.mul_le_mul_right _ (Nat.le_self_pow (by decide : 2 ≠ 0) A))
+    have hsum : (∑ p ∈ S i, (p:ℝ)⁻¹) ≤ (S i).card*((C:ℝ)/(D*2^i:ℝ)^2) := by
+      rw [← nsmul_eq_mul,← Finset.sum_const]
+      apply Finset.sum_le_sum
+      intro p h
+      have hm : 0 < (p:ℝ) := by exact_mod_cast (hp p (hmem p h).1).1.pos
+      rw [← one_div,div_le_div_iff₀ hm (by positivity),one_mul]
+      exact_mod_cast (hmem p h).2.1
+    have hcr : ((S i).card:ℝ)*K*V ≤ A*(D*2^(i+1):ℝ) := by exact_mod_cast hc
+    apply (mul_le_mul_of_nonneg_right hsum (Nat.cast_nonneg (D*K*V))).trans
+    push_cast
+    calc
+      _ = ((S i).card*(K:ℝ)*V) * ((C:ℝ)*D/(D*2^i:ℝ)^2) := by ring
+      _ ≤ (A*(D*2^(i+1):ℝ))*((C:ℝ)*D/(D*2^i:ℝ)^2) :=
+        mul_le_mul_of_nonneg_right hcr (by positivity)
+      _ = _ := by rw [one_div,inv_pow,pow_succ]; field_simp
+  rw [← Finset.sum_fiberwise_of_maps_to (t := P.image t)
+    (show ∀ p ∈ P, t p ∈ P.image t from fun p h => Finset.mem_image_of_mem _ h),Finset.sum_mul]
+  refine (Finset.sum_le_sum (fun i _ => hterm i)).trans ?_
+  rw [← Finset.mul_sum]
+  have hh := (hasSum_geometric_of_lt_one (by norm_num : (0:ℝ) ≤ 1/2)
+    (by norm_num : (1:ℝ)/2 < 1))
+  have hg := hh.summable.sum_le_tsum (P.image t) (fun _ _ => by positivity)
+  rw [hh.tsum_eq,show (1-(1:ℝ)/2)⁻¹ = 2 by norm_num] at hg
+  apply (mul_le_mul_of_nonneg_left hg (by positivity : 0 ≤ 2*C*(A:ℝ))).trans
+  dsimp only [A]
+  push_cast
+  exact le_of_eq (by ring)
+
+end PrimeProgressionSieve
+
 end A116473FirstRow
