@@ -34060,4 +34060,178 @@ theorem exists_profile_avoiding_quadratics_and_short_hooks :
 
 end SimultaneousAvoidance
 
+section MovingPrimePowerLifts
+open Filter
+
+/-- Within any progression of step 2m one can force K diagrams at exact
+rank three using a single auxiliary prime. A block of consecutive indices
+of the indicated length always suffices. -/
+theorem rank_three_in_progression {m b p : ℕ} (hb : 4 ≤ b) (hp : p.Prime)
+    (hp7 : 7 < p) (hc : p.Coprime m) (K : ℕ) :
+    ∃ j : ℕ, j < p^(7*(K+1)) ∧
+      K ≤ Set.ncard {μ : YoungDiagram | subdiagramCount μ=b+2*m*j ∧
+        durfeeRank μ=3 ∧ μ.rowLen 2=3} := by
+  let H := if b%2=0 then 1 else 2
+  have hH : 1 ≤ H ∧ H ≤ 2 ∧ b%2 ≠ H%2 := by unfold H; split <;> omega
+  let A := 3*H+1
+  have ha : 1 ≤ A ∧ A ≤ 7 := by unfold A; omega
+  have hA : p.Coprime A := hp.coprime_iff_not_dvd.mpr fun h =>
+    (ha.2.trans_lt hp7).not_ge (Nat.le_of_dvd ha.1 h)
+  have h2 : p.Coprime 2 := (Nat.coprime_primes hp Nat.prime_two).mpr (by omega)
+  let M := p^(7*(K+1))
+  have hM : 0 < M := pow_pos hp.pos _
+  have hu : (A*(2*m)).Coprime M := (hA.mul_right (h2.mul_right hc)).symm.pow_right _
+  obtain ⟨x,hx⟩ := exists_linear_modEq (hookThreeDividend b H) _ 0 M hM hu
+  let j := x%M
+  let n := b+2*m*j
+  have hn : H+2 ≤ n ∧ (n-(H+2))%2=1 := by
+    dsimp only [n]
+    rw [mul_assoc 2 m j]
+    omega
+  have hdiv : M ∣ hookThreeDividend n H := by
+    have he : hookThreeDividend n H = hookThreeDividend b H+j*(A*(2*m)) := by
+      unfold hookThreeDividend n A
+      rw [show b+2*m*j-(H+2)=b-(H+2)+2*m*j by omega]
+      ring
+    rw [he]
+    exact Nat.modEq_zero_iff_dvd.mp ((((Nat.mod_modEq x M).mul_right _).add_left _).trans hx)
+  let V := (Finset.range (K+2)).image fun i => p^(A.totient*i)
+  have hV : V.card=K+2 := by
+    have hi : Function.Injective (fun i => p^(A.totient*i)) := by
+      intro x y h
+      exact Nat.eq_of_mul_eq_mul_left (Nat.totient_pos.mpr ha.1) (Nat.pow_right_injective hp.one_lt h)
+    rw [Finset.card_image_of_injective _ hi,Finset.card_range]
+  have hge : V.card ≤ (hookThreeFactors n H).card+2 := by
+    refine hookThreeFactors_ge_of_unit_divisors hH.1 hn.2 V ?_
+    intro d hd
+    obtain ⟨i,hi,rfl⟩ := Finset.mem_image.mp hd
+    have hle : A.totient*i ≤ 7*(K+1) :=
+      Nat.mul_le_mul ((Nat.totient_le A).trans ha.2) (Nat.le_of_lt_succ (Finset.mem_range.mp hi))
+    refine ⟨pow_pos hp.pos _,(Nat.pow_dvd_pow _ hle).trans hdiv,?_⟩
+    rw [pow_mul]
+    simpa only [one_pow] using (Nat.ModEq.pow_totient hA).pow i
+  have he := sum_hookThreeFactors_le_rank_three n {H} (by
+    intro t ht
+    rw [Finset.mem_singleton.mp ht]
+    exact ⟨hH.1,hn⟩)
+  rw [Finset.sum_singleton] at he
+  exact ⟨j,Nat.mod_lt _ hM,(show K ≤ (hookThreeFactors n H).card by omega).trans he⟩
+
+/-- For every profile and every prime p greater than seven, we can match
+all its residues below p and obtain p rank-three diagrams at a target
+bounded by p^(9p). -/
+theorem rank_three_lift_of_any_profile (R : ResidueProfile) {p : ℕ}
+    (hp : p.Prime) (hl : 7 < p) :
+    ∃ n : ℕ, p-1 ≤ n ∧ n ≤ p^(9*p) ∧
+      (∀ t : ℕ, 0 < t → t < p → n%t=R.value t) ∧
+      p ≤ Set.ncard {μ : YoungDiagram | subdiagramCount μ=n ∧ durfeeRank μ=3 ∧ μ.rowLen 2=3} := by
+  let m := (p-1).factorial
+  let b := m+R.value m
+  have hm : p-1 ≤ m := Nat.self_le_factorial _
+  have hb : m ≤ b := Nat.le_add_right _ _
+  obtain ⟨j,hj,hr⟩ := rank_three_in_progression (by omega : 4 ≤ b) hp hl
+    (hp.coprime_factorial_of_lt (show p-1 < p by omega)) p
+  refine ⟨b+2*m*j,by omega,?_,?_,hr⟩
+  · have hmp : m ≤ p^p := (Nat.factorial_dvd_factorial (show p-1 ≤ p by omega) |>
+        Nat.le_of_dvd (Nat.factorial_pos p)).trans (Nat.factorial_le_pow p)
+    have hbp : b ≤ 2*m := by have := R.value_lt m (by omega); dsimp only [b]; omega
+    calc
+      _ ≤ 2*m*(j+1) := by rw [mul_add,mul_one]; omega
+      _ ≤ p*p^p*p^(7*(p+1)) := Nat.mul_le_mul (Nat.mul_le_mul (by omega) hmp) hj
+      _ = p^(1+p+7*(p+1)) := by rw [pow_add,pow_add,pow_one]
+      _ ≤ _ := Nat.pow_le_pow_right hp.pos (by omega)
+  · intro t ht htp
+    have hdiv : t ∣ m := Nat.dvd_factorial ht (by omega)
+    rw [show b+2*m*j=R.value m+(m+2*m*j) by dsimp only [b]; ring,
+      Nat.add_mod,Nat.mod_eq_zero_of_dvd (dvd_add hdiv ((hdiv.mul_left 2).mul_right j)),
+      add_zero,Nat.mod_mod]
+    exact R.compatible (by omega) ht hdiv
+
+private theorem prime_mass_of_gap {p n N : ℕ} (hp : 1 < p) (hn : n ≤ p^(9*p))
+    (P : Finset ℕ) (hpos : ∀ q ∈ P, 0 < q) (hprod : (∏ q ∈ P, q) ≤ n)
+    (hgap : ∀ q ∈ P, q < p → q < N) :
+    (∑ q ∈ P, (q:ℝ)⁻¹) ≤ (N:ℝ)+9 := by
+  classical
+  let U := P.filter (fun q => q < p)
+  let V := P.filter (fun q => ¬ q < p)
+  have hu : U ⊆ Finset.range N := fun q h =>
+    Finset.mem_range.mpr (hgap q (Finset.mem_filter.mp h).1 (Finset.mem_filter.mp h).2)
+  have hU : (∑ q ∈ U, (q:ℝ)⁻¹) ≤ (N:ℝ) := by
+    apply le_trans (Finset.sum_le_card_nsmul _ _ 1 (fun q h => inv_le_one_of_one_le₀
+      (by exact_mod_cast hpos q (Finset.mem_filter.mp h).1)))
+    rw [nsmul_eq_mul,mul_one]
+    exact_mod_cast (Finset.card_le_card hu).trans (Finset.card_range _).le
+  have hv : V ⊆ P := Finset.filter_subset _ _
+  have hV : p^V.card ≤ p^(9*p) := by
+    calc
+      _ = ∏ _q ∈ V, p := (Finset.prod_const _).symm
+      _ ≤ ∏ q ∈ V, q := Finset.prod_le_prod' (fun q h =>
+        Nat.le_of_not_gt (Finset.mem_filter.mp h).2)
+      _ ≤ ∏ q ∈ P, q := Finset.prod_le_prod_of_subset_of_one_le hv (fun _ _ => Nat.zero_le _)
+        (fun q h _ => hpos q h)
+      _ ≤ _ := hprod.trans hn
+  have hcard : (V.card:ℝ) ≤ 9*p := by exact_mod_cast (Nat.pow_le_pow_iff_right hp).mp hV
+  have hsum : (∑ q ∈ V, (q:ℝ)⁻¹) ≤ 9 := by
+    have hp' : 0 < (p:ℝ) := by exact_mod_cast (show 0 < p by omega)
+    apply le_trans (Finset.sum_le_card_nsmul _ _ (p:ℝ)⁻¹ (fun q h =>
+      inv_anti₀ hp' (by exact_mod_cast Nat.le_of_not_gt (Finset.mem_filter.mp h).2)))
+    rw [nsmul_eq_mul,← div_eq_mul_inv]
+    exact (div_le_iff₀ hp').mpr hcard
+  rw [← Finset.sum_filter_add_sum_filter_not P (fun q => q < p) (fun q : ℕ => (q:ℝ)⁻¹)]
+  exact add_le_add hU hsum
+
+/-- There are actual growing fibers on which even moving prime sets cannot
+make the two reciprocal-sum tests diverge. This holds with the more generous
+product cutoff n and no size restriction on the quadratic roots. The
+limiting profile also has no large prime or semiprime hook periods. -/
+theorem rank_three_growth_with_bounded_moving_prime_mass :
+    ∃ (R : ResidueProfile) (n : ℕ → ℕ), Tendsto n atTop atTop ∧
+      (∀ m : ℕ, 0 < m → ∀ᶠ i in atTop, n i % m = R.value m) ∧
+      (∀ (a : ℕ) (z : ℤ), 0 < a → {m : ℕ | 0 < m ∧ R.agreesAt a z m}.Finite) ∧
+      (∀ᶠ p : ℕ in atTop, p.Prime → ∀ r : ℕ, r ≤ p → (r=1 ∨ r.Prime) →
+        ∀ w h : ℕ, ∀ hw : 1 ≤ w, subdiagramCount (hookDiagram w h hw)=p*r →
+          ¬ profileMatches R (hookDiagram w h hw)) ∧
+      (∀ C : ℕ, ∃ A : ℝ, ∀ (i : ℕ) (P : Finset ℕ),
+        (∀ q ∈ P, q.Prime ∧ (CriticalHookPrime (integerResidueProfile (n i)) C q ∨
+          ∃ D : ℕ, 3*D*n i+6 ≡ D*(D+5) [MOD q])) →
+        (∏ q ∈ P, q) ≤ n i → (∑ q ∈ P, (q:ℝ)⁻¹) ≤ A) ∧
+      Tendsto (fun i => Set.ncard {μ : YoungDiagram | subdiagramCount μ=n i ∧
+        durfeeRank μ=3 ∧ μ.rowLen 2=3}) atTop atTop := by
+  obtain ⟨R,ha,hc,hq⟩ := exists_profile_avoiding_quadratics_and_short_hooks
+  choose p hp hpr using (fun i : ℕ => Nat.exists_infinite_primes (i+8))
+  choose n hn hs hr hcard using (fun i => rank_three_lift_of_any_profile R (hpr i) (by have := hp i; omega))
+  refine ⟨R,n,?_,?_,ha,?_,?_,?_⟩
+  · refine tendsto_atTop.mpr fun b => ?_
+    filter_upwards [eventually_ge_atTop b] with i hi
+    have := hp i
+    have := hn i
+    omega
+  · intro m hm
+    filter_upwards [eventually_ge_atTop m] with i hi
+    exact hr i m hm (by have := hp i; omega)
+  · filter_upwards [hq] with p h hp
+    exact (h hp).2.2
+  · intro C
+    obtain ⟨N,hN⟩ := eventually_atTop.mp ((hc C).and hq)
+    refine ⟨(N:ℝ)+9,?_⟩
+    intro i P hP hprod
+    refine prime_mass_of_gap (hpr i).one_lt (hs i) P (fun q h => (hP q h).1.pos) hprod ?_
+    intro q h hlt
+    by_contra! hge
+    obtain ⟨hq',hh⟩ := hP q h
+    have he := hr i q hq'.pos hlt
+    obtain ⟨hnc,hnq⟩ := hN q hge
+    rcases hh with hc'|⟨D,hD⟩
+    · apply hnc
+      simp only [CriticalHookPrime,ResidueProfile.agreesAt,integerResidueProfile,
+        ← Int.natCast_mod,Int.toNat_natCast,he] at hc' ⊢
+      exact hc'
+    · have hm : n i ≡ R.value q [MOD q] := he.trans (Nat.mod_eq_of_lt (R.value_lt _ hq'.pos)).symm
+      exact (hnq hq').1 D (((hm.symm.mul_left _).add_right _).trans hD)
+  · refine tendsto_atTop.mpr fun b => ?_
+    filter_upwards [eventually_ge_atTop b] with i hi
+    exact le_trans (by have := hp i; omega : b ≤ p i) (hcard i)
+
+end MovingPrimePowerLifts
+
 end A116473FirstRow
