@@ -34979,4 +34979,225 @@ theorem small_fiber_two_sided_sieve {P U : Finset ℕ} {A L y m D k : ℕ}
 
 end TwoSidedShiftSieve
 
+section ShiftResidueMoment
+
+private theorem simultaneous_residue_count (b : ℕ → ℕ) (S : ℕ → Finset ℕ)
+    (D x : ℕ) (V : Finset ℕ) (d a : ℕ) (hd : 0 < d)
+    (hb : ∀ u ∈ V, 0 < b u) (hc : ∀ u ∈ V, d.Coprime (b u))
+    (hp : ∀ u ∈ V, ∀ v ∈ V, u ≠ v → (b u).Coprime (b v))
+    (hs : ∀ u ∈ V, D*(S u).card ≤ b u) (hx : d*(∏ u ∈ V, b u) ≤ x) :
+    ((Finset.Ico x (x+x)).filter fun n => n ≡ a [MOD d] ∧
+      ∀ u ∈ V, n%b u ∈ S u).card * d * D^V.card ≤ 2*x := by
+  induction V using Finset.induction_on generalizing d a with
+  | empty =>
+    simp only [Finset.card_empty,pow_zero,mul_one,Finset.notMem_empty,false_implies,
+      implies_true,and_true,Finset.prod_empty] at hx ⊢
+    have hr := (abs_le.mp (residue_count_discrepancy x x d a hd)).2
+    have hd' : (0:ℝ)<d := by positivity
+    have hh : (d:ℝ) ≤ x := by exact_mod_cast hx
+    have ht := (le_div_iff₀ hd').mp (show
+        (((Finset.Ico x (x+x)).filter fun n => n ≡ a [MOD d]).card:ℝ)-1 ≤ (x:ℝ)/d by
+      linarith only [hr])
+    have he : (((Finset.Ico x (x+x)).filter fun n => n ≡ a [MOD d]).card:ℝ)*d ≤ 2*x := by
+      linarith only [ht,hh]
+    exact_mod_cast he
+  | @insert u V hu ih =>
+    have hu' := Finset.mem_insert_self u V
+    have ht : V ⊆ insert u V := Finset.subset_insert _ _
+    have hbu := hb u hu'
+    have hcu := hc u hu'
+    let F (r : ℕ) := (Finset.Ico x (x+x)).filter fun n =>
+      n ≡ (Nat.chineseRemainder hcu a r).val [MOD d*b u] ∧ ∀ v ∈ V, n%b v ∈ S v
+    have hsub : ((Finset.Ico x (x+x)).filter fun n => n ≡ a [MOD d] ∧
+        ∀ v ∈ insert u V, n%b v ∈ S v) ⊆ (S u).biUnion F := by
+      intro n hn
+      obtain ⟨hn,ha,hs⟩ := Finset.mem_filter.mp hn
+      exact Finset.mem_biUnion.mpr ⟨n%b u,hs u hu',Finset.mem_filter.mpr
+        ⟨hn,Nat.chineseRemainder_modEq_unique hcu ha (Nat.mod_mod _ _).symm,fun v h => hs v (ht h)⟩⟩
+    rw [Finset.prod_insert hu,← mul_assoc] at hx
+    have hi (r : ℕ) : (F r).card * (d*b u) * D^V.card ≤ 2*x :=
+      ih _ _ (Nat.mul_pos hd hbu) (fun v h => hb _ (ht h))
+        (fun v h => Nat.coprime_mul_iff_left.mpr
+          ⟨hc _ (ht h),hp u hu' v (ht h) (by rintro rfl; contradiction)⟩)
+        (fun v h w h' => hp v (ht h) w (ht h')) (fun v h => hs v (ht h)) hx
+    apply Nat.le_of_mul_le_mul_right _ hbu
+    rw [Finset.card_insert_of_notMem hu,pow_succ]
+    refine (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _
+      ((Finset.card_le_card hsub).trans Finset.card_biUnion_le)))).trans ?_
+    calc
+      _ = (∑ r ∈ S u, (F r).card * (d*b u) * D^V.card)*D := by
+        rw [← Finset.sum_mul,← Finset.sum_mul]; ring
+      _ ≤ (∑ _ ∈ S u, 2*x)*D := Nat.mul_le_mul_right _ (Finset.sum_le_sum fun r _ => hi r)
+      _ = 2*x*(D*(S u).card) := by rw [Finset.sum_const,smul_eq_mul]; ring
+      _ ≤ _ := Nat.mul_le_mul_left _ (hs u hu')
+
+private def numResidueHits (b : ℕ → ℕ) (S : ℕ → Finset ℕ) (U : Finset ℕ) (n : ℕ) :=
+  (U.filter fun u => n%b u ∈ S u).card
+
+private theorem residue_moment_band {b : ℕ → ℕ} {S : ℕ → Finset ℕ}
+    {D x : ℕ} {U : Finset ℕ} (hD : 0 < D) (hb : ∀ u ∈ U, 0 < b u)
+    (hp : ∀ u ∈ U, ∀ v ∈ U, u ≠ v → (b u).Coprime (b v))
+    (hs : ∀ u ∈ U, D*(S u).card ≤ b u) (hx : (∏ u ∈ U, b u) ≤ x) :
+    (∑ n ∈ Finset.Ico x (x+x), (2:ℝ)^numResidueHits b S U n) ≤
+      2*x*Real.exp (U.card/(D:ℝ)) := by
+  let I := Finset.Ico x (x+x)
+  let f (n : ℕ) (V : Finset ℕ) := if ∀ u ∈ V, n%b u ∈ S u then (1:ℝ) else 0
+  have he (n : ℕ) : (2:ℝ)^numResidueHits b S U n = ∑ V ∈ U.powerset, f n V := by
+    have h : U.powerset.filter (fun V => ∀ u ∈ V, n%b u ∈ S u) =
+        (U.filter (fun u => n%b u ∈ S u)).powerset := by
+      ext V
+      simp only [Finset.mem_filter,Finset.mem_powerset,Finset.subset_iff]
+      grind
+    simp only [f,← Finset.sum_filter,h,Finset.sum_const,nsmul_eq_mul,mul_one,
+      Finset.card_powerset,Nat.cast_pow,Nat.cast_ofNat,numResidueHits]
+  have hv (V : Finset ℕ) (hV : V ∈ U.powerset) :
+      (∑ n ∈ I, f n V) ≤ 2*x*∏ _ ∈ V, (D:ℝ)⁻¹ := by
+    have h := Finset.mem_powerset.mp hV
+    have hh := simultaneous_residue_count b S D x V 1 0 (by decide)
+      (fun u hu => hb _ (h hu)) (fun _ _ => Nat.coprime_one_left _)
+      (fun u hu v hv => hp _ (h hu) _ (h hv)) (fun u hu => hs _ (h hu))
+      (by rw [one_mul]; exact (Finset.prod_le_prod_of_subset_of_one_le h
+        (fun _ _ => Nat.zero_le _) fun u hu _ => hb _ hu).trans hx)
+    simp only [Nat.modEq_one,true_and,mul_one] at hh
+    simp only [f,← Finset.sum_filter,Finset.sum_const,nsmul_eq_mul,mul_one,
+      Finset.prod_const,inv_pow,← div_eq_mul_inv]
+    rw [le_div_iff₀ (by positivity)]
+    exact_mod_cast hh
+  calc
+    _ = ∑ V ∈ U.powerset, ∑ n ∈ I, f n V := by
+      rw [Finset.sum_comm]; exact Finset.sum_congr rfl fun n _ => he n
+    _ ≤ ∑ V ∈ U.powerset, 2*x*∏ _ ∈ V, (D:ℝ)⁻¹ := Finset.sum_le_sum hv
+    _ = 2*x*(1+(D:ℝ)⁻¹)^U.card := by
+      rw [← Finset.mul_sum,← Finset.prod_one_add,Finset.prod_const]
+    _ ≤ _ := by
+      rw [div_eq_mul_inv,Real.exp_nat_mul]
+      exact mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity)
+        (by rw [add_comm]; exact Real.add_one_le_exp _) _) (by positivity)
+
+
+private theorem residue_moment_reciprocal {b : ℕ → ℕ} {S : ℕ → Finset ℕ}
+    {D T : ℕ} {U : Finset ℕ} (hD : 0 < D) (hb : ∀ u ∈ U, 0 < b u)
+    (hp : ∀ u ∈ U, ∀ v ∈ U, u ≠ v → (b u).Coprime (b v))
+    (hs : ∀ u ∈ U, D*(S u).card ≤ b u) (ht : (∏ u ∈ U, b u) ≤ T) (j : ℕ) :
+    (∑ n ∈ Finset.Ico T (T*2^j), (2:ℝ)^numResidueHits b S U n * (n:ℝ)⁻¹) ≤
+      2*j*Real.exp (U.card/(D:ℝ)) := by
+  induction j with
+  | zero => simp
+  | succ j ih =>
+    let x := T*2^j
+    have h : T ≤ x := Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _)
+    have hx : 0 < x := (Finset.prod_pos hb).trans_le (ht.trans h)
+    have hh := residue_moment_band hD hb hp hs (ht.trans h)
+    have hr : (∑ n ∈ Finset.Ico x (x+x), (2:ℝ)^numResidueHits b S U n * (n:ℝ)⁻¹) ≤
+        2*Real.exp (U.card/(D:ℝ)) := by
+      apply le_of_mul_le_mul_right _ (by positivity : (0:ℝ) < x)
+      rw [Finset.sum_mul,mul_right_comm (2:ℝ) (Real.exp _)]
+      refine le_trans (Finset.sum_le_sum ?_) hh
+      intro n hn
+      rw [mul_assoc]
+      have he : (x:ℝ) ≤ n := by exact_mod_cast (Finset.mem_Ico.mp hn).1
+      exact mul_le_of_le_one_right (by positivity) (by
+        rw [← div_eq_inv_mul]
+        exact (div_le_one (by exact (show (0:ℝ) < x by positivity).trans_le he : (0:ℝ) < n)).mpr he)
+    rw [show T*2^(j+1)=x+x by dsimp [x]; ring,
+      ← Finset.sum_Ico_consecutive _ h (Nat.le_add_right x x),Nat.cast_succ]
+    exact (add_le_add ih hr).trans_eq (by ring)
+
+
+/-- A bound for the influence of arbitrary sparse residue sets on a
+reciprocal sum. No distribution hypothesis on the sample P is needed. -/
+theorem sparse_residue_reciprocal_sum {b : ℕ → ℕ} {S : ℕ → Finset ℕ}
+    {P U : Finset ℕ} {T j r m : ℕ} (hb : ∀ u ∈ U, 0 < b u)
+    (hp : ∀ u ∈ U, ∀ v ∈ U, u ≠ v → (b u).Coprime (b v))
+    (hs : ∀ u ∈ U, 4096*(S u).card ≤ b u) (ht : (∏ u ∈ U, b u) ≤ T)
+    (hP : ∀ p ∈ P, T ≤ p ∧ p ≤ 2^j)
+    (hj : j ≤ 2^r) (hr : 4096*(r+2) ≤ U.card) (hm : 2*U.card ≤ m)
+    (hh : (U.card:ℝ)*(∑ p ∈ P, (p:ℝ)⁻¹) ≤ 256*m) :
+    (∑ p ∈ P, (((U.filter fun u => p%b u ∈ S u).card:ℝ)*(p:ℝ)⁻¹)) ≤ (m:ℝ) := by
+  let H := (U.card:ℝ)
+  let Z := Real.exp (H/1024)
+  let w := numResidueHits b S U
+  have hT := (Finset.prod_pos hb).trans_le ht
+  have hZ : 0 < Z := Real.exp_pos _
+  have hH : 0 ≤ H := Nat.cast_nonneg _
+  have hsub : P ⊆ Finset.Ico T (T*2^(j+1)) := by
+    intro p h
+    obtain ⟨hl,hu⟩ := hP p h
+    have h1 : 2^j < (2:ℕ)^(j+1) := by rw [pow_succ]; have := Nat.two_pow_pos j; omega
+    exact Finset.mem_Ico.mpr ⟨hl,(hu.trans_lt h1).trans_le (Nat.le_mul_of_pos_left _ hT)⟩
+  have hmass : (∑ p ∈ P, (2:ℝ)^w p*(p:ℝ)⁻¹) ≤ Z := by
+    refine (Finset.sum_le_sum_of_subset_of_nonneg hsub (fun _ _ _ => by positivity)).trans
+      ((residue_moment_reciprocal (by decide) hb hp hs ht (j+1)).trans ?_)
+    have h' : 2*((j+1:ℕ):ℝ) ≤ Real.exp ((r+2:ℕ):ℝ) := by
+      refine le_trans ?_ (dyadic_exp_comparison _).1
+      have h₁ : 2*(j+1) ≤ 2^(r+2) := by
+        rw [pow_add]; have := Nat.two_pow_pos r; norm_num; omega
+      exact_mod_cast h₁
+    refine (mul_le_mul_of_nonneg_right h' (Real.exp_pos _).le).trans ?_
+    rw [← Real.exp_add]
+    apply Real.exp_le_exp.mpr
+    have hr' : 4096*((r:ℝ)+2) ≤ H := by unfold H; exact_mod_cast hr
+    change _ + H / ((4096:ℕ):ℝ) ≤ H / 1024
+    push_cast
+    linarith only [hr',hH]
+  have hw (p : ℕ) : (w p:ℝ) ≤ H/512 + H/Z*(2:ℝ)^w p := by
+    rcases le_total (w p:ℝ) (H/512) with h|h
+    · exact h.trans (le_add_of_nonneg_right (by positivity))
+    have h' : Z ≤ (2:ℝ)^w p := by
+      apply le_of_pow_le_pow_left₀ (by decide : 2 ≠ 0) (by positivity)
+      unfold Z; rw [← Real.exp_nat_mul (H/1024),← pow_mul,mul_comm (w p) 2]
+      refine le_trans (Real.exp_le_exp.mpr ?_) (dyadic_exp_comparison (w p)).2
+      norm_num; linarith
+    have hw' : (w p:ℝ) ≤ H := by
+      unfold w numResidueHits H; exact_mod_cast (Finset.card_filter_le U (fun u => p%b u ∈ S u))
+    exact hw'.trans ((le_of_eq (div_mul_cancel₀ H hZ.ne').symm).trans
+      ((mul_le_mul_of_nonneg_left h' (by positivity : 0 ≤ H/Z)).trans
+        (le_add_of_nonneg_left (by positivity))))
+  have hm' : 2*H ≤ (m:ℝ) := by unfold H; exact_mod_cast hm
+  calc
+    _ ≤ ∑ p ∈ P, (H/512+H/Z*(2:ℝ)^w p)*(p:ℝ)⁻¹ :=
+      Finset.sum_le_sum fun p _ => mul_le_mul_of_nonneg_right (hw _) (by positivity)
+    _ = H/512*(∑ p ∈ P, (p:ℝ)⁻¹) + H/Z*(∑ p ∈ P, (2:ℝ)^w p*(p:ℝ)⁻¹) := by
+      simp only [add_mul,Finset.sum_add_distrib,mul_assoc,Finset.mul_sum]
+    _ ≤ H/512*(∑ p ∈ P, (p:ℝ)⁻¹) + H/Z*Z :=
+      add_le_add le_rfl (mul_le_mul_of_nonneg_left hmass (by positivity))
+    _ ≤ _ := by
+      rw [div_mul_cancel₀ _ hZ.ne']
+      change H*_ ≤ _ at hh
+      linarith only [hh,hm']
+
+
+/-- At pairwise coprime widths, the short-seed hypothesis follows
+from an exponential moment over ordinary integers. -/
+theorem coprime_width_fiber_sieve {P U : Finset ℕ} {A L m k T j r : ℕ}
+    (hp : ∀ p ∈ P, p.Prime ∧ 2^k < p ∧ T ≤ p ∧ p ≤ 2^j)
+    (hL : (2*2^j)^(600*m) ≤ L)
+    (hu : ∀ u ∈ U, 0 < u ∧ 2*u-1 ≤ 2^k)
+    (hc : ∀ u ∈ U, ∀ v ∈ U, u ≠ v → (2*u-1).Coprime (2*v-1))
+    (ht : (∏ u ∈ U, (2*u-1)) ≤ T)
+    (hj : j ≤ 2^r) (hr : 4096*(r+2) ≤ U.card) (hm : 2*U.card ≤ m)
+    (hk : k ≤ m) (hsize : U.card*((4*4096+2)*k) ≤ m)
+    (hl : 128*(m:ℝ) ≤ U.card*∑ p ∈ P, (p:ℝ)⁻¹)
+    (hh : (U.card:ℝ)*(∑ p ∈ P, (p:ℝ)⁻¹) ≤ 256*m) :
+    ((Finset.Ico A (A+L)).filter (fun n =>
+      {μ : YoungDiagram | subdiagramCount μ=n}.ncard ≤ m)).card * 2^m ≤ L := by
+  refine small_fiber_two_sided_sieve (P := P) (y := 2^j) (fun p h =>
+    ⟨(hp p h).1,(hp p h).2.1,(hp p h).2.2.2⟩) (Nat.two_pow_pos _) hL hu
+    (by omega) hk hsize hl hh ?_
+  intro B _ _
+  let S := fun u => selectedResidues (2*u-1) 4096 (shiftSeed B u)
+  let Q := (P ×ˢ U).filter fun t => t.1%(2*t.2-1) ∈ S t.2
+  have hsub : residualShifts P U 4096 B ⊆ Q := fun t h =>
+    Finset.mem_filter.mpr ⟨(Finset.mem_sdiff.mp (Finset.mem_filter.mp h).1).1,(Finset.mem_filter.mp h).2⟩
+  apply le_trans (Finset.sum_le_sum_of_subset_of_nonneg hsub (fun _ _ _ => by positivity))
+  refine le_trans (le_of_eq ?_) (sparse_residue_reciprocal_sum
+    (b := fun u => 2*u-1) (S := S) (fun u h => by have := (hu u h).1; omega)
+    hc (fun _ _ => selectedResidues_card _ _ _) ht (fun p h => (hp p h).2.2) hj hr hm hh)
+  unfold Q
+  rw [Finset.sum_filter,Finset.sum_product]
+  exact Finset.sum_congr rfl fun p _ => by simp only [← Finset.sum_filter,Finset.sum_const,nsmul_eq_mul]
+
+
+end ShiftResidueMoment
+
 end A116473FirstRow
