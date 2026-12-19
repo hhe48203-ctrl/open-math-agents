@@ -31230,4 +31230,498 @@ theorem tendsto_fiber_of_four_shift_divisor_sum {ι : Type*} {l : Filter ι} {f 
 
 end SupplementaryArm
 
+section RepeatedUnitProducts
+
+variable {ι G : Type*} [DecidableEq ι] [CommGroup G] [DecidableEq G]
+
+private def labelProducts (A : Finset ι) (f : ι → G) : Finset G :=
+  (A.powerset.filter Finset.Nonempty).image fun B => ∏ b ∈ B, f b
+
+omit [DecidableEq ι] in
+private theorem mem_labelProducts {A : Finset ι} {f : ι → G} {g : G} :
+    g ∈ labelProducts A f ↔ ∃ B ⊆ A, B.Nonempty ∧ (∏ b ∈ B, f b) = g := by
+  simp only [labelProducts,Finset.mem_image,Finset.mem_filter,Finset.mem_powerset]
+  tauto
+
+private theorem labelProducts_split {A B : Finset ι} {f : ι → G}
+    (hBA : B ⊆ A) (hfree : ∀ T ⊆ A, T.Nonempty → (∏ b ∈ T, f b) ≠ 1) :
+    (labelProducts B f).card + (labelProducts (A \ B) f).card ≤ (labelProducts A f).card := by
+  let C := A \ B
+  let b := ∏ x ∈ B, f x
+  let Z := (labelProducts C f).image (fun y => b*y)
+  have hdis : Disjoint (labelProducts B f) Z := by
+    refine Finset.disjoint_left.mpr fun z hz hz' => ?_
+    obtain ⟨X,hX,_,hXprod⟩ := mem_labelProducts.mp hz
+    obtain ⟨t,ht,hzt⟩ := Finset.mem_image.mp hz'
+    obtain ⟨Y,hY,hYn,hYt⟩ := mem_labelProducts.mp ht
+    let U := (B \ X) ∪ Y
+    have hU : U ⊆ A :=
+      Finset.union_subset (Finset.sdiff_subset.trans hBA) (hY.trans Finset.sdiff_subset)
+    have hUn : U.Nonempty := hYn.mono Finset.subset_union_right
+    have hUY : Disjoint (B \ X) Y := by
+      refine Finset.disjoint_left.mpr fun g hg hgY => ?_
+      exact (Finset.mem_sdiff.mp (hY hgY)).2 (Finset.mem_sdiff.mp hg).1
+    have hE : (∏ x ∈ X, f x)*(∏ x ∈ U, f x)=(∏ x ∈ X, f x) := by
+      dsimp only [U]
+      rw [Finset.prod_union hUY,← mul_assoc,mul_comm (∏ x ∈ X, f x),Finset.prod_sdiff hX,hXprod,hYt]
+      exact hzt
+    exact hfree U hU hUn (mul_left_cancel (hE.trans (mul_one _).symm))
+  have hsub : labelProducts B f ∪ Z ⊆ labelProducts A f := by
+    intro z hz
+    rcases Finset.mem_union.mp hz with hp|hp
+    · obtain ⟨X,hX,hXn,hz⟩ := mem_labelProducts.mp hp
+      exact mem_labelProducts.mpr ⟨X,hX.trans hBA,hXn,hz⟩
+    · obtain ⟨t,ht,hzt⟩ := Finset.mem_image.mp hp
+      obtain ⟨Y,hY,hYn,hYt⟩ := mem_labelProducts.mp ht
+      have hd : Disjoint B Y := by
+        refine Finset.disjoint_left.mpr fun g hg hgY => ?_
+        exact (Finset.mem_sdiff.mp (hY hgY)).2 hg
+      refine mem_labelProducts.mpr ⟨B ∪ Y,
+        Finset.union_subset hBA (hY.trans Finset.sdiff_subset),
+        hYn.mono Finset.subset_union_right,?_⟩
+      rwa [Finset.prod_union hd,hYt]
+  have hZ : Z.card=(labelProducts C f).card :=
+    Finset.card_image_of_injective _ (fun _ _ he => mul_left_cancel he)
+  have hcard := Finset.card_le_card hsub
+  rwa [Finset.card_union_of_disjoint hdis,hZ] at hcard
+
+private theorem labelProducts_block {A : Finset ι} {f : ι → G} {k M : ℕ}
+    (hA : (k-1)^3*M < A.card)
+    (hm : ∀ g, (A.filter fun i => f i = g).card ≤ M) :
+    ∃ B ⊆ A, B.card = k ∧ k.choose 2 ≤ (labelProducts B f).card := by
+  have hcard : A.card ≤ (A.image f).card*M := by
+    calc
+      _ = ∑ g ∈ A.image f, (A.filter fun i => f i = g).card :=
+        (Finset.card_eq_sum_card_fiberwise (f := f) (fun i hi => Finset.mem_image_of_mem _ hi))
+      _ ≤ ∑ _ ∈ A.image f, M := Finset.sum_le_sum fun g _ => hm g
+      _ = _ := by simp
+  have hl : (k-1)^3 < (A.image f).card := by
+    by_contra! h
+    exact (not_le_of_gt hA) (hcard.trans (Nat.mul_le_mul_right _ h))
+  obtain ⟨T,hT,hTk,hprod⟩ := exists_block_with_distinct_pair_products (A.image f) k hl
+  have he (g : T) : ∃ i ∈ A, f i = g.val := Finset.mem_image.mp (hT g.property)
+  choose pick hpick hfp using he
+  let B := T.attach.image pick
+  have hBA : B ⊆ A := by
+    intro i hi
+    obtain ⟨g,_,rfl⟩ := Finset.mem_image.mp hi
+    exact hpick g
+  have hinj : Function.Injective pick := by
+    intro a b h
+    exact Subtype.ext ((hfp a).symm.trans ((congrArg f h).trans (hfp b)))
+  have hBT : B.image f = T := by
+    ext g
+    constructor
+    · intro hg
+      obtain ⟨i,hi,rfl⟩ := Finset.mem_image.mp hg
+      obtain ⟨t,_,rfl⟩ := Finset.mem_image.mp hi
+      rw [hfp]
+      exact t.property
+    · intro hg
+      let t : T := ⟨g,hg⟩
+      exact Finset.mem_image.mpr ⟨pick t,Finset.mem_image_of_mem pick (Finset.mem_attach T t),hfp t⟩
+  refine ⟨B,hBA,?_,hprod.trans (Finset.card_le_card ?_)⟩
+  · rw [show B.card=T.card by simp [B,Finset.card_image_of_injective _ hinj],hTk]
+  intro z hz
+  obtain ⟨x,hx,y,hy,hne,he⟩ := mem_pairProducts.mp hz
+  rw [← hBT] at hx hy
+  obtain ⟨i,hi,rfl⟩ := Finset.mem_image.mp hx
+  obtain ⟨j,hj,rfl⟩ := Finset.mem_image.mp hy
+  have hij : i ≠ j := fun h => hne (congrArg f h)
+  refine mem_labelProducts.mpr ⟨{i,j},?_,by simp,by simpa [Finset.prod_pair hij]⟩
+  intro u hu
+  rcases Finset.mem_insert.mp hu with rfl|hu
+  · exact hi
+  · exact (Finset.mem_singleton.mp hu) ▸ hj
+
+/-- The subset-product argument with repeated labels. The cost of multiplicity
+only enters the threshold at which a fresh block can be chosen. -/
+theorem repeated_label_product_bound (A : Finset ι) (f : ι → G) (k M : ℕ)
+    (hm : ∀ g, (A.filter fun i => f i = g).card ≤ M)
+    (hfree : ∀ T ⊆ A, T.Nonempty → (∏ b ∈ T, f b) ≠ 1) :
+    (A.card-k^3*M)*(k-1) ≤ 2*((A.powerset.filter Finset.Nonempty).image
+      (fun B => ∏ b ∈ B, f b)).card := by
+  change _ ≤ 2*(labelProducts A f).card
+  by_cases hsmallk : k ≤ 1
+  · simp [Nat.sub_eq_zero_of_le hsmallk]
+  induction A using Finset.strongInductionOn with
+  | _ A ih =>
+    by_cases hsmall : A.card ≤ k^3*M
+    · simp [Nat.sub_eq_zero_of_le hsmall]
+    obtain ⟨B,hBA,hB,hprod⟩ := labelProducts_block
+      ((Nat.mul_le_mul_right M (Nat.pow_le_pow_left (Nat.sub_le k 1) 3)).trans_lt
+        (lt_of_not_ge hsmall)) hm
+    let C := A \ B
+    have hC : C.card+B.card=A.card := Finset.card_sdiff_add_card_eq_card hBA
+    have hCB : C ⊂ A := by
+      apply Finset.ssubset_iff_subset_ne.mpr
+      refine ⟨Finset.sdiff_subset,fun he => ?_⟩
+      rw [he,hB] at hC
+      omega
+    have hi : (C.card-k^3*M)*(k-1) ≤ 2*(labelProducts C f).card :=
+      ih C hCB (fun g => le_trans (Finset.card_le_card
+        (fun _ hi => Finset.mem_filter.mpr
+          ⟨Finset.sdiff_subset (Finset.mem_filter.mp hi).1,(Finset.mem_filter.mp hi).2⟩)) (hm g))
+        (fun S hS hSn => hfree S (hS.trans Finset.sdiff_subset) hSn)
+    have hchoose : 2*k.choose 2=k*(k-1) := by
+      have he := Nat.choose_succ_right_eq k 1
+      simpa only [Nat.choose_one_right,mul_comm] using he
+    have hbc := labelProducts_split hBA hfree
+    change (labelProducts B f).card + (labelProducts C f).card ≤ (labelProducts A f).card at hbc
+    have hh : A.card-k^3*M ≤ C.card-k^3*M+k := by omega
+    calc
+      _ ≤ (C.card-k^3*M+k)*(k-1) := Nat.mul_le_mul_right _ hh
+      _ = (C.card-k^3*M)*(k-1) + 2*k.choose 2 := by rw [Nat.add_mul,hchoose]
+      _ ≤ 2*(labelProducts C f).card + 2*(labelProducts B f).card :=
+        Nat.add_le_add hi (Nat.mul_le_mul_left _ hprod)
+      _ ≤ _ := by omega
+
+private theorem labelProducts_linear {A : Finset ι} {f : ι → G}
+    (hfree : ∀ T ⊆ A, T.Nonempty → (∏ b ∈ T, f b) ≠ 1) :
+    A.card ≤ (labelProducts A f).card := by
+  induction A using Finset.induction_on with
+  | empty => simp
+  | @insert a A ha ih =>
+    have h := labelProducts_split (Finset.singleton_subset_iff.mpr (Finset.mem_insert_self a A)) hfree
+    have hh : 1 ≤ (labelProducts {a} f).card :=
+      Finset.card_pos.mpr ⟨f a,mem_labelProducts.mpr ⟨{a},Finset.Subset.refl _,by simp,by simp⟩⟩
+    have hi := ih fun T hT => hfree T (hT.trans (Finset.subset_insert _ _))
+    rw [Finset.sdiff_singleton_eq_erase,Finset.erase_insert ha] at h
+    rw [Finset.card_insert_of_notMem ha]
+    omega
+
+private theorem labelProducts_lt [Finite G] {A : Finset ι} {f : ι → G}
+    (hfree : ∀ T ⊆ A, T.Nonempty → (∏ b ∈ T, f b) ≠ 1) :
+    A.card < Nat.card G := by
+  let := Fintype.ofFinite G
+  have hone : 1 ∉ labelProducts A f := by
+    intro h
+    obtain ⟨T,hT,ht,he⟩ := mem_labelProducts.mp h
+    exact hfree T hT ht he
+  have hb := Finset.card_le_univ (insert 1 (labelProducts A f))
+  rw [Finset.card_insert_of_notMem hone,← Nat.card_eq_fintype_card] at hb
+  exact (labelProducts_linear hfree).trans_lt hb
+
+omit [DecidableEq ι] [DecidableEq G] in
+private theorem exists_block_in_kernel {H : Type*} [CommGroup H] [Finite H]
+    (A : Finset ι) (f : ι → G) (π : G →* H) (h : Nat.card H ≤ A.card) :
+    ∃ B ⊆ A, B.Nonempty ∧ B.card ≤ Nat.card H ∧ π (∏ i ∈ B, f i) = 1 := by
+  classical
+  obtain ⟨T,hT,he⟩ := Finset.le_card_iff_exists_subset_card.mp h
+  by_contra! hn
+  have hf : ∀ B ⊆ T, B.Nonempty → (∏ b ∈ B, (π ∘ f) b) ≠ 1 := by
+    intro B hB hb
+    simpa only [map_prod,Function.comp_apply] using
+      hn B (hB.trans hT) hb ((Finset.card_le_card hB).trans_eq he)
+  exact (ne_of_lt (labelProducts_lt hf)) he
+
+omit [DecidableEq G] in
+private theorem pack_kernel_blocks {H : Type*} [CommGroup H] [Finite H]
+    (A : Finset ι) (f : ι → G) (π : G →* H) :
+    ∃ P : Finset (Finset ι), (P : Set (Finset ι)).PairwiseDisjoint id ∧
+      (∀ B ∈ P, B ⊆ A ∧ B.Nonempty ∧ π (∏ i ∈ B, f i) = 1) ∧
+      A.card < (P.card+1)*Nat.card H := by
+  induction A using Finset.strongInductionOn with
+  | _ A ih =>
+    by_cases h : Nat.card H ≤ A.card
+    · obtain ⟨B,hBA,hB,hcard,hprod⟩ := exists_block_in_kernel A f π h
+      have he : (A \ B).card+B.card=A.card := Finset.card_sdiff_add_card_eq_card hBA
+      have hlt : A \ B ⊂ A := by
+        obtain ⟨i,hi⟩ := hB
+        exact (Finset.ssubset_iff_of_subset Finset.sdiff_subset).mpr
+          ⟨i,hBA hi,fun h => (Finset.mem_sdiff.mp h).2 hi⟩
+      obtain ⟨P,hdis,hP,hsize⟩ := ih (A \ B) hlt
+      have hd (C : Finset ι) (hC : C ∈ P) : Disjoint B C := by
+        exact Finset.disjoint_left.mpr fun i hi hi' =>
+          (Finset.mem_sdiff.mp ((hP C hC).1 hi')).2 hi
+      have hn : B ∉ P := by
+        intro hb
+        obtain ⟨i,hi⟩ := hB
+        exact Finset.disjoint_left.mp (hd B hb) hi hi
+      refine ⟨insert B P,?_,?_,?_⟩
+      · intro X hX Y hY hne
+        rcases Finset.mem_insert.mp hX with rfl|hx <;> rcases Finset.mem_insert.mp hY with rfl|hy
+        · exact (hne rfl).elim
+        · exact hd _ hy
+        · exact (hd _ hx).symm
+        · exact hdis hx hy hne
+      · intro C hC
+        rcases Finset.mem_insert.mp hC with rfl|hc
+        · exact ⟨hBA,hB,hprod⟩
+        · exact ⟨(hP _ hc).1.trans Finset.sdiff_subset,(hP _ hc).2⟩
+      · rw [Finset.card_insert_of_notMem hn,Nat.succ_mul]
+        omega
+    · exact ⟨∅,by simp,by simp,by simpa using lt_of_not_ge h⟩
+
+omit [DecidableEq G] in
+private theorem packed_products_free {A : Finset ι} {f : ι → G}
+    (hfree : ∀ T ⊆ A, T.Nonempty → (∏ b ∈ T, f b) ≠ 1)
+    {P : Finset (Finset ι)} (hdis : (P : Set (Finset ι)).PairwiseDisjoint id)
+    (hP : ∀ B ∈ P, B ⊆ A ∧ B.Nonempty) :
+    ∀ T ⊆ P, T.Nonempty → (∏ B ∈ T, ∏ b ∈ B, f b) ≠ 1 := by
+  intro T ht hne
+  have hd : (T : Set (Finset ι)).PairwiseDisjoint id :=
+    fun _ hx _ hy h => hdis (ht hx) (ht hy) h
+  have hsub : T.biUnion id ⊆ A := by
+    intro i hi
+    obtain ⟨B,hB,hb⟩ := Finset.mem_biUnion.mp hi
+    exact (hP B (ht hB)).1 hb
+  have hu : (T.biUnion id).Nonempty := by
+    obtain ⟨B,hB⟩ := hne
+    obtain ⟨i,hi⟩ := (hP B (ht hB)).2
+    exact ⟨i,Finset.mem_biUnion.mpr ⟨B,hB,hi⟩⟩
+  simpa only [Finset.prod_biUnion hd,id_eq] using hfree _ hsub hu
+
+omit [DecidableEq ι] in
+private theorem free_product_fiber_of_pow {A : Finset ι} {f : ι → G} {L : ℕ}
+    (hfree : ∀ T ⊆ A, T.Nonempty → (∏ b ∈ T, f b) ≠ 1)
+    (hL : ∀ i ∈ A, (f i)^L = 1) (hpos : 0 < L) (g : G) :
+    (A.filter fun i => f i = g).card ≤ L := by
+  by_contra! h
+  obtain ⟨T,hT,he⟩ := Finset.le_card_iff_exists_subset_card.mp h.le
+  have ht := Finset.card_pos.mp (hpos.trans_eq he.symm)
+  obtain ⟨i,hi⟩ := (show T.Nonempty from ht)
+  obtain ⟨him,hg⟩ := Finset.mem_filter.mp (hT hi)
+  apply hfree T (hT.trans (Finset.filter_subset _ _)) ht
+  rw [Finset.prod_congr rfl (fun j hj => (Finset.mem_filter.mp (hT hj)).2),
+    Finset.prod_const,he,← hg]
+  exact hL i him
+
+/-- A large kernel of the power map reduces the length of a sequence that
+can avoid a nonempty product equal to one. The group need not be cyclic.
+Pack short blocks in the kernel, where repetitions cost at most L. -/
+theorem product_free_bound_of_power_kernel [Finite G] {A : Finset ι} {f : ι → G} {L K : ℕ}
+    (hfree : ∀ T ⊆ A, T.Nonempty → (∏ b ∈ T, f b) ≠ 1)
+    (hpos : 0 < L) (hh : K^4 ≤ Nat.card (powMonoidHom (α := G) L).ker) :
+    A.card * K ≤ (8*L+3)*Nat.card G := by
+  by_cases hk : K = 0
+  · simp [hk]
+  let π : G →* G := powMonoidHom L
+  let h := Nat.card π.ker
+  let j := Nat.card π.range
+  have heq : h*j=Nat.card G := by
+    dsimp only [h,j]
+    rw [← Subgroup.index_ker,Subgroup.card_mul_index]
+  obtain ⟨P,hdis,hP,hsize⟩ := pack_kernel_blocks A f π.rangeRestrict
+  let g (B : Finset ι) := ∏ i ∈ B, f i
+  have hpow (B : Finset ι) (hb : B ∈ P) : g B ^ L = 1 :=
+    congrArg Subtype.val (hP B hb).2.2
+  have hpf : ∀ T ⊆ P, T.Nonempty → (∏ b ∈ T, g b) ≠ 1 :=
+    packed_products_free hfree hdis (fun B hb => ⟨(hP B hb).1,(hP B hb).2.1⟩)
+  have hcard : (labelProducts P g).card ≤ h := by
+    have hsub : ∀ x ∈ labelProducts P g, x ∈ π.ker := by
+      intro x hx
+      obtain ⟨T,hT,_,rfl⟩ := mem_labelProducts.mp hx
+      rw [MonoidHom.mem_ker,map_prod]
+      exact Finset.prod_eq_one fun B hb => hpow B (hT hb)
+    let F (x : ↥(labelProducts P g)) : π.ker := ⟨x.val,hsub _ x.property⟩
+    have hi : Function.Injective F := fun _ _ he =>
+      Subtype.ext (congrArg (fun x : π.ker => x.val) he)
+    simpa only [Nat.card_eq_fintype_card,Fintype.card_coe] using
+      (Nat.card_le_card_of_injective F hi : Nat.card ↥(labelProducts P g) ≤ h)
+  have hb : (P.card-(K+1)^3*L)*K ≤ 2*h := by
+    have hh' := repeated_label_product_bound P g (K+1) L (free_product_fiber_of_pow hpf hpow hpos) hpf
+    rw [Nat.add_sub_cancel] at hh'
+    exact hh'.trans (Nat.mul_le_mul_left _ hcard)
+  have hK : K ≤ h := (Nat.le_self_pow (by decide : 4 ≠ 0) K).trans hh
+  have hc : (K+1)^3*L*K ≤ 8*L*h := by
+    calc
+      _ ≤ (2*K)^3*L*K := Nat.mul_le_mul_right _
+        (Nat.mul_le_mul_right _ (Nat.pow_le_pow_left (by omega) 3))
+      _ = 8*L*K^4 := by ring
+      _ ≤ _ := Nat.mul_le_mul_left _ hh
+  have h1 : (P.card+1)*K ≤ (8*L+3)*h := by
+    have h' := Nat.mul_le_mul_right K (show P.card ≤ P.card-(K+1)^3*L+(K+1)^3*L by omega)
+    rw [Nat.add_mul] at h'
+    rw [Nat.add_mul,one_mul,Nat.add_mul]
+    omega
+  calc
+    _ ≤ (P.card+1)*j*K := Nat.mul_le_mul_right _ hsize.le
+    _ = (P.card+1)*K*j := by ring
+    _ ≤ (8*L+3)*h*j := Nat.mul_le_mul_right _ h1
+    _ = _ := by rw [mul_assoc,heq]
+
+end RepeatedUnitProducts
+section PrimePowerKernels
+
+private theorem pow_kernel_mul_le {A B C : Type*} [CommGroup A] [CommGroup B] [CommGroup C]
+    [Finite C] (e : C ≃* A × B) (L : ℕ) :
+    Nat.card (powMonoidHom (α := A) L).ker * Nat.card (powMonoidHom (α := B) L).ker ≤
+      Nat.card (powMonoidHom (α := C) L).ker := by
+  let U := (powMonoidHom (α := A) L).ker
+  let V := (powMonoidHom (α := B) L).ker
+  let W := (powMonoidHom (α := C) L).ker
+  have hp (x : U × V) : e.symm (x.1.val,x.2.val) ∈ W := by
+    change (e.symm (x.1.val,x.2.val))^L = 1
+    have ha : x.1.val^L = 1 := x.1.property
+    have hb : x.2.val^L = 1 := x.2.property
+    rw [← map_pow,Prod.pow_def,ha,hb]
+    exact e.symm.map_one
+  let f (x : U × V) : W := ⟨_,hp x⟩
+  rw [← Nat.card_prod]
+  apply Nat.card_le_card_of_injective f
+  intro x y h
+  have he : (x.1.val,x.2.val)=(y.1.val,y.2.val) := e.symm.injective (congrArg Subtype.val h)
+  exact Prod.ext (Subtype.ext (congrArg Prod.fst he)) (Subtype.ext (congrArg Prod.snd he))
+
+private theorem pow_kernel_card_of_prime_dvd {G : Type*} [CommGroup G] [Finite G]
+    {q L : ℕ} (hq : q.Prime) (hd : q ∣ Nat.card G) (hl : q ∣ L) :
+    q ≤ Nat.card (powMonoidHom (α := G) L).ker := by
+  let : Fact q.Prime := ⟨hq⟩
+  obtain ⟨x,hx⟩ := exists_prime_orderOf_dvd_card' q hd
+  have hsub : Subgroup.zpowers x ≤ (powMonoidHom (α := G) L).ker := by
+    apply Subgroup.zpowers_le_of_mem
+    change x^L = 1
+    exact orderOf_dvd_iff_pow_eq_one.mp (hx.symm ▸ hl)
+  simpa only [Nat.card_zpowers,hx] using Subgroup.card_le_of_le hsub
+
+private theorem pow_kernel_lower_bound {L : ℕ} (W : ℕ → ℕ)
+    (hW : ∀ p : ℕ, p.Prime → W p ≤ 1 ∨ ∃ q : ℕ, q.Prime ∧ q ∣ L ∧ q ∣ p-1 ∧ W p ^ 4 ≤ q)
+    {D : ℕ} (hD : 0 < D) :
+    (∏ p ∈ D.primeFactors, W p)^4 ≤ Nat.card (powMonoidHom (α := (ZMod D)ˣ) L).ker := by
+  induction D using Nat.recOnPrimePow with
+  | zero => omega
+  | one =>
+    let : NeZero (1:ℕ) := ⟨by decide⟩
+    rw [Nat.primeFactors_one,Finset.prod_empty,one_pow]
+    exact Nat.card_pos
+  | prime_pow_mul a p n hp hpa hn ih =>
+    have ha : 0 < a := Nat.pos_of_mul_pos_left hD
+    have hpn : 0 < p^n := pow_pos hp.pos _
+    let : NeZero a := ⟨ha.ne'⟩
+    let : NeZero (p^n) := ⟨hpn.ne'⟩
+    let : NeZero (p^n*a) := ⟨hD.ne'⟩
+    have hc := (hp.coprime_iff_not_dvd.mpr hpa).pow_left n
+    let e := (Units.mapEquiv (ZMod.chineseRemainder hc).toMulEquiv).trans MulEquiv.prodUnits
+    have hu : W p ^ 4 ≤ Nat.card (powMonoidHom (α := (ZMod (p^n))ˣ) L).ker := by
+      rcases hW p hp with ht | ⟨q,hq,hl,hq',hbound⟩
+      · exact (Nat.pow_le_pow_left ht 4).trans
+          (by rw [one_pow]; exact Nat.card_pos)
+      apply hbound.trans (pow_kernel_card_of_prime_dvd hq _ hl)
+      rw [Nat.card_eq_fintype_card,ZMod.card_units_eq_totient,Nat.totient_prime_pow hp hn]
+      exact hq'.trans (dvd_mul_left _ _)
+    have hnot : p ∉ a.primeFactors := fun he => hpa (Nat.dvd_of_mem_primeFactors he)
+    rw [Nat.primeFactors_mul hpn.ne' ha.ne',Nat.primeFactors_prime_pow hn.ne' hp,
+      Finset.singleton_union,Finset.prod_insert hnot,mul_pow]
+    exact (Nat.mul_le_mul hu (ih ha)).trans (pow_kernel_mul_le e L)
+
+/-- A second bound uses only the largest multiplicity of a residue.
+In particular it applies without an interval-width restriction on P. -/
+theorem multiplicity_bound_of_no_unit_product {D : ℕ} (hD : 0 < D)
+    (P : Finset ℕ) (hc : ∀ p ∈ P, p.Coprime D)
+    (hno : ∀ Q ⊆ P, Q.Nonempty → ¬ ((∏ p ∈ Q, p) ≡ 1 [MOD D]))
+    (k M : ℕ) (hm : ∀ u : ℕ, (P.filter fun p => p ≡ u [MOD D]).card ≤ M) :
+    (P.card-k^3*M)*(k-1) ≤ 2*D.totient := by
+  classical
+  let : NeZero D := ⟨hD.ne'⟩
+  let f (p : P) : (ZMod D)ˣ := ZMod.unitOfCoprime p.val (hc _ p.property)
+  have hfree : ∀ T ⊆ P.attach, T.Nonempty → (∏ p ∈ T, f p) ≠ 1 := by
+    intro T _ ht he
+    let g : ↥P ↪ ℕ := ⟨Subtype.val,Subtype.val_injective⟩
+    have hsub : T.map g ⊆ P := by
+      intro p hp
+      obtain ⟨i,_,rfl⟩ := Finset.mem_map.mp hp
+      exact i.property
+    apply hno _ hsub (ht.map)
+    apply (ZMod.natCast_eq_natCast_iff _ _ D).mp
+    have hz := congrArg (fun u : (ZMod D)ˣ => (u:ZMod D)) he
+    rw [Units.coe_prod] at hz
+    rw [Finset.prod_map,Nat.cast_prod]
+    simpa only [f,g,Function.Embedding.coeFn_mk,ZMod.coe_unitOfCoprime,Units.val_one,
+      Nat.cast_one] using hz
+  have hmf (u : (ZMod D)ˣ) : (P.attach.filter fun i => f i = u).card ≤ M := by
+    let g : ↥P ↪ ℕ := ⟨Subtype.val,Subtype.val_injective⟩
+    let T := P.attach.filter fun i => f i = u
+    have hsub : T.map g ⊆ P.filter fun p => p ≡ (u:ZMod D).val [MOD D] := by
+      intro p hp
+      obtain ⟨i,hi,rfl⟩ := Finset.mem_map.mp hp
+      refine Finset.mem_filter.mpr ⟨i.property,(ZMod.natCast_eq_natCast_iff _ _ D).mp ?_⟩
+      have he := congrArg (fun x : (ZMod D)ˣ => (x:ZMod D)) (Finset.mem_filter.mp hi).2
+      rw [ZMod.natCast_zmod_val]
+      simpa only [f,g,Function.Embedding.coeFn_mk,ZMod.coe_unitOfCoprime] using he
+    simpa only [Finset.card_map,T] using (Finset.card_le_card hsub).trans (hm _)
+  have hb := repeated_label_product_bound P.attach f k M hmf hfree
+  rw [Finset.card_attach] at hb
+  exact hb.trans (Nat.mul_le_mul_left _ ((Finset.card_le_univ _).trans_eq (ZMod.card_units_eq_totient D)))
+
+/-- Modulo D, each prime factor p with a large prime q dividing both p−1
+and L gives a factor of at least the fourth root of q (rounded down)
+in the saving over the elementary prefix-product bound. -/
+theorem bound_of_no_unit_product {D L : ℕ} (hD : 0 < D) (hL : 0 < L)
+    (W : ℕ → ℕ)
+    (hW : ∀ p : ℕ, p.Prime → W p ≤ 1 ∨ ∃ q : ℕ, q.Prime ∧ q ∣ L ∧ q ∣ p-1 ∧ W p ^ 4 ≤ q)
+    (P : Finset ℕ) (hc : ∀ p ∈ P, p.Coprime D)
+    (hno : ∀ Q ⊆ P, Q.Nonempty → ¬ ((∏ p ∈ Q, p) ≡ 1 [MOD D])) :
+    P.card * (∏ p ∈ D.primeFactors, W p) ≤ (8*L+3)*D.totient := by
+  classical
+  let : NeZero D := ⟨hD.ne'⟩
+  let f (p : P) : (ZMod D)ˣ := ZMod.unitOfCoprime p.val (hc _ p.property)
+  have hfree : ∀ T ⊆ P.attach, T.Nonempty → (∏ p ∈ T, f p) ≠ 1 := by
+    intro T _ ht he
+    let g : ↥P ↪ ℕ := ⟨Subtype.val,Subtype.val_injective⟩
+    have hsub : T.map g ⊆ P := by
+      intro p hp
+      obtain ⟨i,_,rfl⟩ := Finset.mem_map.mp hp
+      exact i.property
+    apply hno _ hsub (ht.map)
+    apply (ZMod.natCast_eq_natCast_iff _ _ D).mp
+    have hz := congrArg (fun u : (ZMod D)ˣ => (u:ZMod D)) he
+    rw [Units.coe_prod] at hz
+    rw [Finset.prod_map,Nat.cast_prod]
+    simpa only [f,g,Function.Embedding.coeFn_mk,ZMod.coe_unitOfCoprime,Units.val_one,
+      Nat.cast_one] using hz
+  simpa only [Finset.card_attach,Nat.card_eq_fintype_card,ZMod.card_units_eq_totient] using
+    product_free_bound_of_power_kernel hfree hL (pow_kernel_lower_bound W hW hD)
+
+end PrimePowerKernels
+
+section JointHookCapacity
+
+/-- Both orientations of a hook lead to the same two restrictions on a
+prime set. These apply to each set above a single profile-dependent cutoff,
+with all moduli, weights and multiplicity parameters still free. -/
+theorem joint_hook_capacity_of_finite_matches (R : ResidueProfile)
+    (hf : {τ : YoungDiagram | profileMatches R τ}.Finite) :
+    ∃ B ≥ 2, ∀ (D : ℕ) (P : Finset ℕ), 0 < D →
+      (∀ p ∈ P, p.Prime ∧ B < p ∧ p.Coprime D) →
+      ((∀ p ∈ P, R.agreesAt 2 ((D:ℤ)+1) p) ∨ (∀ p ∈ P, R.agreesAt (2*D) ((D:ℤ)-1) p)) →
+      (∀ (k M : ℕ), (∀ u : ℕ, (P.filter fun p => p ≡ u [MOD D]).card ≤ M) →
+        (P.card-k^3*M)*(k-1) ≤ 2*D.totient) ∧
+      (∀ (L : ℕ) (W : ℕ → ℕ), 0 < L →
+        (∀ p : ℕ, p.Prime → W p ≤ 1 ∨ ∃ q : ℕ, q.Prime ∧ q ∣ L ∧ q ∣ p-1 ∧ W p ^ 4 ≤ q) →
+        P.card * (∏ p ∈ D.primeFactors, W p) ≤ (8*L+3)*D.totient) := by
+  obtain ⟨C,hC⟩ := (hf.image subdiagramCount).bddAbove
+  refine ⟨max C 2,le_max_right _ _,?_⟩
+  intro D P hD hp hag
+  have hc := fun p (h : p ∈ P) => (hp p h).2.2
+  have hno : ∀ Q ⊆ P, Q.Nonempty → ¬ ((∏ p ∈ Q, p) ≡ 1 [MOD D]) := by
+    intro Q hQP hQ hmod
+    let m := ∏ p ∈ Q, p
+    have hp' (p : ℕ) (h : p ∈ Q) := (hp p (hQP h)).1
+    have hm : 0 < m := Finset.prod_pos fun p h => (hp' p h).pos
+    obtain ⟨p,hpQ⟩ := hQ
+    have hmp : p ≤ m := Nat.le_of_dvd hm (Finset.dvd_prod_of_mem id hpQ)
+    have hmb : max C 2 < m := (hp p (hQP hpQ)).2.1.trans_le hmp
+    have hm' : 1 < m := (show 1 ≤ max C 2 by omega).trans_lt hmb
+    have hodd : m.Coprime 2 := Nat.coprime_prod_left_iff.mpr fun q hq =>
+      (Nat.coprime_primes (hp' q hq) Nat.prime_two).mpr
+        ((le_max_right C 2).trans_lt (hp q (hQP hq)).2.1).ne'
+    have hex : ∃ τ : YoungDiagram, subdiagramCount τ = m ∧ profileMatches R τ := by
+      rcases hag with ha|ha
+      · refine exists_matching_hook_of_odd_period R hm' hodd hD
+          ((Nat.modEq_iff_dvd' hm'.le).mp hmod.symm) ?_
+        have hh := agreesAt_product_of_distinct_primes R _ _ Q hp' (fun q hq => ha q (hQP hq))
+        apply Int.natCast_modEq_iff.mp
+        push_cast
+        exact hh
+      · exact exists_matching_hook_of_reciprocal_period R hm' hD hodd hmod
+          (agreesAt_product_of_distinct_primes R _ _ Q hp' (fun q hq => ha q (hQP hq)))
+    obtain ⟨τ,he,hτ⟩ := hex
+    exact (not_le_of_gt ((le_max_left C 2).trans_lt hmb))
+      (he ▸ hC (Set.mem_image_of_mem subdiagramCount hτ))
+  exact ⟨multiplicity_bound_of_no_unit_product hD P hc hno,
+    fun _ W hL hW => bound_of_no_unit_product hD hL W hW P hc hno⟩
+
+end JointHookCapacity
+
 end A116473FirstRow
