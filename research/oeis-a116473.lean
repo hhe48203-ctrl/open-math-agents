@@ -32842,4 +32842,237 @@ theorem tendsto_fiber_of_square_root_envelope {ι : Type*} {l : Filter ι}
 
 end CriticalHookGrowth
 
+section QuadraticRankThree
+open Filter
+
+/-- For the diagram with rows k+(s+1)/2, 1+min(2k,s), 3, then H-1 ones,
+the count has two useful forms
+  H+2+2k + ((3H+1)k+1)s = (s+2)(k+1) + (3sk+1)H.
+The key of a diagram recovers the coefficients of both s and H. -/
+private noncomputable def rankThreePeriods (n : ℕ) (μ : YoungDiagram) : Finset ℕ :=
+  let H := (hookThreeKey μ).1
+  let d : ℕ := (hookThreeKey μ).2
+  let k := (d-1)/(3*H+1)
+  let s := (n-(H+2+2*k))/d
+  {d,3*s*k+1}
+
+private theorem recover_rank_three_periods {n H k s d : ℕ} (hH : 1 ≤ H) (hk : 1 ≤ k)
+    (hs : 3 ≤ s) (hpar : n%2 ≠ H%2) (hd : d=(3*H+1)*k+1)
+    (hn : n=H+2+2*k+d*s) :
+    ∃ μ : YoungDiagram, subdiagramCount μ=n ∧ durfeeRank μ=3 ∧ μ.rowLen 2=3 ∧
+      rankThreePeriods n μ={d,3*s*k+1} := by
+  have hd1 : 1 < d := by rw [hd]; exact Nat.succ_lt_succ (by positivity)
+  have hf : hookThreeDividend n H = d*((3*H+1)*s+2) := by
+    unfold hookThreeDividend
+    rw [show n-(H+2)=2*k+d*s by omega,hd]
+    ring
+  have hmem : d ∈ hookThreeFactors n H := by
+    refine Finset.mem_filter.mpr ⟨Nat.mem_divisors.mpr ⟨⟨_,hf⟩,by rw [hf]; positivity⟩,
+      hd1,?_,?_⟩
+    · rw [hd,add_comm ((3*H+1)*k),mul_comm (3*H+1) k]
+      exact modEq_add_mul_right _ _ _
+    · rw [hf,Nat.mul_div_cancel_left _ (by omega)]
+      have := Nat.mul_le_mul_left (3*H+1) hs
+      omega
+  obtain ⟨μ,he,hr,hw,hkey⟩ := hook_three_construct hH (by omega) (by omega) hmem
+  refine ⟨μ,he,hr,hw,?_⟩
+  have hk' : (d-1)/(3*H+1)=k := by rw [hd,Nat.add_sub_cancel,Nat.mul_div_cancel_left _ (by omega)]
+  have hs' : (n-(H+2+2*k))/d=s := by
+    rw [hn,Nat.add_sub_cancel_left,Nat.mul_div_cancel_left _ (by omega)]
+  dsimp only [rankThreePeriods]
+  rw [hkey]
+  simp only [hk',hs']
+
+/-- Admissible labels for the two ways of varying a width-three hook. -/
+def RankThreeLabel (n D : ℕ) : Prop :=
+  (∃ H : ℕ, 1 ≤ H ∧ n%2 ≠ H%2 ∧ D=3*H+1) ∨
+  (∃ s : ℕ, 3 ≤ s ∧ s%2=1 ∧ D=3*s)
+
+private theorem rank_three_quotient {n q B D c : ℕ} (hq : 1 < q)
+    (hcop : q.Coprime (3*D)) (hB : B ≤ q) (hn : 2*q ≤ n)
+    (he : 3*D*B+6=D*(D+5)+c*q) (hr : 3*D*n+6 ≡ D*(D+5) [MOD q]) :
+    ∃ t : ℕ, 1 ≤ t ∧ n=B+q*t := by
+  have h : B ≡ n [MOD q] := by
+    apply Nat.ModEq.cancel_left_of_coprime hcop
+    apply Nat.ModEq.add_right_cancel' 6
+    rw [he]
+    exact (modEq_add_mul_right _ _ _).trans hr.symm
+  obtain ⟨t,ht⟩ := (Nat.modEq_iff_dvd' (by omega : B ≤ n)).mp h
+  refine ⟨t,?_,by omega⟩
+  by_contra! hz
+  rw [show t=0 by omega,mul_zero] at ht
+  omega
+
+private theorem rank_three_from_quadratic {n D q : ℕ}
+    (hD : RankThreeLabel n D) (hq : 1 < q) (h2 : q.Coprime 2) (h3 : q.Coprime 3)
+    (hm : q ≡ 1 [MOD D]) (hr : 3*D*n+6 ≡ D*(D+5) [MOD q]) (hn : 3*q ≤ n) :
+    ∃ μ : YoungDiagram, subdiagramCount μ=n ∧ durfeeRank μ=3 ∧ μ.rowLen 2=3 ∧
+      q ∈ rankThreePeriods n μ := by
+  have hc := h3.mul_right (coprime_of_modEq_right hm (Nat.coprime_one_left _))
+  obtain ⟨k,hk⟩ := (Nat.modEq_iff_dvd' hq.le).mp hm.symm
+  have hqk : q=D*k+1 := by omega
+  have hkp : 1 ≤ k := by by_contra! hz; rw [show k=0 by omega,mul_zero] at hk; omega
+  rcases hD with ⟨H,hH,hpar,rfl⟩|⟨s,hs,ho,rfl⟩
+  · have hb : H+2+2*k ≤ q := by rw [hqk]; nlinarith
+    obtain ⟨s,_,he⟩ := rank_three_quotient (c := 6) hq hc hb (by omega)
+      (by rw [hqk]; ring) hr
+    have hs : 3 ≤ s := by
+      by_contra! h
+      have hle := Nat.mul_le_mul_left q (show s ≤ 2 by omega)
+      have ht : s=2 := by
+        by_contra! hne
+        have := Nat.mul_le_mul_left q (show s ≤ 1 by omega)
+        omega
+      rw [ht] at he
+      omega
+    obtain ⟨μ,hμ,hrk,hw,hper⟩ := recover_rank_three_periods hH hkp hs hpar hqk he
+    exact ⟨μ,hμ,hrk,hw,hper.symm ▸ Finset.mem_insert_self _ _⟩
+  · have hb : (s+2)*(k+1) ≤ q := by rw [hqk]; nlinarith
+    obtain ⟨H,hH,he⟩ := rank_three_quotient (c := 3*s+6) hq hc hb (by omega)
+      (by rw [hqk]; ring) hr
+    have hq2 : q%2=1 := Nat.odd_iff.mp (Nat.coprime_two_right.mp h2)
+    have hk2 : k%2=0 := by
+      rw [hqk,Nat.add_mod,Nat.mul_mod,Nat.mul_mod 3 s,ho] at hq2
+      norm_num at hq2
+      omega
+    have hpar : n%2 ≠ H%2 := by
+      rw [he,Nat.add_mod,Nat.mul_mod (s+2),Nat.add_mod s,Nat.add_mod k,ho,hk2,
+        Nat.mul_mod q H,hq2]
+      norm_num
+      omega
+    have hcount : n=H+2+2*k+((3*H+1)*k+1)*s := by rw [he,hqk]; ring
+    obtain ⟨μ,hμ,hrk,hw,hper⟩ := recover_rank_three_periods hH hkp hs hpar rfl hcount
+    refine ⟨μ,hμ,hrk,hw,?_⟩
+    rw [hper,hqk]
+    simp
+
+/-- A quadratic congruence, with either type of label allowed at each prime. -/
+def QuadraticRankThreePrime (n C p : ℕ) : Prop :=
+  p.Prime ∧ 3 < p ∧ ∃ D : ℕ, 0 < D ∧ D < p ∧ D^2 ≤ C*p ∧ RankThreeLabel n D ∧
+    3*D*n+6 ≡ D*(D+5) [MOD p]
+
+/-- The product need only be one third of the target or smaller. Distinct
+periods in the same orientation give distinct diagrams. A diagram can
+serve once in each orientation, so at most two primes are removed per
+diagram, each of reciprocal weight at most 1/4. -/
+theorem quadratic_rank_three_fiber_bound {C : ℕ} (hC : 0 < C) :
+    ∃ A : ℝ, ∀ (n : ℕ) (P : Finset ℕ), (∀ p ∈ P, QuadraticRankThreePrime n C p) →
+      3*(∏ p ∈ P, p) ≤ n →
+      2*(∑ p ∈ P, (p:ℝ)⁻¹) ≤ A +
+        (Set.ncard {μ : YoungDiagram | subdiagramCount μ=n ∧ durfeeRank μ=3 ∧ μ.rowLen 2=3}:ℝ) := by
+  classical
+  obtain ⟨A,hA⟩ := uniform_reciprocal_bound_of_product_free_labels hC
+  refine ⟨2*A,?_⟩
+  intro n P hp hn
+  let T := {μ : YoungDiagram | subdiagramCount μ=n ∧ durfeeRank μ=3 ∧ μ.rowLen 2=3}
+  have hT : T.Finite := (subdiagramCount_fiber_finite n).subset (fun _ h => h.1)
+  let U := hT.toFinset.biUnion fun μ => (rankThreePeriods n μ).image Nat.minFac
+  let S := P \ U
+  have hS : S ⊆ P := Finset.sdiff_subset
+  have hchoose (p : ℕ) : ∃ D : ℕ, p ∈ S → 0 < D ∧ D < p ∧ D^2 ≤ C*p ∧
+      RankThreeLabel n D ∧ 3*D*n+6 ≡ D*(D+5) [MOD p] := by
+    by_cases h : p ∈ S
+    · obtain ⟨D,hD⟩ := (hp p (hS h)).2.2
+      exact ⟨D,fun _ => hD⟩
+    · exact ⟨0,fun hh => (h hh).elim⟩
+  choose d hd using hchoose
+  have hb : (∑ p ∈ S, (p:ℝ)⁻¹) ≤ A := by
+    refine hA S d (fun p h => ⟨(hp p (hS h)).1,(hd p h).1,(hd p h).2.1,(hd p h).2.2.1⟩) ?_
+    intro D Q hQ hne hm
+    have hqs : Q ⊆ S := fun p h => (hQ p h).1
+    have hqp := hqs.trans hS
+    have hpr (p : ℕ) (h : p ∈ Q) := (hp p (hqp h)).1
+    let q := ∏ p ∈ Q, p
+    have hpos : 0 < q := Finset.prod_pos (fun p h => (hpr p h).pos)
+    obtain ⟨p₀,h₀⟩ := hne
+    have hq : 1 < q := (hpr p₀ h₀).one_lt.trans_le
+      (Nat.le_of_dvd hpos (Finset.dvd_prod_of_mem id h₀))
+    have hl : RankThreeLabel n D := (hQ p₀ h₀).2 ▸ (hd p₀ (hqs h₀)).2.2.2.1
+    have hc (r : ℕ) (hr : r.Prime) (hr' : r ≤ 3) : q.Coprime r := by
+      exact Nat.coprime_prod_left_iff.mpr fun p h => (Nat.coprime_primes (hpr p h) hr).mpr
+        (hr'.trans_lt (hp p (hqp h)).2.1).ne'
+    have hcon : 3*D*n+6 ≡ D*(D+5) [MOD q] := by
+      refine modEq_of_pairwise_coprime_product Q id _ _
+        (fun p hp q hq hne => (Nat.coprime_primes (hpr p hp) (hpr q hq)).mpr hne) ?_
+      intro p h
+      rw [← (hQ p h).2]
+      exact (hd p (hqs h)).2.2.2.2
+    have hsize : 3*q ≤ n := (Nat.mul_le_mul_left _ (Finset.prod_le_prod_of_subset_of_one_le hqp
+      (fun p h => (hpr p h).pos.le) (fun p h _ => (hp p h).1.pos))).trans hn
+    obtain ⟨μ,hμ,hr,hw,he⟩ := rank_three_from_quadratic hl hq (hc 2 Nat.prime_two (by decide))
+      (hc 3 Nat.prime_three le_rfl) hm hcon hsize
+    have hpf : q.primeFactors=Q := Nat.primeFactors_prod hpr
+    have hf : q.minFac ∈ Q := by
+      rw [← hpf]
+      exact Nat.mem_primeFactors.mpr ⟨Nat.minFac_prime hq.ne',Nat.minFac_dvd _,hpos.ne'⟩
+    exact (Finset.mem_sdiff.mp (hqs hf)).2 (Finset.mem_biUnion.mpr
+      ⟨μ,hT.mem_toFinset.mpr ⟨hμ,hr,hw⟩,Finset.mem_image_of_mem Nat.minFac he⟩)
+  have hcard : (P ∩ U).card ≤ T.ncard*2 := by
+    refine (Finset.card_le_card (Finset.inter_subset_right : P ∩ U ⊆ U)).trans ?_
+    rw [Set.ncard_eq_toFinset_card _ hT]
+    refine Finset.card_biUnion_le_card_mul _ _ _ (fun μ _ => Finset.card_image_le.trans ?_)
+    unfold rankThreePeriods
+    exact (Finset.card_insert_le _ _).trans (by simp)
+  have hsmall : (∑ p ∈ P ∩ U, (p:ℝ)⁻¹) ≤ T.ncard/2 := by
+    apply le_trans (Finset.sum_le_card_nsmul _ _ (4:ℝ)⁻¹ fun p h =>
+      inv_anti₀ (by norm_num : (0:ℝ) < 4) (by exact_mod_cast (show 4 ≤ p from (hp p (Finset.mem_inter.mp h).1).2.1)))
+    rw [nsmul_eq_mul]
+    have h : ((P ∩ U).card:ℝ) ≤ (T.ncard:ℝ)*2 := by exact_mod_cast hcard
+    linarith
+  have he : P \ (P ∩ U) = S := by
+    ext p
+    simp only [S,Finset.mem_sdiff,Finset.mem_inter]
+    tauto
+  rw [← Finset.sum_sdiff (Finset.inter_subset_left : P ∩ U ⊆ P),he]
+  change _ ≤ 2*A + (T.ncard:ℝ)
+  linarith only [hb,hsmall]
+
+/-- Growth at exact rank three with changing sets of primes, changing
+roots and no compatibility hypotheses on the sequence. -/
+theorem tendsto_rank_three_of_quadratic_mass {ι : Type*} {l : Filter ι}
+    {n : ι → ℕ} {C : ℕ} (hC : 0 < C) (P : ι → Finset ℕ)
+    (hp : ∀ᶠ i in l, ∀ p ∈ P i, QuadraticRankThreePrime (n i) C p)
+    (hsize : ∀ᶠ i in l, 3*(∏ p ∈ P i, p) ≤ n i)
+    (hmass : Tendsto (fun i => ∑ p ∈ P i, (p:ℝ)⁻¹) l atTop) :
+    Tendsto (fun i => Set.ncard {μ : YoungDiagram | subdiagramCount μ=n i ∧
+      durfeeRank μ=3 ∧ μ.rowLen 2=3}) l atTop := by
+  obtain ⟨A,hA⟩ := quadratic_rank_three_fiber_bound hC
+  refine tendsto_atTop.mpr fun b => ?_
+  filter_upwards [hp,hsize,tendsto_atTop.mp hmass ((A+b)/2)] with i hi hs hh
+  have he := hA (n i) (P i) hi hs
+  exact_mod_cast (show (b:ℝ) ≤ (Set.ncard {μ : YoungDiagram | subdiagramCount μ=n i ∧
+    durfeeRank μ=3 ∧ μ.rowLen 2=3}:ℝ) by linarith only [he,hh])
+
+/-- It suffices that at each prime in a set of divergent reciprocal
+sum the quadratic test eventually holds, possibly with a moving root. -/
+theorem tendsto_rank_three_of_eventual_quadratic_primes {ι : Type*} {l : Filter ι}
+    {n : ι → ℕ} (hn : Tendsto n l atTop) {C : ℕ} (hC : 0 < C)
+    (S : Set ℕ) (hs : ¬ Summable (S.indicator (fun p : ℕ => (p:ℝ)⁻¹)))
+    (hp : ∀ p ∈ S, ∀ᶠ i in l, QuadraticRankThreePrime (n i) C p) :
+    Tendsto (fun i => Set.ncard {μ : YoungDiagram | subdiagramCount μ=n i ∧
+      durfeeRank μ=3 ∧ μ.rowLen 2=3}) l atTop := by
+  classical
+  obtain ⟨A,hA⟩ := quadratic_rank_three_fiber_bound hC
+  refine tendsto_atTop.mpr fun b => ?_
+  have hex : ∃ P : Finset ℕ, (∀ p ∈ P, p ∈ S) ∧ (A+b)/2 < ∑ p ∈ P, (p:ℝ)⁻¹ := by
+    by_contra! h
+    apply hs
+    apply summable_of_sum_le (c := (A+b)/2)
+    · intro p
+      simp only [Set.indicator_apply]
+      split <;> positivity
+    intro P
+    simp_rw [Set.indicator_apply]
+    rw [← Finset.sum_filter]
+    exact h _ (fun p h => (Finset.mem_filter.mp h).2)
+  obtain ⟨P,hpP,hb⟩ := hex
+  have hall : ∀ᶠ i in l, ∀ p ∈ P, QuadraticRankThreePrime (n i) C p :=
+    (eventually_all_finset P).mpr fun p h => hp p (hpP p h)
+  filter_upwards [hall,tendsto_atTop.mp hn (3*∏ p ∈ P, p)] with i hi hi'
+  have he := hA (n i) P hi hi'
+  exact_mod_cast (show (b:ℝ) ≤ (Set.ncard {μ : YoungDiagram | subdiagramCount μ=n i ∧
+    durfeeRank μ=3 ∧ μ.rowLen 2=3}:ℝ) by linarith only [he,hb])
+
+end QuadraticRankThree
+
 end A116473FirstRow
