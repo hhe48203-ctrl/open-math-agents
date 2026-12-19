@@ -32430,4 +32430,416 @@ theorem exists_summable_kernel_weights :
 
 end ScaleAbel
 
+section CriticalProductThreshold
+
+private theorem scale_depth_bound (i k : ℕ) :
+    2^(2*(((2:ℕ)^k)^24+1)^2) ≤ scaleEdge (i+k) := by
+  apply Nat.pow_le_pow_right (by decide)
+  calc
+    _ ≤ 2*(2*((2:ℕ)^k)^24)^2 := Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by
+      have : 0 < ((2:ℕ)^k)^24 := by positivity
+      omega) _)
+    _ = (2:ℕ)^(48*k+3) := by
+      rw [mul_pow,← pow_mul,← pow_mul,show k*(24*2) = 48*k by ring,pow_add]
+      ring
+    _ ≤ _ := Nat.pow_le_pow_right (by decide) (by omega)
+
+private theorem sum_grouped_bound {S T : Finset ℕ} (d : ℕ → ℕ) (F : ℕ → ℝ)
+    (hsub : ∀ p ∈ S, d p ∈ T)
+    (h : ∀ x ∈ T, ∀ A ⊆ S, (∀ p ∈ A, d p=x) → (∑ p ∈ A, (p:ℝ)⁻¹) ≤ F x) :
+    (∑ p ∈ S, (p:ℝ)⁻¹) ≤ ∑ x ∈ T, F x := by
+  rw [← Finset.sum_fiberwise_of_maps_to hsub]
+  exact Finset.sum_le_sum fun x hx => h x hx _ (Finset.filter_subset _ _)
+    (fun _ hp => (Finset.mem_filter.mp hp).2)
+
+/-- An absolute bound for each C, independent of the primes and of the
+assignment of their labels. The same label can recur in unrelated intervals. -/
+theorem uniform_reciprocal_bound_of_product_free_labels {C : ℕ} (hC : 0 < C) :
+    ∃ A : ℝ, ∀ (S : Finset ℕ) (d : ℕ → ℕ),
+      (∀ p ∈ S, p.Prime ∧ 0 < d p ∧ d p < p ∧ d p ^ 2 ≤ C*p) →
+      (∀ D : ℕ, ∀ P : Finset ℕ, (∀ p ∈ P, p ∈ S ∧ d p = D) → P.Nonempty →
+        ¬ ((∏ p ∈ P, p) ≡ 1 [MOD D])) →
+      (∑ p ∈ S, (p:ℝ)⁻¹) ≤ A := by
+  classical
+  obtain ⟨L,W,hl,hw,hW,i₀,hs⟩ := exists_summable_kernel_weights
+  let B := 4*C*34*(8*(L:ℝ)+3)
+  let g (k : ℕ) := B*((∑ n ∈ Finset.Icc 1 (scaleEdge (i₀+k+1)), widthMass W n)/2^k)
+  have hg : Summable g := hs.mul_left B
+  have hg0 (k : ℕ) : 0 ≤ g k :=
+    mul_nonneg (by dsimp only [B]; positivity)
+      (div_nonneg (Finset.sum_nonneg fun _ _ => widthMass_nonneg _ _) (by positivity))
+  let c := ∑ n ∈ Finset.Icc 1 (scaleEdge i₀), 11*(n:ℝ)
+  refine ⟨c + ∑' j, g j,?_⟩
+  intro S d hp hno
+  have hbound (k : ℕ) (T : Finset ℕ) (ht : ∀ p ∈ T, p ∈ S ∧ d p ≤ scaleEdge (i₀+k)) :
+      (∑ p ∈ T, (p:ℝ)⁻¹) ≤ c + ∑ j ∈ Finset.range k, g j := by
+    induction k generalizing T with
+    | zero =>
+      rw [Finset.range_zero,Finset.sum_empty,add_zero]
+      refine sum_grouped_bound d (fun n => 11*(n:ℝ)) (fun p h =>
+        Finset.mem_Icc.mpr ⟨(hp p (ht p h).1).2.1,(ht p h).2⟩) ?_
+      intro D hD A hA he
+      have hd := (Finset.mem_Icc.mp hD).1
+      have hc (p : ℕ) (h : p ∈ A) : p.Coprime D := by
+        have hh := hp p (ht p (hA h)).1
+        rw [he p h] at hh
+        exact hh.1.coprime_iff_not_dvd.mpr fun ht => hh.2.2.1.not_ge (Nat.le_of_dvd hd ht)
+      have hb := bound_of_no_unit_product hd (L := 1) (by decide) (fun _ => 1)
+        (fun _ _ => Or.inl le_rfl) A hc
+        (fun Q hQ => hno D Q fun p h => ⟨(ht p (hA (hQ h))).1,he p (hQ h)⟩)
+      have hu : A.card ≤ 11*D := by
+        simp only [Finset.prod_const_one,mul_one] at hb
+        exact hb.trans (Nat.mul_le_mul_left 11 (Nat.totient_le D))
+      apply le_trans (Finset.sum_le_card_nsmul _ _ 1 fun p h =>
+        inv_le_one_of_one_le₀ (by exact_mod_cast (hp p (ht p (hA h)).1).1.pos))
+      rw [nsmul_eq_mul,mul_one]
+      exact_mod_cast hu
+    | succ k ih =>
+      let U := T.filter (fun p => d p ≤ scaleEdge (i₀+k))
+      let V := T.filter (fun p => ¬ d p ≤ scaleEdge (i₀+k))
+      have hu := ih U fun p h =>
+        ⟨(ht p (Finset.mem_filter.mp h).1).1,(Finset.mem_filter.mp h).2⟩
+      have hv : (∑ p ∈ V, (p:ℝ)⁻¹) ≤ g k := by
+        dsimp only [g]
+        rw [div_eq_mul_inv,Finset.sum_mul,Finset.mul_sum]
+        simp_rw [← div_eq_mul_inv]
+        apply sum_grouped_bound d _ (fun p h => ?_) (fun D hD A hA he => ?_)
+        · obtain ⟨hm,_⟩ := Finset.mem_filter.mp h
+          exact Finset.mem_Icc.mpr ⟨(hp p (ht p hm).1).2.1,by simpa [Nat.add_assoc] using (ht p hm).2⟩
+        by_cases hne : A.Nonempty
+        · obtain ⟨p,hp'⟩ := hne
+          have hdepth := (scale_depth_bound i₀ k).trans
+            (le_of_not_ge (Finset.mem_filter.mp (hA hp')).2)
+          rw [he p hp'] at hdepth
+          have hd := (Finset.mem_Icc.mp hD).1
+          have hm (p : ℕ) (h : p ∈ A) : p ∈ S := (ht p (Finset.mem_filter.mp (hA h)).1).1
+          have hh := prime_product_free_reciprocal_bound hd hC (by positivity) hl hdepth W hW A
+            (fun p h => by
+              have hz := hp p (hm p h)
+              rw [he p h] at hz
+              exact ⟨hz.1,hz.2.2⟩)
+            (fun Q hQ => hno D Q fun p h => ⟨hm p (hQ h),he p (hQ h)⟩)
+          have hpos : 0 < ∏ p ∈ D.primeFactors, (W p:ℝ) :=
+            Finset.prod_pos fun p _ => by exact_mod_cast hw p
+          push_cast at hh
+          dsimp only [widthMass]
+          rw [← mul_div_assoc,le_div_iff₀ (by positivity),← div_eq_mul_inv,le_div_iff₀ (by positivity)]
+          exact (le_of_eq (by ring)).trans hh
+        · rw [Finset.not_nonempty_iff_eq_empty.mp hne,Finset.sum_empty]
+          exact mul_nonneg (by dsimp only [B]; positivity)
+            (div_nonneg (widthMass_nonneg _ _) (by positivity))
+      rw [Finset.sum_range_succ,← add_assoc,← Finset.sum_filter_add_sum_filter_not T
+        (fun p => d p ≤ scaleEdge (i₀+k)) (fun p : ℕ => (p:ℝ)⁻¹)]
+      exact add_le_add hu hv
+  let k := S.sup d
+  apply le_trans (hbound k S ?_) (add_le_add le_rfl (hg.sum_le_tsum _ (fun j _ => hg0 j)))
+  intro p hs
+  exact ⟨hs,(Finset.le_sup (f := d) hs).trans
+    ((Nat.le_add_left k i₀).trans (le_scaleEdge _))⟩
+
+/-- Arbitrarily label primes p by positive integers D with D² ≤ C p.
+If these primes have divergent reciprocal sum, one label has a nonempty
+finite set of its primes with product one modulo that label. Equivalently,
+avoiding all such products forces convergence. -/
+theorem summable_prime_reciprocals_of_product_free_labels
+    (S : Set ℕ) (d : ℕ → ℕ) {C : ℕ} (hC : 0 < C)
+    (hp : ∀ p ∈ S, p.Prime ∧ 0 < d p ∧ d p < p ∧ d p ^ 2 ≤ C*p)
+    (hno : ∀ D : ℕ, ∀ P : Finset ℕ, (∀ p ∈ P, p ∈ S ∧ d p = D) → P.Nonempty →
+      ¬ ((∏ p ∈ P, p) ≡ 1 [MOD D])) :
+    Summable (S.indicator (fun p : ℕ => (p:ℝ)⁻¹)) := by
+  classical
+  obtain ⟨A,hA⟩ := uniform_reciprocal_bound_of_product_free_labels hC
+  apply summable_of_sum_le (c := A)
+  · intro p
+    simp only [Set.indicator_apply]
+    split <;> positivity
+  intro T
+  simp_rw [Set.indicator_apply]
+  rw [← Finset.sum_filter]
+  refine hA _ d (fun p h => hp p (Finset.mem_filter.mp h).2) ?_
+  exact fun D P h => hno D P fun p hP =>
+    ⟨(Finset.mem_filter.mp (h p hP).1).2,(h p hP).2⟩
+
+end CriticalProductThreshold
+
+section CriticalHookPrimes
+
+/-- Either the positive residue of 2R−1 or the positive inverse of 1−2R
+may serve as a hook coordinate. Its square must be at most C times p. -/
+def CriticalHookPrime (R : ResidueProfile) (C p : ℕ) : Prop :=
+  p.Prime ∧ 2 < p ∧ ∃ D : ℕ, 0 < D ∧ D < p ∧ D^2 ≤ C*p ∧
+    (R.agreesAt 2 ((D:ℤ)+1) p ∨ R.agreesAt (2*D) ((D:ℤ)-1) p)
+
+private theorem matched_product_of_hook_coordinates (R : ResidueProfile)
+    (D : ℕ) (Q : Finset ℕ) (hD : 0 < D) (hQ : Q.Nonempty)
+    (hp : ∀ p ∈ Q, p.Prime ∧ 2 < p)
+    (hag : (∀ p ∈ Q, R.agreesAt 2 ((D:ℤ)+1) p) ∨
+      (∀ p ∈ Q, R.agreesAt (2*D) ((D:ℤ)-1) p))
+    (hmod : (∏ p ∈ Q, p) ≡ 1 [MOD D]) :
+    ∃ τ : YoungDiagram, subdiagramCount τ = ∏ p ∈ Q, p ∧ profileMatches R τ := by
+  let m := ∏ p ∈ Q, p
+  have hp' (p : ℕ) (h : p ∈ Q) := (hp p h).1
+  have hm : 0 < m := Finset.prod_pos fun p h => (hp' p h).pos
+  obtain ⟨p,hpQ⟩ := hQ
+  have hmp : p ≤ m := Nat.le_of_dvd hm (Finset.dvd_prod_of_mem id hpQ)
+  have hm' : 1 < m := (hp' p hpQ).one_lt.trans_le hmp
+  have hodd : m.Coprime 2 := Nat.coprime_prod_left_iff.mpr fun q hq =>
+    (Nat.coprime_primes (hp' q hq) Nat.prime_two).mpr (hp q hq).2.ne'
+  rcases hag with ha|ha
+  · refine exists_matching_hook_of_odd_period R hm' hodd hD
+      ((Nat.modEq_iff_dvd' hm'.le).mp hmod.symm) ?_
+    have hh := agreesAt_product_of_distinct_primes R _ _ Q hp' ha
+    apply Int.natCast_modEq_iff.mp
+    push_cast
+    simpa only [ResidueProfile.agreesAt,Nat.cast_prod,Nat.cast_ofNat] using hh
+  · exact exists_matching_hook_of_reciprocal_period R hm' hD hodd hmod
+      (agreesAt_product_of_distinct_primes R _ _ Q hp' ha)
+
+/-- Every finite set of eligible primes, with no regularity in the
+coordinates and with either orientation allowed independently, produces
+a family of matched tails of periods at most the product of the primes.
+Remove the least prime factor of each period. The remaining primes
+are product-free separately in the two orientations. -/
+theorem critical_hook_prime_mass_bound {C : ℕ} (hC : 0 < C) :
+    ∃ A : ℝ, ∀ (R : ResidueProfile) (P : Finset ℕ), (∀ p ∈ P, CriticalHookPrime R C p) →
+      ∀ T : Finset YoungDiagram,
+        (∀ τ, profileMatches R τ → subdiagramCount τ ≤ ∏ p ∈ P, p → τ ∈ T) →
+        (∑ p ∈ P, (p:ℝ)⁻¹) ≤ A + T.card := by
+  classical
+  obtain ⟨A,hA⟩ := uniform_reciprocal_bound_of_product_free_labels hC
+  refine ⟨A+A,?_⟩
+  intro R P hp T hT
+  let U := T.image (fun τ => (subdiagramCount τ).minFac)
+  let S := P \ U
+  have hS : S ⊆ P := Finset.sdiff_subset
+  have hchoose (p : ℕ) : ∃ D : ℕ, p ∈ S → 0 < D ∧ D < p ∧ D^2 ≤ C*p ∧
+      (R.agreesAt 2 ((D:ℤ)+1) p ∨ R.agreesAt (2*D) ((D:ℤ)-1) p) := by
+    by_cases h : p ∈ S
+    · obtain ⟨D,hD⟩ := (hp p (hS h)).2.2
+      exact ⟨D,fun _ => hD⟩
+    · exact ⟨0,fun hh => (h hh).elim⟩
+  choose d hd using hchoose
+  let F (p : ℕ) := R.agreesAt 2 ((d p:ℤ)+1) p
+  let G (p : ℕ) := R.agreesAt (2*d p) ((d p:ℤ)-1) p
+  have hb (V : Finset ℕ) (hv : V ⊆ S) (hv' : (∀ p ∈ V, F p) ∨ (∀ p ∈ V, G p)) :
+      (∑ p ∈ V, (p:ℝ)⁻¹) ≤ A := by
+    refine hA V d (fun p h => ⟨(hp p (hS (hv h))).1,(hd p (hv h)).1,
+      (hd p (hv h)).2.1,(hd p (hv h)).2.2.1⟩) ?_
+    intro D Q hQ hn hm
+    have hqs : Q ⊆ S := fun p h => hv (hQ p h).1
+    have hqp := hqs.trans hS
+    have hpr (p : ℕ) (h : p ∈ Q) := (hp p (hqp h)).1
+    have hd' : 0 < D := by
+      obtain ⟨p,h⟩ := hn
+      rw [← (hQ p h).2]
+      exact (hd p (hqs h)).1
+    have hag : (∀ p ∈ Q, R.agreesAt 2 ((D:ℤ)+1) p) ∨
+        (∀ p ∈ Q, R.agreesAt (2*D) ((D:ℤ)-1) p) := by
+      rcases hv' with hf|hg
+      · exact Or.inl fun p h => (hQ p h).2 ▸ (show R.agreesAt 2 ((d p:ℤ)+1) p from hf p (hQ p h).1)
+      · exact Or.inr fun p h => (hQ p h).2 ▸ (show R.agreesAt (2*d p) ((d p:ℤ)-1) p from hg p (hQ p h).1)
+    obtain ⟨τ,he,hτ⟩ := matched_product_of_hook_coordinates R D Q hd' hn
+      (fun p h => ⟨hpr p h,(hp p (hqp h)).2.1⟩) hag hm
+    have ht : τ ∈ T := hT τ hτ (he.le.trans (Finset.prod_le_prod_of_subset_of_one_le hqp
+      (fun p h => (hpr p h).pos.le) (fun p h _ => (hp p h).1.pos)))
+    have hpf : (subdiagramCount τ).primeFactors=Q := he ▸ Nat.primeFactors_prod hpr
+    have hq : (subdiagramCount τ).minFac ∈ Q := by
+      have hpos : 0 < subdiagramCount τ := he.symm ▸ Finset.prod_pos (fun p h => (hpr p h).pos)
+      have hne : subdiagramCount τ ≠ 1 := by
+        intro h
+        rw [h,Nat.primeFactors_one] at hpf
+        exact hn.ne_empty hpf.symm
+      rw [← hpf]
+      exact Nat.mem_primeFactors.mpr ⟨Nat.minFac_prime hne,Nat.minFac_dvd _,hpos.ne'⟩
+    exact (Finset.mem_sdiff.mp (hqs hq)).2 (Finset.mem_image_of_mem _ ht)
+  have hlo := hb (S.filter F) (Finset.filter_subset _ _)
+    (Or.inl fun p h => (Finset.mem_filter.mp h).2)
+  have hhi := hb (S.filter fun p => ¬F p) (Finset.filter_subset _ _)
+    (Or.inr fun p h => (hd p (Finset.mem_filter.mp h).1).2.2.2.resolve_left
+      (Finset.mem_filter.mp h).2)
+  have hsplit : (∑ p ∈ S, (p:ℝ)⁻¹) ≤ A+A := by
+    rw [← Finset.sum_filter_add_sum_filter_not S F (fun p : ℕ => (p:ℝ)⁻¹)]
+    exact add_le_add hlo hhi
+  have hsmall : (∑ p ∈ P ∩ U, (p:ℝ)⁻¹) ≤ T.card := by
+    apply le_trans (Finset.sum_le_card_nsmul _ _ 1 fun p h =>
+      inv_le_one_of_one_le₀ (by exact_mod_cast (hp p (Finset.mem_inter.mp h).1).1.pos))
+    rw [nsmul_eq_mul,mul_one]
+    exact_mod_cast (Finset.card_le_card (Finset.inter_subset_right : P ∩ U ⊆ U)).trans
+      (Finset.card_image_le (s := T))
+  have he : P \ (P ∩ U) = S := by
+    ext p
+    simp only [S,Finset.mem_sdiff,Finset.mem_inter]
+    tauto
+  rw [← Finset.sum_sdiff (Finset.inter_subset_left : P ∩ U ⊆ P),he]
+  exact add_le_add hsplit hsmall
+
+/-- No relation between the choices made at different primes is required.
+The two coordinates need not occur on separate predetermined sets. -/
+theorem infinite_profile_matches_of_critical_hook_primes (R : ResidueProfile)
+    {C : ℕ} (hC : 0 < C)
+    (h : ¬ Summable ({p : ℕ | CriticalHookPrime R C p}.indicator (fun p : ℕ => (p:ℝ)⁻¹))) :
+    {τ : YoungDiagram | profileMatches R τ}.Infinite := by
+  classical
+  intro hf
+  apply h
+  obtain ⟨A,hA⟩ := critical_hook_prime_mass_bound hC
+  apply summable_of_sum_le (c := A + hf.toFinset.card)
+  · intro p
+    simp only [Set.indicator_apply]
+    split <;> positivity
+  intro P
+  simp_rw [Set.indicator_apply]
+  rw [← Finset.sum_filter]
+  exact hA R _ (fun p hp => (Finset.mem_filter.mp hp).2) _
+    (fun τ hm _ => hf.mem_toFinset.mpr hm)
+
+private theorem tailBase_le_period_square {τ : YoungDiagram} {q : ℕ}
+    (he : subdiagramCount τ ≤ q) : tailBase τ ≤ (q+2)*q := by
+  have hw := (rowLen_succ_le_subdiagramCount τ).trans he
+  have hh := rowLen_succ_le_subdiagramCount τ.transpose
+  rw [YoungDiagram.rowLen_transpose,subdiagramCount_transpose] at hh
+  have hwidth : tailWidth τ ≤ q+1 := max_le (by omega) (by omega)
+  have htail := subdiagramCount_prependRow_add_firstRowSum τ (tailWidth_le τ)
+  change tailBase τ + firstRowSum τ = (tailWidth τ+1)*subdiagramCount τ at htail
+  exact (Nat.le_add_right _ _).trans (htail.le.trans (Nat.mul_le_mul (by omega) he))
+
+/-- Pointwise, a finite set of eligible primes forces multiplicity once
+the target dominates the square of their product plus twice that product.
+The constant depends on C alone. No limiting residue profile is assumed. -/
+theorem critical_hook_prime_fiber_bound {C : ℕ} (hC : 0 < C) :
+    ∃ A : ℝ, ∀ (n : ℕ) (P : Finset ℕ),
+      (∀ p ∈ P, CriticalHookPrime (integerResidueProfile n) C p) →
+      ((∏ p ∈ P, p)+2)*(∏ p ∈ P, p) ≤ n →
+      2 * (∑ p ∈ P, (p:ℝ)⁻¹) ≤ A +
+        (Set.ncard {τ : YoungDiagram | subdiagramCount τ = n}:ℝ) := by
+  classical
+  obtain ⟨A,hA⟩ := critical_hook_prime_mass_bound hC
+  refine ⟨2*A,?_⟩
+  intro n P hp hn
+  let q := ∏ p ∈ P, p
+  let R := integerResidueProfile n
+  let U := (Finset.range (q+1)).biUnion fun m => (subdiagramCount_fiber_finite m).toFinset
+  let T := U.filter (profileMatches R)
+  have ht (τ : YoungDiagram) : τ ∈ T ↔ profileMatches R τ ∧ subdiagramCount τ ≤ q := by
+    rw [Finset.mem_filter,and_comm]
+    apply and_congr_right
+    intro _
+    constructor
+    · intro h
+      obtain ⟨m,hm,he⟩ := Finset.mem_biUnion.mp h
+      have eq : subdiagramCount τ=m := (subdiagramCount_fiber_finite m).mem_toFinset.mp he
+      rw [eq]
+      exact Nat.le_of_lt_succ (Finset.mem_range.mp hm)
+    · intro h
+      exact Finset.mem_biUnion.mpr ⟨_,Finset.mem_range.mpr (Nat.lt_succ_of_le h),
+        (subdiagramCount_fiber_finite _).mem_toFinset.mpr rfl⟩
+  have hs : T.sup tailBase ≤ n := Finset.sup_le fun τ h =>
+    (tailBase_le_period_square ((ht τ).mp h).2).trans hn
+  have hcard := twice_ncard_matching_tails_le T hs
+  have he : {τ | τ ∈ T ∧ tailMatches τ n} = (T : Set YoungDiagram) := by
+    ext τ
+    refine ⟨fun h => h.1,fun h => ⟨h,?_⟩⟩
+    have hh := (profileMatches_integer_iff n τ).mp ((ht τ).mp h).1
+    exact Int.natCast_modEq_iff.mp hh
+  rw [he,Set.ncard_coe_finset] at hcard
+  have hb : 2*(T.card:ℝ) ≤ (Set.ncard {τ : YoungDiagram | subdiagramCount τ = n}:ℝ) :=
+    by exact_mod_cast hcard
+  have ha := hA R P hp T fun τ h h' => (ht τ).mpr ⟨h,h'⟩
+  linarith only [ha,hb]
+
+end CriticalHookPrimes
+
+section CriticalHookGrowth
+open Filter
+
+/-- Pointwise growth for varying prime tests. No residue stabilization
+is required, and the chosen primes may vary with the input. -/
+theorem tendsto_fiber_of_critical_hook_prime_mass {ι : Type*} {l : Filter ι}
+    {n : ι → ℕ} {C : ℕ} (hC : 0 < C) (P : ι → Finset ℕ)
+    (hp : ∀ᶠ i in l, ∀ p ∈ P i, CriticalHookPrime (integerResidueProfile (n i)) C p)
+    (hsize : ∀ᶠ i in l, ((∏ p ∈ P i, p)+2)*(∏ p ∈ P i, p) ≤ n i)
+    (hmass : Tendsto (fun i => ∑ p ∈ P i, (p:ℝ)⁻¹) l atTop) :
+    Tendsto (fun i => Set.ncard {τ : YoungDiagram | subdiagramCount τ = n i}) l atTop := by
+  obtain ⟨A,hA⟩ := critical_hook_prime_fiber_bound hC
+  refine tendsto_atTop.mpr fun b => ?_
+  filter_upwards [hp,hsize,tendsto_atTop.mp hmass ((A+b)/2)] with i hi hs hh
+  have he := hA (n i) (P i) hi hs
+  exact_mod_cast (show (b:ℝ) ≤ (Set.ncard {τ : YoungDiagram | subdiagramCount τ = n i}:ℝ)
+    by linarith only [he,hh])
+
+/-- The first prime digits can vary arbitrarily inside any fixed
+constant multiple of the square-root envelope. A divergent reciprocal
+sum on the primes obeying this bound suffices. -/
+theorem infinite_profile_matches_of_square_root_envelope (R : ResidueProfile)
+    {C : ℕ} (hC : 0 < C)
+    (h : ¬ Summable ({p : ℕ | p.Prime ∧ R.value p ^ 2 ≤ C*p}.indicator
+      (fun p : ℕ => (p:ℝ)⁻¹))) :
+    {τ : YoungDiagram | profileMatches R τ}.Infinite := by
+  classical
+  intro hf
+  obtain ⟨B,hB,h0,_⟩ := prime_residue_capacity_of_finite_matches R hf
+  have hs : Summable ({p : ℕ | CriticalHookPrime R (4*C) p}.indicator (fun p : ℕ => (p:ℝ)⁻¹)) :=
+    Classical.byContradiction fun hn => infinite_profile_matches_of_critical_hook_primes R (by positivity) hn hf
+  apply h
+  let S := {p : ℕ | p.Prime ∧ R.value p ^ 2 ≤ C*p}
+  let U := {p : ℕ | CriticalHookPrime R (4*C) p}
+  have hsub (p : ℕ) (hp : max B (4*C) < p) (h : p ∈ S) : p ∈ U := by
+    obtain ⟨hpr,hr⟩ := h
+    have hpos := h0 p hpr ((le_max_left _ _).trans_lt hp)
+    let D := 2*R.value p-1
+    have hd : 0 < D := by dsimp [D]; omega
+    have hd' : D+1 = 2*R.value p := by dsimp [D]; omega
+    have hbound : D^2 ≤ 4*C*p := by
+      calc
+        _ ≤ (2*R.value p)^2 := Nat.pow_le_pow_left (Nat.sub_le _ _) 2
+        _ = 4*R.value p^2 := by ring
+        _ ≤ _ := by rw [mul_assoc 4 C p]; exact Nat.mul_le_mul_left _ hr
+    have hlt : D < p := by
+      apply (Nat.pow_lt_pow_iff_left (by decide : 2 ≠ 0)).mp
+      rw [pow_two p]
+      exact hbound.trans_lt (Nat.mul_lt_mul_of_pos_right ((le_max_right _ _).trans_lt hp) hpr.pos)
+    refine ⟨hpr,by omega,D,hd,hlt,hbound,Or.inl ?_⟩
+    have he : ((2:ℕ):ℤ)*R.value p=(D:ℤ)+1 := by exact_mod_cast hd'.symm
+    unfold ResidueProfile.agreesAt
+    rw [he]
+  let V := S ∩ U
+  have hv : Summable (V.indicator (fun p : ℕ => (p:ℝ)⁻¹)) := by
+    apply hs.of_nonneg_of_le
+    · intro p
+      simp only [Set.indicator_apply]
+      split <;> positivity
+    intro p
+    by_cases h : p ∈ V
+    · rw [Set.indicator_of_mem h,Set.indicator_of_mem h.2]
+    · rw [Set.indicator_of_notMem h]
+      simp only [Set.indicator_apply]
+      split <;> positivity
+  apply hv.congr_cofinite
+  rw [Nat.cofinite_eq_atTop]
+  filter_upwards [eventually_gt_atTop (max B (4*C))] with p hp
+  have he : p ∈ V ↔ p ∈ S := ⟨fun h => h.1,fun h => ⟨h,hsub p hp h⟩⟩
+  simp only [Set.indicator_apply,he]
+  rfl
+
+/-- This includes all profiles with R(p) = O(√p), with no regularity
+assumption on the digits at primes or at higher prime powers. -/
+theorem tendsto_fiber_of_square_root_envelope {ι : Type*} {l : Filter ι}
+    {n : ι → ℕ} (R : ResidueProfile) {C : ℕ} (hC : 0 < C)
+    (hn : Tendsto n l atTop)
+    (hr : ∀ m : ℕ, 0 < m → ∀ᶠ i in l, n i % m = R.value m)
+    (hp : ∀ᶠ p : ℕ in atTop, p.Prime → R.value p ^ 2 ≤ C*p) :
+    Tendsto (fun i => Set.ncard {τ : YoungDiagram | subdiagramCount τ = n i}) l atTop := by
+  apply tendsto_fiber_along_profile R _ hn hr
+  apply infinite_profile_matches_of_square_root_envelope R hC
+  intro hs
+  apply not_summable_one_div_on_primes
+  apply hs.congr_cofinite
+  rw [Nat.cofinite_eq_atTop]
+  filter_upwards [hp] with p h
+  by_cases hpr : p.Prime
+  · simp [hpr,h hpr,one_div]
+  · simp [hpr]
+
+end CriticalHookGrowth
+
 end A116473FirstRow
