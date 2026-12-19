@@ -32026,4 +32026,408 @@ theorem prime_product_free_reciprocal_bound {D C K L : ℕ} (hD : 0 < D) (hC : 0
 
 end PrimeProgressionSieve
 
+section WeightedEulerMass
+
+private noncomputable def widthMass (W : ℕ → ℕ) (n : ℕ) : ℝ :=
+  ((n:ℝ)*(∏ p ∈ n.primeFactors, (W p:ℝ)))⁻¹
+
+private theorem widthMass_nonneg (W : ℕ → ℕ) (n : ℕ) :
+    0 ≤ widthMass W n := by unfold widthMass; positivity
+
+private def supportedWidths (X : ℕ) (P : Finset ℕ) :=
+  (Finset.Icc 1 X).filter fun n => n.primeFactors ⊆ P
+
+private theorem widthMass_step (W : ℕ → ℕ) (X : ℕ) {p : ℕ} {P : Finset ℕ}
+    (hp : p.Prime) (hn : p ∉ P) :
+    (∑ n ∈ supportedWidths X (insert p P), widthMass W n) ≤
+      (1+2*((p:ℝ)*(W p:ℝ))⁻¹) * (∑ n ∈ supportedWidths X P, widthMass W n) := by
+  let S := supportedWidths X (insert p P)
+  let T := supportedWidths X P
+  let U := S.filter fun n => p ∣ n
+  have hrest : S.filter (fun n => ¬ p ∣ n)=T := by
+    ext n
+    simp only [S,T,supportedWidths,Finset.mem_filter,Finset.mem_Icc]
+    constructor
+    · rintro ⟨⟨hi,hs⟩,h⟩
+      refine ⟨hi,fun q hq => ?_⟩
+      exact (Finset.mem_insert.mp (hs hq)).resolve_left fun he => h (he ▸ Nat.dvd_of_mem_primeFactors hq)
+    · rintro ⟨hi,ht⟩
+      exact ⟨⟨hi,ht.trans (Finset.subset_insert _ _)⟩,fun h =>
+        hn (ht (Nat.mem_primeFactors.mpr ⟨hp,h,by omega⟩))⟩
+  let f (n : ℕ) := n/p
+  let g (n : ℕ) := if p ∣ n then widthMass W n else (W p:ℝ)⁻¹ * widthMass W n
+  have hg (n : ℕ) : 0 ≤ g n := by
+    dsimp only [g]
+    split
+    · exact widthMass_nonneg _ _
+    · exact mul_nonneg (by positivity) (widthMass_nonneg _ _)
+  have he (n : ℕ) (h : n ∈ U) : p*f n=n := Nat.mul_div_cancel' (Finset.mem_filter.mp h).2
+  have hinj : Set.InjOn f U := fun n hn m hm e =>
+    (he n hn).symm.trans ((congrArg (p*·) e).trans (he m hm))
+  have hsub : U.image f ⊆ S := by
+    intro m hm
+    obtain ⟨n,h,rfl⟩ := Finset.mem_image.mp hm
+    obtain ⟨hi,hf⟩ := Finset.mem_filter.mp (Finset.mem_filter.mp h).1
+    obtain ⟨hk,hx⟩ := Finset.mem_Icc.mp hi
+    have hl : 0 < f n := Nat.pos_of_mul_pos_left (show 0 < p*f n by rw [he n h]; omega)
+    refine Finset.mem_filter.mpr ⟨Finset.mem_Icc.mpr ⟨hl,(Nat.div_le_self n p).trans hx⟩,?_⟩
+    rw [← he n h,Nat.primeFactors_mul hp.ne_zero hl.ne'] at hf
+    exact Finset.subset_union_right.trans hf
+  have hident (n : ℕ) (h : n ∈ U) : p * widthMass W n = g (f n) := by
+    have hpos : 0 < n := (Finset.mem_Icc.mp (Finset.mem_filter.mp (Finset.mem_filter.mp h).1).1).1
+    have hl : 0 < f n := Nat.pos_of_mul_pos_left (show 0 < p*f n by rw [he n h]; omega)
+    have hfac : n.primeFactors = insert p (f n).primeFactors := by
+      calc
+        _ = (p*f n).primeFactors := congrArg Nat.primeFactors (he n h).symm
+        _ = _ := by rw [Nat.primeFactors_mul hp.ne_zero hl.ne',hp.primeFactors,
+          Finset.singleton_union]
+    have hcast : (n:ℝ)=(p:ℝ)*f n := by exact_mod_cast (he n h).symm
+    have hp0 : (p:ℝ) ≠ 0 := by exact_mod_cast hp.ne_zero
+    dsimp only [widthMass,g]
+    rw [hfac,hcast,mul_assoc, mul_inv,← mul_assoc,mul_inv_cancel₀ hp0,one_mul]
+    split
+    next hd =>
+      rw [Finset.insert_eq_of_mem (Nat.mem_primeFactors.mpr ⟨hp,hd,hl.ne'⟩)]
+    next hd =>
+      have hnot : p ∉ (f n).primeFactors := fun hh => hd (Nat.dvd_of_mem_primeFactors hh)
+      rw [Finset.prod_insert hnot, mul_left_comm,mul_inv]
+  let u := ∑ n ∈ U, widthMass W n
+  let t := ∑ n ∈ T, widthMass W n
+  have hsplit : ∑ n ∈ S, g n = u + (W p:ℝ)⁻¹*t := by
+    rw [← Finset.sum_filter_add_sum_filter_not S (fun n => p ∣ n) g]
+    congr 1
+    · exact Finset.sum_congr rfl fun n h => if_pos (Finset.mem_filter.mp h).2
+    · dsimp only [t]
+      rw [← hrest,Finset.mul_sum]
+      exact Finset.sum_congr rfl fun n h => if_neg (Finset.mem_filter.mp h).2
+  have hpu : p*u ≤ u+(W p:ℝ)⁻¹*t := by
+    dsimp only [u]
+    rw [Finset.mul_sum,Finset.sum_congr rfl hident,← Finset.sum_image hinj]
+    exact (Finset.sum_le_sum_of_subset_of_nonneg hsub fun n _ _ => hg n).trans_eq hsplit
+  have hu : 0 ≤ u := Finset.sum_nonneg (fun _ _ => widthMass_nonneg _ _)
+  have hp2 : 2 ≤ (p:ℝ) := by exact_mod_cast hp.two_le
+  have hub : u ≤ 2*((p:ℝ)*(W p:ℝ))⁻¹*t := by
+    rw [mul_inv]
+    apply (mul_le_mul_iff_right₀ (show (0:ℝ)<p by linarith)).mp
+    rw [show (p:ℝ)*(2*((p:ℝ)⁻¹*(W p:ℝ)⁻¹)*t)=2*((W p:ℝ)⁻¹*t) by
+      have hp0 : (p:ℝ) ≠ 0 := by linarith
+      field_simp]
+    nlinarith only [mul_le_mul_of_nonneg_right hp2 hu,hpu]
+  have heq : (∑ n ∈ S, widthMass W n)=u+t := by
+    simpa only [hrest] using (Finset.sum_filter_add_sum_filter_not S (fun n => p ∣ n) (widthMass W)).symm
+  change (∑ n ∈ S, widthMass W n) ≤ _ * t
+  rw [heq,add_mul,one_mul,add_comm u]
+  exact add_le_add_right hub _
+
+private noncomputable def primeCharge (W : ℕ → ℕ) (p : ℕ) := 2*((p:ℝ)*(W p:ℝ))⁻¹
+
+private theorem widthMass_bound (W : ℕ → ℕ) (X : ℕ) :
+    ∑ n ∈ Finset.Icc 1 X, widthMass W n ≤
+      ∏ p ∈ primesThrough X, (1+primeCharge W p) := by
+  have he : Finset.Icc 1 X = supportedWidths X (primesThrough X) := by
+    refine (Finset.filter_eq_self.mpr ?_).symm
+    intro n hm p hp
+    obtain ⟨hpr,hd,hn⟩ := Nat.mem_primeFactors.mp hp
+    exact primesThrough_mem.mpr ⟨hpr,(Nat.le_of_dvd (Nat.pos_of_ne_zero hn) hd).trans
+      (Finset.mem_Icc.mp hm).2⟩
+  rw [he]
+  suffices h : ∀ P : Finset ℕ, (∀ p ∈ P, p.Prime) →
+      ∑ n ∈ supportedWidths X P, widthMass W n ≤ ∏ p ∈ P, (1+primeCharge W p) from
+    h _ (fun _ h => (primesThrough_mem.mp h).1)
+  intro P
+  induction P using Finset.induction_on with
+  | empty =>
+    intro _
+    have hs : supportedWidths X ∅ ⊆ {1} := by
+      intro n h
+      obtain ⟨hm,ht⟩ := Finset.mem_filter.mp h
+      have he := Nat.primeFactors_eq_empty.mp (Finset.Subset.antisymm ht (Finset.empty_subset _))
+      exact Finset.mem_singleton.mpr (he.resolve_left (Nat.ne_of_gt (Finset.mem_Icc.mp hm).1))
+    apply le_trans (Finset.sum_le_sum_of_subset_of_nonneg hs (fun n _ _ => widthMass_nonneg W n))
+    simp [widthMass]
+  | @insert p P hn ih =>
+    intro hp
+    rw [Finset.prod_insert hn]
+    exact (widthMass_step W X (hp p (Finset.mem_insert_self _ _)) hn).trans
+      (mul_le_mul_of_nonneg_left (ih (fun q h => hp q (Finset.mem_insert_of_mem h)))
+        (by positivity))
+
+private theorem primeCharge_prod_bound (W : ℕ → ℕ) (P : Finset ℕ)
+    (h : (∑ p ∈ P, primeCharge W p) ≤ 1/3) :
+    (∏ p ∈ P, (1+primeCharge W p)) ≤ 3/2 := by
+  have hg (p : ℕ) : 0 ≤ primeCharge W p := by unfold primeCharge; positivity
+  have he : (∏ p ∈ P, (1+primeCharge W p)) * (1-∑ p ∈ P, primeCharge W p) ≤ 1 := by
+    clear h
+    induction P using Finset.induction_on with
+    | empty => simp
+    | @insert p P hn ih =>
+      let u := primeCharge W p
+      let v := ∑ p ∈ P, primeCharge W p
+      let a := ∏ p ∈ P, (1+primeCharge W p)
+      have ha : 0 ≤ a := Finset.prod_nonneg fun p _ => add_nonneg (by norm_num) (hg p)
+      have hv : 0 ≤ v := Finset.sum_nonneg fun p _ => hg p
+      have hu : 0 ≤ u := hg p
+      rw [Finset.prod_insert hn,Finset.sum_insert hn]
+      calc
+        _ = a*((1+u)*(1-(u+v))) := by dsimp only [u,v,a]; ring
+        _ ≤ a*(1-v) := mul_le_mul_of_nonneg_left (by nlinarith [mul_nonneg hu hv]) ha
+        _ ≤ _ := ih
+  have hpos : 0 ≤ ∏ p ∈ P, (1+primeCharge W p) :=
+    Finset.prod_nonneg fun p _ => add_nonneg (by norm_num) (hg p)
+  nlinarith only [he,mul_le_mul_of_nonneg_left h hpos]
+
+private def scaleEdge (i : ℕ) := 2^(2^(48*i+3))
+private def scalePrimes (i : ℕ) := primesThrough (scaleEdge (i+1)) \ primesThrough (scaleEdge i)
+
+private theorem scaleEdge_mono : Monotone scaleEdge :=
+  fun _ _ h => Nat.pow_le_pow_right (by decide) (Nat.pow_le_pow_right (by decide) (by omega))
+
+private theorem widthMass_scale (W : ℕ → ℕ) {i₀ : ℕ}
+    (h : ∀ i ≥ i₀, (∑ p ∈ scalePrimes i, primeCharge W p) ≤ 1/3) (k : ℕ) :
+    ∑ n ∈ Finset.Icc 1 (scaleEdge (i₀+k)), widthMass W n ≤
+      (∏ p ∈ primesThrough (scaleEdge i₀), (1+primeCharge W p)) * ((3:ℝ)/2)^k := by
+  apply (widthMass_bound W _).trans
+  induction k with
+  | zero => simp
+  | succ k ih =>
+    have hs : primesThrough (scaleEdge (i₀+k)) ⊆ primesThrough (scaleEdge (i₀+k+1)) := by
+      intro p hp
+      obtain ⟨hpr,hp'⟩ := primesThrough_mem.mp hp
+      exact primesThrough_mem.mpr ⟨hpr,hp'.trans (scaleEdge_mono (by omega))⟩
+    have hh := primeCharge_prod_bound W _ (h (i₀+k) (by omega))
+    rw [← Nat.add_assoc,pow_succ,← mul_assoc,mul_comm _ ((3:ℝ)/2),← Finset.prod_sdiff hs]
+    exact mul_le_mul hh ih
+      (Finset.prod_nonneg fun _ _ => by unfold primeCharge; positivity) (by norm_num)
+
+end WeightedEulerMass
+section ScaleAbel
+
+open Filter ArithmeticFunction
+open scoped Topology
+
+private noncomputable def edgeParam (i : ℕ) := 1 + ((2:ℝ)^(48*(i+1)+3))⁻¹
+
+private theorem tendsto_edgeParam : Tendsto edgeParam atTop (𝓝[>] (1:ℝ)) := by
+  have h : Tendsto (fun i : ℕ => 48*(i+1)+3) atTop atTop :=
+    tendsto_atTop_mono (f := id) (fun i => by dsimp; omega) tendsto_id
+  have ht := tendsto_inv_atTop_zero.comp ((tendsto_pow_atTop_atTop_of_one_lt
+      (by norm_num : (1:ℝ) < 2)).comp h)
+  refine tendsto_nhdsWithin_iff.mpr ⟨?_,Eventually.of_forall (fun i => ?_)⟩
+  · unfold edgeParam
+    simpa only [Function.comp_def,add_zero] using ht.const_add (1:ℝ)
+  · change 1 < edgeParam i
+    exact lt_add_of_pos_right _ (by positivity)
+
+set_option maxHeartbeats 500000 in
+private theorem scalePrime_abel_bound {i p : ℕ} (hp : p ∈ scalePrimes i) :
+    (Real.log 2 / 2^49)*(p:ℝ)⁻¹ ≤ (edgeParam i-1) * (vonMangoldt p / (p:ℝ)^(edgeParam i)) := by
+  obtain ⟨h₁,h₂⟩ := Finset.mem_sdiff.mp hp
+  obtain ⟨hpr,hup⟩ := primesThrough_mem.mp h₁
+  have hlo : scaleEdge i ≤ p := le_of_not_gt fun h => h₂ (primesThrough_mem.mpr ⟨hpr,h.le⟩)
+  have hr : (0:ℝ) < p := by exact_mod_cast hpr.pos
+  let e : ℕ := 48*(i+1)+3
+  let t : ℝ := (2^e:ℝ)⁻¹
+  have ht : 0 < t := by dsimp [t]; positivity
+  have hupper : (p:ℝ)^t ≤ 2 := by
+    have hh : (p:ℝ) ≤ (2:ℝ)^((2:ℕ)^e) := by exact_mod_cast hup
+    apply (Real.rpow_le_rpow hr.le hh ht.le).trans
+    rw [← Real.rpow_natCast_mul (by norm_num : (0:ℝ) ≤ 2)]
+    dsimp only [t]
+    rw [Nat.cast_pow,Nat.cast_ofNat,mul_inv_cancel₀ (by positivity),Real.rpow_one]
+  have hlower : Real.log 2 / 2^48 ≤ t * Real.log p := by
+    have hh : (2:ℝ)^((2:ℕ)^(48*i+3)) ≤ (p:ℝ) := by exact_mod_cast hlo
+    have hl := Real.log_le_log (by positivity) hh
+    rw [Real.log_pow,Nat.cast_pow,Nat.cast_ofNat] at hl
+    apply le_trans _ (mul_le_mul_of_nonneg_left hl ht.le)
+    dsimp only [t,e]
+    rw [show 48*(i+1)+3 = 48*i+3+48 by omega,pow_add]
+    exact le_of_eq (by field_simp)
+  have hg : 0 < (p:ℝ)^t := Real.rpow_pos_of_pos hr _
+  rw [vonMangoldt_apply_prime hpr,show edgeParam i=1+t from rfl,
+    add_sub_cancel_left,Real.rpow_add hr,Real.rpow_one]
+  rw [← mul_div_assoc t,le_div_iff₀ (mul_pos hr hg)]
+  calc
+    _ = Real.log 2 / 2^49 * (p:ℝ)^t := by field_simp
+    _ ≤ Real.log 2 / 2^49 * 2 := mul_le_mul_of_nonneg_left hupper
+      (div_nonneg (Real.log_nonneg (by norm_num)) (by positivity))
+    _ = Real.log 2 / 2^48 := by ring
+    _ ≤ _ := hlower
+
+private noncomputable def scaleConstant : ℝ := Real.log 2 / 2^49
+
+private theorem scaleConstant_pos : 0 < scaleConstant :=
+  div_pos (Real.log_pos (by norm_num)) (by positivity)
+
+private theorem scale_reciprocal_abel {q : ℕ} [NeZero q] (S : Finset (ZMod q))
+    (hs : ∀ a ∈ S, IsUnit a) {ε : ℝ} (hε : (S.card:ℝ) / q.totient < ε) :
+    ∀ᶠ i : ℕ in atTop, scaleConstant *
+      (∑ p ∈ (scalePrimes i).filter (fun p : ℕ => (p:ZMod q) ∈ S), (p:ℝ)⁻¹) < ε := by
+  let U (s : ℝ) (a : ZMod q) (n : ℕ) := vonMangoldt.residueClass a n / (n:ℝ)^s
+  let A (s : ℝ) := ∑ a ∈ S, (s-1) * ∑' n, U s a n
+  have hlim : Tendsto A (𝓝[>] (1:ℝ)) (𝓝 (S.card/(q.totient:ℝ))) := by
+    have h := tendsto_finsetSum S (fun a ha => residueClass_abel_limit (hs a ha))
+    simpa only [A,U,Finset.sum_const,nsmul_eq_mul,div_eq_mul_inv] using h
+  filter_upwards [((hlim.comp tendsto_edgeParam).eventually (gt_mem_nhds hε))] with i hi
+  let s := edgeParam i
+  have h1 : 1 < s := lt_add_of_pos_right _ (by positivity)
+  let T := (scalePrimes i).filter (fun p : ℕ => (p:ZMod q) ∈ S)
+  have hu (a : ZMod q) (n : ℕ) : 0 ≤ U s a n :=
+    div_nonneg (vonMangoldt.residueClass_nonneg a n) (by positivity)
+  have hsum (a : ZMod q) : Summable (U s a) :=
+    (summable_mangoldt_by_rpow h1).of_nonneg_of_le (hu a) fun n =>
+      div_le_div_of_nonneg_right (vonMangoldt.residueClass_le a n) (by positivity)
+  refine lt_of_le_of_lt ?_ (show A s < ε from hi)
+  change scaleConstant*(∑ p ∈ T, (p:ℝ)⁻¹) ≤ _
+  calc
+    _ ≤ ∑ p ∈ T, ∑ a ∈ S, (s-1)*U s a p := by
+      rw [Finset.mul_sum]
+      apply Finset.sum_le_sum
+      intro p h
+      obtain ⟨hp,ha⟩ := Finset.mem_filter.mp h
+      have heq : U s (p:ZMod q) p = vonMangoldt p / (p:ℝ)^s := by
+        simp [U,vonMangoldt.residueClass]
+      apply le_trans _ (Finset.single_le_sum (f := fun a => (s-1)*U s a p)
+        (fun a _ => mul_nonneg (sub_nonneg.mpr h1.le) (hu a p)) ha)
+      rw [heq]
+      exact scalePrime_abel_bound hp
+    _ ≤ A s := by
+      rw [Finset.sum_comm]
+      apply Finset.sum_le_sum
+      intro a _
+      rw [← Finset.mul_sum]
+      exact mul_le_mul_of_nonneg_left ((hsum a).sum_le_tsum T (fun p _ => hu a p))
+        (sub_nonneg.mpr h1.le)
+
+private theorem scale_reciprocal_total :
+    ∀ᶠ i : ℕ in atTop, scaleConstant * (∑ p ∈ scalePrimes i, (p:ℝ)⁻¹) < 2 := by
+  have hs : ∀ a ∈ (Finset.univ : Finset (ZMod 1)), IsUnit a :=
+    fun a _ => (show (1:ZMod 1)=a from Subsingleton.elim _ _) ▸ isUnit_one
+  have hh := scale_reciprocal_abel Finset.univ hs (ε := 2)
+    (by rw [Finset.card_univ,ZMod.card,Nat.totient_one]; norm_num)
+  simpa only [Finset.mem_univ,Finset.filter_true] using hh
+
+private theorem le_scaleEdge (i : ℕ) : i ≤ scaleEdge i := by
+  have h₁ : 48*i+3 < (2:ℕ)^(48*i+3) := Nat.lt_two_pow_self
+  have h₂ : 2^(48*i+3) < scaleEdge i := Nat.lt_two_pow_self
+  omega
+
+private theorem scale_special_primes {L : ℕ} [NeZero L] (P : Finset ℕ)
+    (hp : ∀ q ∈ P, q.Prime) (hl : L = ∏ q ∈ P, q)
+    (ht : (L.totient:ℝ) ≤ scaleConstant/48 * L) :
+    ∀ᶠ i in atTop, scaleConstant *
+      (∑ p ∈ (scalePrimes i).filter (fun p => (p-1).Coprime L), (p:ℝ)⁻¹) < scaleConstant/24 := by
+  let S := Finset.univ.filter (fun a : ZMod L => IsUnit a ∧ IsUnit (a-1))
+  have hs : ∀ a ∈ S, IsUnit a := fun a h => (Finset.mem_filter.mp h).2.1
+  have hc : (S.card:ℝ)/L.totient < scaleConstant/24 := by
+    have hcard : S.card = Nat.card (ConsecutiveUnits L) := by
+      rw [Nat.card_eq_fintype_card,Fintype.card_subtype]
+    rw [hcard]
+    have hb : (Nat.card (ConsecutiveUnits L):ℝ)/L.totient ≤ (L.totient:ℝ)/L := by
+      rw [hl]
+      exact consecutiveUnits_ratio_le hp
+    have hp' : 0 < (L:ℝ) := by exact_mod_cast NeZero.pos _
+    exact hb.trans_lt (((div_le_iff₀ hp').mpr ht).trans_lt (by linarith [scaleConstant_pos]))
+  filter_upwards [scale_reciprocal_abel S hs hc,eventually_ge_atTop L] with i hi hiL
+  refine lt_of_le_of_lt (mul_le_mul_of_nonneg_left (Finset.sum_le_sum_of_subset_of_nonneg
+    ?_ (fun _ _ _ => by positivity)) scaleConstant_pos.le) hi
+  intro p h
+  obtain ⟨hm,hd⟩ := Finset.mem_filter.mp h
+  obtain ⟨h1,h2⟩ := Finset.mem_sdiff.mp hm
+  have hpr := (primesThrough_mem.mp h1).1
+  have hlt : L < p := (hiL.trans (le_scaleEdge i)).trans_lt
+    (lt_of_not_ge fun hh => h2 (primesThrough_mem.mpr ⟨hpr,hh⟩))
+  have hcop := hpr.coprime_iff_not_dvd.mpr fun he => hlt.not_ge (Nat.le_of_dvd (NeZero.pos L) he)
+  refine Finset.mem_filter.mpr ⟨hm,Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+    (ZMod.isUnit_iff_coprime _ _).mpr hcop,?_⟩⟩
+  rw [← Nat.cast_one (R := ZMod L),← Nat.cast_sub (show 1 ≤ p from hpr.pos)]
+  exact (ZMod.isUnit_iff_coprime _ _).mpr hd
+
+private theorem exists_scale_weights :
+    ∃ (L : ℕ) (W : ℕ → ℕ), 0 < L ∧ (∀ p, 0 < W p) ∧
+      (∀ p : ℕ, p.Prime → W p ≤ 1 ∨ ∃ q : ℕ, q.Prime ∧ q ∣ L ∧ q ∣ p-1 ∧ W p ^ 8 ≤ q) ∧
+      ∀ᶠ i : ℕ in atTop, (∑ p ∈ scalePrimes i, primeCharge W p) ≤ 1/3 := by
+  have hc := scaleConstant_pos
+  obtain ⟨M,hM⟩ := exists_nat_gt (24 / scaleConstant)
+  have hm : 0 < (M:ℝ) := (show 0 < 24 / scaleConstant by positivity).trans hM
+  have hmi : 24*(M:ℝ)⁻¹ ≤ scaleConstant := by
+    rw [← div_eq_mul_inv,div_le_iff₀ hm,mul_comm]
+    exact ((div_lt_iff₀ hc).mp hM).le
+  obtain ⟨P,_,hp,ht⟩ := exists_prime_block_totient_small (M^8)
+    (show 0 < scaleConstant/48 by positivity)
+  let L := ∏ q ∈ P, q
+  let W (p : ℕ) := if (p-1).Coprime L then 1 else M
+  have hl : 0 < L := Finset.prod_pos fun q h => (hp q h).1.pos
+  let : NeZero L := ⟨hl.ne'⟩
+  refine ⟨L,W,hl,fun p => ?_,?_,?_⟩
+  · dsimp only [W]
+    split
+    · exact Nat.one_pos
+    · exact_mod_cast hm
+  · intro p _
+    dsimp only [W]
+    split
+    next => exact Or.inl le_rfl
+    next h =>
+      have hq : ∃ q ∈ P, q ∣ p-1 := by
+        by_contra! hn
+        exact h (Nat.coprime_prod_right_iff.mpr fun q hq =>
+          ((hp q hq).1.coprime_iff_not_dvd.mpr (hn q hq)).symm)
+      obtain ⟨q,hq,hd⟩ := hq
+      exact Or.inr ⟨q,(hp q hq).1,Finset.dvd_prod_of_mem id hq,hd,
+        (le_max_left _ _).trans (hp q hq).2⟩
+  filter_upwards [scale_special_primes (L := L) P (fun q h => (hp q h).1) rfl ht,
+    scale_reciprocal_total] with i h₁ h₂
+  let S := scalePrimes i
+  let U := S.filter fun p => (p-1).Coprime L
+  have hs : (∑ p ∈ U, (p:ℝ)⁻¹) ≤ 1/24 := by
+    apply (mul_le_mul_iff_right₀ hc).mp
+    rw [← mul_div_assoc,mul_one]
+    exact h₁.le
+  have hu : (M:ℝ)⁻¹ * (∑ p ∈ S, (p:ℝ)⁻¹) ≤ 1/12 := by
+    have hh := (mul_le_mul_of_nonneg_right hmi
+      (show 0 ≤ ∑ p ∈ S, (p:ℝ)⁻¹ from Finset.sum_nonneg fun _ _ => by positivity)).trans h₂.le
+    linarith only [hh]
+  calc
+    _ ≤ ∑ p ∈ S, ((if (p-1).Coprime L then 2*(p:ℝ)⁻¹ else 0) +
+        2*(M:ℝ)⁻¹*(p:ℝ)⁻¹) := by
+      apply Finset.sum_le_sum
+      intro p _
+      dsimp only [primeCharge,W]
+      split
+      · rw [Nat.cast_one,mul_one]
+        exact le_add_of_nonneg_right (by positivity)
+      · rw [zero_add,mul_inv]
+        exact le_of_eq (by ring)
+    _ ≤ _ := by
+      rw [Finset.sum_add_distrib,← Finset.sum_filter,← Finset.mul_sum,← Finset.mul_sum]
+      change 2*(∑ p ∈ U, (p:ℝ)⁻¹) + 2*(M:ℝ)⁻¹*(∑ p ∈ S, (p:ℝ)⁻¹) ≤ _
+      linarith only [hs,hu]
+
+/-- There is a single finite power L giving enough local savings for
+a convergent sum over all logarithmic scales of the width modulus. -/
+theorem exists_summable_kernel_weights :
+    ∃ (L : ℕ) (W : ℕ → ℕ), 0 < L ∧ (∀ p, 0 < W p) ∧
+      (∀ p : ℕ, p.Prime → W p ≤ 1 ∨ ∃ q : ℕ, q.Prime ∧ q ∣ L ∧ q ∣ p-1 ∧ W p ^ 8 ≤ q) ∧
+      ∃ i₀ : ℕ, Summable (fun k : ℕ =>
+        (∑ n ∈ Finset.Icc (1:ℕ) ((2:ℕ)^((2:ℕ)^(48*(i₀+k+1)+3))),
+          ((n:ℝ)*(∏ p ∈ n.primeFactors, (W p:ℝ)))⁻¹) / 2^k) := by
+  obtain ⟨L,W,hl,hw,hW,hh⟩ := exists_scale_weights
+  obtain ⟨i₀,hi⟩ := eventually_atTop.mp hh
+  refine ⟨L,W,hl,hw,hW,i₀,?_⟩
+  let A := ∏ p ∈ primesThrough (scaleEdge i₀), (1+primeCharge W p)
+  have hs : Summable (fun k : ℕ => ((3:ℝ)/4)^k) :=
+    summable_geometric_of_lt_one (by norm_num) (by norm_num)
+  apply (hs.mul_left (A*(3/2))).of_nonneg_of_le
+  · intro k
+    exact div_nonneg (Finset.sum_nonneg fun _ _ => widthMass_nonneg _ _) (by positivity)
+  intro k
+  have hb := widthMass_scale W hi (k+1)
+  rw [← Nat.add_assoc] at hb
+  exact (div_le_div_of_nonneg_right hb (show 0 ≤ (2:ℝ)^k by positivity)).trans_eq (by
+    change A*(3/2)^(k+1)/2^k = _
+    rw [pow_succ,show (3:ℝ)/4=(3/2)/2 by norm_num,div_pow ((3:ℝ)/2) 2 k]
+    ring)
+
+end ScaleAbel
+
 end A116473FirstRow
