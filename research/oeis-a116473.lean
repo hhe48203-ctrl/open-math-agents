@@ -34480,4 +34480,151 @@ theorem product_free_residue_compression {b : ℕ} (hb : 0 < b) (A : Finset ℕ)
 
 end ModulusCompression
 
+section ShiftCompression
+
+/-- For an individual shift u the only extra loss is one prime per
+actual period in the width 2u-1 family. -/
+theorem compressed_shifted_primes {n u k : ℕ} (hu : 0 < u) (hn : 2*u-1 < n)
+    (hk : 2*u-1 ≤ 2^k) (D : ℕ) (P : Finset ℕ)
+    (hp : ∀ p ∈ P, p.Prime ∧ 2*u-1 < p ∧ n%p=u) :
+    ∃ B ⊆ P, ∃ E ⊆ P, B ⊆ E ∧ B.card ≤ 2*k ∧
+      E.card ≤ (4*D+2)*k+(cubicWidthPeriods n (2*u-1)).card ∧
+      ∀ p ∈ P \ E, p%(2*u-1) ∈ selectedResidues (2*u-1) D B := by
+  let b := 2*u-1
+  have hb : 0 < b := by dsimp [b]; omega
+  let W := (cubicWidthPeriods n b).image Nat.minFac
+  let S := P \ W
+  have hs : S ⊆ P := Finset.sdiff_subset
+  have hfree (T : Finset ℕ) (ht : T ⊆ S) (hne : T.Nonempty)
+      (hm : (∏ p ∈ T, p) ≡ 1 [MOD b]) : False := by
+    let q := ∏ p ∈ T, p
+    have hpr (p : ℕ) (h : p ∈ T) := (hp p (hs (ht h))).1
+    have hpos : 0 < q := Finset.prod_pos fun p h => (hpr p h).pos
+    have hq : 1 < q := by
+      obtain ⟨p,h⟩ := hne
+      exact (hpr p h).one_lt.trans_le (Nat.le_of_dvd hpos (Finset.dvd_prod_of_mem id h))
+    have hd : q ∣ n-u := by
+      refine Finset.prod_dvd_of_isRelPrime (fun i hi j hj h => Nat.coprime_iff_isRelPrime.mp
+        ((Nat.coprime_primes (hpr i hi) (hpr j hj)).mpr h)) ?_
+      intro p h
+      obtain ⟨_,hl,hr⟩ := hp p (hs (ht h))
+      have hpu : u < p := by omega
+      exact (Nat.modEq_iff_dvd' (by omega : u ≤ n)).mp
+        ((show u%p=u from Nat.mod_eq_of_lt hpu).trans hr.symm)
+    have hmem : q ∈ cubicWidthPeriods n b := by
+      have he : cubicWidthDividend n b=n-u := by
+        have ho : Odd b := ⟨u-1,by dsimp only [b]; omega⟩
+        rw [cubicWidthDividend,cubicWidthScale,if_neg (Nat.not_even_iff_odd.mpr ho)]
+        dsimp only [b]
+        omega
+      rw [cubicWidthPeriods,if_neg hb.ne',he]
+      exact Finset.mem_filter.mpr ⟨Nat.mem_divisors.mpr ⟨hd,by omega⟩,hq,hm⟩
+    have ht' : q.minFac ∈ T := by
+      rw [← show q.primeFactors=T from Nat.primeFactors_prod hpr]
+      exact Nat.mem_primeFactors.mpr ⟨Nat.minFac_prime hq.ne',Nat.minFac_dvd _,hpos.ne'⟩
+    exact (Finset.mem_sdiff.mp (ht ht')).2 (Finset.mem_image_of_mem Nat.minFac hmem)
+  have hc (p : ℕ) (h : p ∈ S) : p.Coprime b :=
+    (hp p (hs h)).1.coprime_iff_not_dvd.mpr (fun hd =>
+      (hp p (hs h)).2.1.not_ge (Nat.le_of_dvd hb hd))
+  obtain ⟨B,hB,E,hE,hbe,hsize,hcard,hrest⟩ :=
+    product_free_residue_compression hb S k D hk hc hfree
+  refine ⟨B,hB.trans hs,E ∪ (P ∩ W),Finset.union_subset (hE.trans hs) Finset.inter_subset_left,
+    hbe.trans Finset.subset_union_left,hsize,?_,?_⟩
+  · exact (Finset.card_union_le _ _).trans (Nat.add_le_add hcard
+      ((Finset.card_le_card (Finset.inter_subset_right : P ∩ W ⊆ W)).trans Finset.card_image_le))
+  intro p h
+  obtain ⟨h₁,h₂⟩ := Finset.mem_sdiff.mp h
+  exact hrest _ (Finset.mem_sdiff.mpr ⟨Finset.mem_sdiff.mpr ⟨h₁,fun h =>
+    h₂ (Finset.mem_union_right _ (Finset.mem_inter.mpr ⟨h₁,h⟩))⟩,
+      fun h => h₂ (Finset.mem_union_left _ h)⟩)
+
+def shiftHits (P U : Finset ℕ) (n : ℕ) : Finset (ℕ × ℕ) :=
+  (P ×ˢ U).filter (fun t => n%t.1=t.2)
+
+def shiftSeed (B : Finset (ℕ × ℕ)) (u : ℕ) :=
+  (B.filter fun t => t.2=u).image Prod.fst
+
+def residualShifts (P U : Finset ℕ) (D : ℕ) (B : Finset (ℕ × ℕ)) :=
+  ((P ×ˢ U) \ B).filter fun t =>
+    t.1%(2*t.2-1) ∈ selectedResidues (2*t.2-1) D (shiftSeed B t.2)
+
+private theorem sum_periods_at_shifts (n : ℕ) (U : Finset ℕ)
+    (hu : ∀ u ∈ U, 0 < u ∧ 2*u-1 < n) :
+    (∑ u ∈ U, (cubicWidthPeriods n (2*u-1)).card) ≤
+      2*{μ : YoungDiagram | subdiagramCount μ=n}.ncard := by
+  let f (u : ℕ) := 2*u-1
+  have hi : Set.InjOn f (↑U : Set ℕ) := by
+    intro a ha b hb he
+    have := (hu a ha).1
+    have := (hu b hb).1
+    dsimp only [f] at he
+    omega
+  have hsub : U.image f ⊆ Finset.range n := by
+    intro t ht
+    obtain ⟨u,h,rfl⟩ := Finset.mem_image.mp ht
+    exact Finset.mem_range.mpr (hu u h).2
+  refine le_trans ?_ (Nat.mul_le_mul_left 2 (ncard_cubic_arm_representations_le n))
+  rw [twice_ncard_cubicArmRepresentations_eq_width_period_sum]
+  exact (Finset.sum_image (f := fun b => (cubicWidthPeriods n b).card) hi).ge.trans
+    (Finset.sum_le_sum_of_subset hsub)
+
+/-- All primes hitting any of a set of short shifts are subject to a
+single cardinality bound. The selected pairs themselves have to occur
+at the given integer. This extra condition makes them countable by CRT. -/
+theorem simultaneous_shift_compression {n k : ℕ} (D : ℕ) (P U : Finset ℕ)
+    (hu : ∀ u ∈ U, 0 < u ∧ 2*u-1 < n ∧ 2*u-1 ≤ 2^k)
+    (hp : ∀ p ∈ P, p.Prime ∧ 2^k < p) :
+    ∃ B ⊆ shiftHits P U n, B.card ≤ U.card*(2*k) ∧
+      (shiftHits P U n).card ≤ U.card*((4*D+2)*k) +
+        2*{μ : YoungDiagram | subdiagramCount μ=n}.ncard +
+        (shiftHits P U n ∩ residualShifts P U D B).card := by
+  let Q (u : ℕ) := P.filter (fun p => n%p=u)
+  have hex (u : ℕ) : ∃ B E : Finset ℕ, u ∈ U → B ⊆ Q u ∧ B ⊆ E ∧ B.card ≤ 2*k ∧
+      E.card ≤ (4*D+2)*k+(cubicWidthPeriods n (2*u-1)).card ∧
+      ∀ p ∈ Q u \ E, p%(2*u-1) ∈ selectedResidues (2*u-1) D B := by
+    by_cases h : u ∈ U
+    · obtain ⟨h₁,h₂,h₃⟩ := hu u h
+      obtain ⟨B,hB,E,_,hbe,hsize,hcard,hrest⟩ := compressed_shifted_primes h₁ h₂ h₃ D (Q u)
+        (fun p h => by
+          obtain ⟨hp',he⟩ := Finset.mem_filter.mp h
+          exact ⟨(hp p hp').1,h₃.trans_lt (hp p hp').2,he⟩)
+      exact ⟨B,E,fun _ => ⟨hB,hbe,hsize,hcard,hrest⟩⟩
+    exact ⟨∅,∅,fun hh => (h hh).elim⟩
+  choose B E he using hex
+  let pack (F : ℕ → Finset ℕ) := U.biUnion (fun u => (F u).image (fun p => (p,u)))
+  have hpack (F : ℕ → Finset ℕ) (p u : ℕ) : (p,u) ∈ pack F ↔ u ∈ U ∧ p ∈ F u := by
+    simp [pack]
+  have hcnt (F : ℕ → Finset ℕ) : (pack F).card ≤ ∑ u ∈ U, (F u).card :=
+    Finset.card_biUnion_le.trans (Finset.sum_le_sum (fun _ _ => Finset.card_image_le))
+  have hsub : pack B ⊆ shiftHits P U n := by
+    rintro ⟨p,u⟩ h
+    obtain ⟨hu',hB⟩ := (hpack B p u).mp h
+    obtain ⟨hp',he'⟩ := Finset.mem_filter.mp ((he u hu').1 hB)
+    exact Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨hp',hu'⟩,he'⟩
+  have hseed (u : ℕ) (h : u ∈ U) : shiftSeed (pack B) u=B u := by
+    ext p
+    simp [shiftSeed,Finset.mem_image,hpack,h]
+  let T := shiftHits P U n ∩ residualShifts P U D (pack B)
+  have hcover : shiftHits P U n ⊆ pack E ∪ T := by
+    rintro ⟨p,u⟩ h
+    by_cases hx : (p,u) ∈ pack E
+    · exact Finset.mem_union_left _ hx
+    obtain ⟨hpu,hn⟩ := Finset.mem_filter.mp h
+    obtain ⟨hp',hu'⟩ := Finset.mem_product.mp hpu
+    have hne : p ∉ E u := fun he => hx ((hpack E p u).mpr ⟨hu',he⟩)
+    have hnb : (p,u) ∉ pack B := fun hb => hne ((he u hu').2.1 ((hpack B p u).mp hb).2)
+    refine Finset.mem_union_right _ (Finset.mem_inter.mpr ⟨h,Finset.mem_filter.mpr
+      ⟨Finset.mem_sdiff.mpr ⟨hpu,hnb⟩,?_⟩⟩)
+    dsimp only
+    rw [hseed u hu']
+    exact (he u hu').2.2.2.2 p (Finset.mem_sdiff.mpr ⟨Finset.mem_filter.mpr ⟨hp',hn⟩,hne⟩)
+  refine ⟨pack B,hsub,(hcnt B).trans (Finset.sum_le_card_nsmul U _ _ (fun u h => (he u h).2.2.1)),?_⟩
+  refine ((Finset.card_le_card hcover).trans (Finset.card_union_le _ _)).trans
+    (Nat.add_le_add_right ((hcnt E).trans ?_) _)
+  refine (Finset.sum_le_sum (fun u h => (he u h).2.2.2.1)).trans ?_
+  rw [Finset.sum_add_distrib,Finset.sum_const,smul_eq_mul]
+  exact Nat.add_le_add_left (sum_periods_at_shifts n U (fun u h => ⟨(hu u h).1,(hu u h).2.1⟩)) _
+
+end ShiftCompression
+
 end A116473FirstRow
