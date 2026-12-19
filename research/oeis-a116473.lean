@@ -33687,4 +33687,377 @@ theorem exists_rank_three_growth_beyond_short_hooks :
 
 end MarkedQuadraticLabels
 
+section SimultaneousAvoidance
+open Filter
+
+private theorem few_smaller_primes :
+    ∀ᶠ p : ℕ in atTop, 1024*(Nat.primesBelow p).card ≤ p := by
+  obtain ⟨P,_,hp,hP⟩ := exists_prime_block_totient_small 3 (by norm_num : (0:ℝ)<1/4096)
+  let d := ∏ i ∈ P, i
+  have hd : 0 < d := Finset.prod_pos fun i hi => (hp i hi).1.pos
+  filter_upwards [eventually_ge_atTop (2048*(d+1))] with p h
+  let U := (Finset.Ico 0 (0+p)).filter (d.Coprime ·)
+  have hb : (U.card:ℝ) ≤ 2*(1/4096)*p :=
+    coprime_interval_count_le hd (by omega) (by norm_num) hP
+  have hb' : 2048*U.card ≤ p := by
+    exact_mod_cast (show 2048*(U.card:ℝ) ≤ p by linarith)
+  have hsub : p.primesBelow ⊆ Finset.range (d+1) ∪ U := by
+    intro i hi
+    obtain ⟨hlt,hpr⟩ := Nat.mem_primesBelow.mp hi
+    by_cases hle : i ≤ d
+    · exact Finset.mem_union_left _ (Finset.mem_range.mpr (by omega))
+    exact Finset.mem_union_right _ (Finset.mem_filter.mpr
+      ⟨Finset.mem_Ico.mpr ⟨by omega,by omega⟩,
+        (hpr.coprime_iff_not_dvd.mpr fun he => hle (Nat.le_of_dvd hd he)).symm⟩)
+  have := (Finset.card_le_card hsub).trans (Finset.card_union_le _ _)
+  rw [Finset.card_range] at this
+  omega
+
+private theorem involution_image_bound {α : Type*} [Fintype α] [Nonempty α] [DecidableEq α]
+    (f g : α → α) (hg : Function.Involutive g) (hfg : ∀ x, f (g x)=f x)
+    (hfix : (Finset.univ.filter (fun x => g x = x)).card ≤ 3) :
+    2*(Finset.univ.image f).card ≤ Fintype.card α+3 := by
+  classical
+  let S := Finset.univ.image f
+  let U := S.image (Function.invFun f)
+  have hu (x : α) (hx : x ∈ U) : Function.invFun f (f x)=x := by
+    obtain ⟨y,hy,rfl⟩ := Finset.mem_image.mp hx
+    obtain ⟨z,_,rfl⟩ := Finset.mem_image.mp hy
+    rw [Function.invFun_eq (f := f) ⟨z,rfl⟩]
+  have he : S ⊆ U.image f := by
+    intro y hy
+    obtain ⟨z,hz,rfl⟩ := Finset.mem_image.mp hy
+    exact Finset.mem_image.mpr ⟨_, Finset.mem_image_of_mem _ (Finset.mem_image_of_mem f hz),
+      Function.invFun_eq ⟨z,rfl⟩⟩
+  have hle : S.card ≤ U.card := (Finset.card_le_card he).trans Finset.card_image_le
+  have hsub : U ∩ U.image g ⊆ Finset.univ.filter (fun x => g x=x) := by
+    intro x hx
+    obtain ⟨h₁,h₂⟩ := Finset.mem_inter.mp hx
+    obtain ⟨y,hy,rfl⟩ := Finset.mem_image.mp h₂
+    have hh := hu _ h₁
+    rw [hfg,hu y hy] at hh
+    exact Finset.mem_filter.mpr ⟨Finset.mem_univ _,(hg y).trans hh⟩
+  have hsum := Finset.card_union_add_card_inter U (U.image g)
+  rw [Finset.card_image_of_injective _ hg.injective] at hsum
+  have := (Finset.card_le_card hsub).trans hfix
+  have := Finset.card_le_univ (U ∪ U.image g)
+  change 2*S.card ≤ _
+  omega
+
+private def quadraticValues (p : ℕ) [Fact p.Prime] : Finset (ZMod p) :=
+  Finset.univ.image fun x : ZMod p => (x+5-6/x)/3
+
+private theorem quadraticValues_card (p : ℕ) [Fact p.Prime] (h6 : (6:ZMod p) ≠ 0) :
+    2*(quadraticValues p).card ≤ p+3 := by
+  classical
+  let g (x : ZMod p) := -6/x
+  have hg : Function.Involutive g := by
+    intro x
+    dsimp [g]
+    by_cases hx : x=0
+    · simp [hx]
+    field_simp
+  conv_rhs => rw [← ZMod.card p]
+  refine involution_image_bound (fun x : ZMod p => (x+5-6/x)/3) g hg ?_ ?_
+  · intro x
+    have h : 6/g x = -x := by
+      rw [← neg_inj,← neg_div]
+      simpa using hg x
+    rw [h]
+    unfold g
+    ring
+  · by_cases h : ∃ x : ZMod p, x^2 = -6
+    · obtain ⟨x,hx⟩ := h
+      have hsub : Finset.univ.filter (fun y => g y=y) ⊆ ({0,x,-x} : Finset (ZMod p)) := by
+        intro y hy
+        by_cases h0 : y=0
+        · simp [h0]
+        have h₁ : -6/y=y := (Finset.mem_filter.mp hy).2
+        have h₂ : y^2=x^2 := by rw [hx,pow_two,← (div_eq_iff h0).mp h₁]
+        simp only [Finset.mem_insert,Finset.mem_singleton]
+        exact Or.inr (sq_eq_sq_iff_eq_or_eq_neg.mp h₂)
+      exact (Finset.card_le_card hsub).trans ((Finset.card_insert_le _ _).trans
+        (Nat.add_le_add_right ((Finset.card_insert_le _ _).trans (by simp)) _))
+    · have hsub : Finset.univ.filter (fun y => g y=y) ⊆ ({0} : Finset (ZMod p)) := by
+        intro y hy
+        by_contra! hn
+        have h₁ : -6/y=y := (Finset.mem_filter.mp hy).2
+        exact h ⟨y,by rw [pow_two,← (div_eq_iff (by simpa using hn : y ≠ 0)).mp h₁]⟩
+      exact (Finset.card_le_card hsub).trans (by simp)
+
+private def FreeDigit (p v : ℕ) (X : ℕ → ℕ) : Prop :=
+  (∀ D : ℕ, ¬ (3*D*v+6 ≡ D*(D+5) [MOD p])) ∧
+  (∀ d : ℕ, 16*d ≤ p → (¬ (2*v ≡ d+1 [MOD p])) ∧ (¬ (2*d*v+1 ≡ d [MOD p]))) ∧
+  (∀ a z : ℕ, 0 < a → a < p.sqrt/8 → z < p.sqrt/8 →
+    (¬ (a*v ≡ z [MOD p])) ∧ (¬ (a*v+z ≡ 0 [MOD p]))) ∧
+  (∀ r ∈ p.primesBelow, ∀ j : ℕ, j ≤ 16 → ¬ (2*v ≡ (2*X r)%r + j*r [MOD p]))
+
+private theorem exists_free_digit {p : ℕ} (hp : p.Prime) (hl : 1024 ≤ p)
+    (hpr : 1024*p.primesBelow.card ≤ p) (X : ℕ → ℕ) :
+    ∃ v : ℕ, v < p ∧ FreeDigit p v X := by
+  classical
+  let : Fact p.Prime := ⟨hp⟩
+  have hn (a : ℕ) (ha : 0 < a) (hh : a < p) : (a:ZMod p) ≠ 0 := by
+    intro h
+    exact hh.not_ge (Nat.le_of_dvd ha ((ZMod.natCast_eq_zero_iff _ _).mp h))
+  have h6 : (6:ZMod p) ≠ 0 := by exact_mod_cast hn 6 (by decide) (by omega)
+  have h3 : (3:ZMod p) ≠ 0 := by exact_mod_cast hn 3 (by decide) (by omega)
+  have h2 : (2:ZMod p) ≠ 0 := by exact_mod_cast hn 2 (by decide) (by omega)
+  let I := Finset.range (p/16+1)
+  let A := I.image (fun d : ℕ => ((d:ZMod p)+1)/2)
+  let B := I.image (fun d : ℕ => ((d:ZMod p)-1)/(2*d))
+  let J := Finset.range (p.sqrt/8)
+  let F := (J ×ˢ J).image (fun t : ℕ × ℕ => (t.2:ZMod p)/t.1)
+  let G := F.image Neg.neg
+  let U := (p.primesBelow ×ˢ Finset.range 17).image
+    (fun t => ((((2*X t.1)%t.1 + t.2*t.1 : ℕ):ZMod p))/2)
+  let V := quadraticValues p ∪ A ∪ B ∪ F ∪ G ∪ U
+  have hI : A.card ≤ p/16+1 := Finset.card_image_le.trans (Finset.card_range _).le
+  have hJ : B.card ≤ p/16+1 := Finset.card_image_le.trans (Finset.card_range _).le
+  have hF : 64*F.card ≤ p := by
+    have hh : F.card ≤ (p.sqrt/8)*(p.sqrt/8) := Finset.card_image_le.trans
+      (by simp only [J,Finset.card_product,Finset.card_range]; exact le_rfl)
+    have h := Nat.mul_le_mul (show 8*(p.sqrt/8) ≤ p.sqrt by omega) (show 8*(p.sqrt/8) ≤ p.sqrt by omega)
+    nlinarith only [hh,h,Nat.sqrt_le p]
+  have hG : G.card ≤ F.card := Finset.card_image_le
+  have hU : U.card ≤ p.primesBelow.card*17 := Finset.card_image_le.trans
+    (by rw [Finset.card_product,Finset.card_range])
+  have hV : V.card < Fintype.card (ZMod p) := by
+    have hq := quadraticValues_card p h6
+    have h₁ := Finset.card_union_le (quadraticValues p) A
+    have h₂ := Finset.card_union_le (quadraticValues p ∪ A) B
+    have h₃ := Finset.card_union_le (quadraticValues p ∪ A ∪ B) F
+    have h₄ := Finset.card_union_le (quadraticValues p ∪ A ∪ B ∪ F) G
+    have h₅ := Finset.card_union_le (quadraticValues p ∪ A ∪ B ∪ F ∪ G) U
+    rw [ZMod.card]
+    unfold V
+    omega
+  obtain ⟨x,hx⟩ : ∃ x, x ∉ V := by
+    by_contra! h
+    exact hV.not_ge (by rw [← Finset.card_univ]; exact Finset.card_le_card (fun x _ => h x))
+  simp only [V,Finset.mem_union,not_or] at hx
+  obtain ⟨⟨⟨⟨⟨hq,hA⟩,hB⟩,hF⟩,hG⟩,hU⟩ := hx
+  have cast (u v : ℕ) (h : u ≡ v [MOD p]) : (u:ZMod p)=v := (ZMod.natCast_eq_natCast_iff _ _ _).2 h
+  refine ⟨x.val,ZMod.val_lt _,?_,?_,?_,?_⟩
+  · intro D h
+    have he := cast _ _ h
+    push_cast at he
+    rw [ZMod.natCast_zmod_val] at he
+    have hd : (D:ZMod p) ≠ 0 := by
+      intro hz
+      rw [hz] at he
+      simp [h6] at he
+    apply hq
+    refine Finset.mem_image.mpr ⟨D,Finset.mem_univ _,?_⟩
+    field_simp
+    linear_combination -he
+  · intro d hd
+    have hi : d ∈ I := Finset.mem_range.mpr (by omega)
+    constructor
+    · intro h
+      have he := cast _ _ h
+      push_cast at he
+      rw [ZMod.natCast_zmod_val] at he
+      exact hA (Finset.mem_image.mpr ⟨d,hi,(div_eq_iff h2).mpr (by rw [mul_comm x]; exact he.symm)⟩)
+    · intro h
+      have he := cast _ _ h
+      push_cast at he
+      rw [ZMod.natCast_zmod_val] at he
+      have hnz : (d:ZMod p) ≠ 0 := by
+        intro hz
+        simp [hz] at he
+      refine hB (Finset.mem_image.mpr ⟨d,hi,(div_eq_iff (mul_ne_zero h2 hnz)).mpr ?_⟩)
+      linear_combination -he
+  · intro a z ha ha' hz
+    have hi : (a,z) ∈ J ×ˢ J := Finset.mem_product.mpr ⟨Finset.mem_range.mpr ha',Finset.mem_range.mpr hz⟩
+    have hnz := hn a ha (by have := Nat.sqrt_le_self p; omega)
+    constructor
+    · intro h
+      have he := cast _ _ h
+      push_cast at he
+      rw [ZMod.natCast_zmod_val] at he
+      exact hF (Finset.mem_image.mpr ⟨(a,z),hi,(div_eq_iff hnz).mpr (by rw [mul_comm]; exact he.symm)⟩)
+    · intro h
+      have he := cast _ _ h
+      push_cast at he
+      rw [ZMod.natCast_zmod_val] at he
+      refine hG (Finset.mem_image.mpr ⟨-x,Finset.mem_image.mpr ⟨(a,z),hi,(div_eq_iff hnz).mpr ?_⟩,neg_neg x⟩)
+      dsimp
+      linear_combination he
+  · intro r hr j hj h
+    have he := cast _ _ h
+    rw [Nat.cast_mul,ZMod.natCast_zmod_val,Nat.cast_ofNat] at he
+    exact hU (Finset.mem_image.mpr ⟨(r,j),Finset.mem_product.mpr ⟨hr,Finset.mem_range.mpr (by omega)⟩,
+      (div_eq_iff h2).mpr (by rw [mul_comm x]; exact he.symm)⟩)
+
+private theorem recursive_free_digits :
+    ∃ v : ℕ → ℕ, (∀ p : ℕ, p.Prime → v p < p) ∧
+      ∀ᶠ p : ℕ in atTop, p.Prime → FreeDigit p (v p) v := by
+  classical
+  let good (p : ℕ) := 1024 ≤ p ∧ 1024*p.primesBelow.card ≤ p
+  have hstep (p : ℕ) (X : ℕ → ℕ) : ∃ a : ℕ, p.Prime → a < p ∧ (good p → FreeDigit p a X) := by
+    by_cases h : p.Prime ∧ good p
+    · obtain ⟨a,ha,hf⟩ := exists_free_digit h.1 h.2.1 h.2.2 X
+      exact ⟨a,fun _ => ⟨ha,fun _ => hf⟩⟩
+    exact ⟨0,fun hp => ⟨hp.pos,fun hg => (h ⟨hp,hg⟩).elim⟩⟩
+  choose next hnext using hstep
+  let step (p : ℕ) (f : ∀ r : ℕ, r < p → ℕ) := next p (fun r => if h : r < p then f r h else 0)
+  let v (p : ℕ) := Nat.strongRecOn (motive := fun _ => ℕ) p step
+  have he (p : ℕ) : v p=next p (fun r => if r < p then v r else 0) := by
+    unfold v
+    rw [Nat.strongRecOn_eq]
+    simp only [step,dite_eq_ite]
+  refine ⟨v,fun p hp => by rw [he]; exact (hnext _ _ hp).1,?_⟩
+  filter_upwards [eventually_ge_atTop 1024,few_smaller_primes] with p h₁ h₂ hp
+  rw [he]
+  obtain ⟨hq,hc,ha,hr⟩ := (hnext p (fun r => if r < p then v r else 0) hp).2 ⟨h₁,h₂⟩
+  refine ⟨hq,hc,ha,fun r h j hj => ?_⟩
+  simpa only [if_pos (Nat.mem_primesBelow.mp h).1] using hr r h j hj
+
+private theorem free_profile :
+    ∃ R : ResidueProfile, (∀ᶠ p : ℕ in atTop, p.Prime →
+      FreeDigit p (R.value p) R.value ∧ R.value (p^2)=R.value p+10*p) ∧
+      ∀ (a : ℕ) (z : ℤ), 0 < a → {m : ℕ | 0 < m ∧ R.agreesAt a z m}.Finite := by
+  obtain ⟨v,hv,hfree⟩ := recursive_free_digits
+  let u (p : ℕ) := if 1024 ≤ p then v p+10*p else v p
+  have hbound (p : ℕ) (hp : p.Prime) : u p < p^2 := by
+    have := hv p hp
+    dsimp only [u]
+    split <;> nlinarith [hp.pos]
+  obtain ⟨R,hR⟩ := exists_sparse_extension_at_primes (fun _ => 2) u hbound
+  have hr (p : ℕ) (hp : p.Prime) : R.value p=v p := by
+    rw [← R.compatible (pow_pos hp.pos 2) hp.pos (dvd_pow_self p (by decide : 2 ≠ 0)),(hR p hp).1]
+    unfold u
+    split
+    · rw [Nat.add_mod,Nat.mod_eq_zero_of_dvd (dvd_mul_left p 10),add_zero,Nat.mod_mod,
+        Nat.mod_eq_of_lt (hv p hp)]
+    exact Nat.mod_eq_of_lt (hv p hp)
+  have hh : ∀ᶠ p : ℕ in atTop, p.Prime →
+      FreeDigit p (R.value p) R.value ∧ R.value (p^2)=R.value p+10*p := by
+    filter_upwards [eventually_ge_atTop 1024,hfree] with p h hf hp
+    obtain ⟨h₁,h₂,h₃,h₄⟩ := hf hp
+    rw [hr p hp]
+    refine ⟨⟨h₁,h₂,h₃,fun r hr' j hj => ?_⟩,?_⟩
+    · rw [hr r (Nat.mem_primesBelow.mp hr').2]
+      exact h₄ r hr' j hj
+    simpa only [u,if_pos h] using (hR p hp).1
+  refine ⟨R,hh,?_⟩
+  intro a z ha
+  obtain ⟨N,hN⟩ := eventually_atTop.mp hh
+  refine finite_agreement_of_prime_avoidance R a (max N ((8*(a+z.natAbs+1))^2)) z ?_
+    (fun p hp => (hR p hp).2.2 a z ha)
+  intro p hp hl he
+  have h₀ : 8*(a+z.natAbs+1) ≤ p.sqrt := Nat.le_sqrt.mpr (by rw [← pow_two]; omega)
+  obtain ⟨h₁,h₂⟩ := (hN p (by omega) hp).1.2.2.1 a z.natAbs ha (by omega) (by omega)
+  by_cases hz : 0 ≤ z
+  · apply h₁
+    apply Int.natCast_modEq_iff.mp
+    rw [Int.natCast_mul,Int.natCast_natAbs,abs_of_nonneg hz]
+    exact he
+  apply h₂
+  apply Int.natCast_modEq_iff.mp
+  rw [Int.natCast_add,Int.natCast_mul,Int.natCast_natAbs,abs_of_neg (by omega : z < 0),Int.natCast_zero]
+  simpa only [add_neg_cancel] using Int.ModEq.add_right (-z) he
+
+private theorem matched_hook_width {R : ResidueProfile} {w h m : ℕ} {hw : 1 ≤ w}
+    (hm : 0 < m) (hd : m ∣ w*(h+1)+1) (ha : profileMatches R (hookDiagram w h hw)) :
+    2*R.value m ≡ w+1 [MOD m] := by
+  let μ := hookDiagram w h hw
+  have he : subdiagramCount μ=w*(h+1)+1 := (hookDiagram_moments w h hw).1.trans (add_comm _ _)
+  have hc : 0 < subdiagramCount μ := he.symm ▸ Nat.succ_pos _
+  have hd' : m ∣ subdiagramCount μ := he.symm ▸ hd
+  have hq : tailBase μ ≡ R.value (subdiagramCount μ) [MOD subdiagramCount μ] :=
+    ha.trans (Nat.mod_eq_of_lt (R.value_lt _ hc)).symm
+  have ht : 2*tailBase μ ≡ w+1 [MOD subdiagramCount μ] := by
+    apply Int.natCast_modEq_iff.mp
+    push_cast
+    exact hook_tailBase_double_modEq w (h+1) hw (Nat.succ_pos _)
+  exact (((hq.of_dvd hd').trans (profile_value_modEq_of_dvd R hc hm hd')).symm.mul_left 2).trans
+    (ht.of_dvd hd')
+
+private theorem free_digit_no_hook {R : ResidueProfile} {p r w h : ℕ}
+    (hp : p.Prime) (hl : 1024 ≤ p) (hf : FreeDigit p (R.value p) R.value)
+    (hs : R.value (p^2)=R.value p+10*p) (hrp : r ≤ p) (hr : r=1 ∨ r.Prime)
+    (hw : 1 ≤ w) (he : subdiagramCount (hookDiagram w h hw)=p*r) :
+    ¬ profileMatches R (hookDiagram w h hw) := by
+  intro hm
+  rw [(hookDiagram_moments w h hw).1,add_comm 1] at he
+  have hu := matched_hook_width hp.pos ⟨r,he⟩ hm
+  have hbig : p < 16*(h+1) := by
+    by_contra! hle
+    apply (hf.2.1 (h+1) hle).2
+    have hx : w*(h+1)+1 ≡ 0 [MOD p] := Nat.modEq_zero_iff_dvd.mpr ⟨r,he⟩
+    rw [show 2*(h+1)*R.value p=(2*R.value p)*(h+1) by ring]
+    exact ((hu.mul_right _).add_right _).trans (by
+      rw [show (w+1)*(h+1)+1=(w*(h+1)+1)+(h+1) by ring]
+      simpa only [zero_add] using hx.add_right (h+1))
+  have hsmall : w+1 ≤ 16*r := by
+    have h₁ := Nat.mul_lt_mul_of_pos_left hbig hw
+    have h₂ : w*p < 16*r*p := by nlinarith only [h₁,he]
+    exact Nat.lt_of_mul_lt_mul_right h₂
+  rcases hr with rfl|hr
+  · exact (hf.2.1 w (by omega)).1 hu
+  rcases hrp.eq_or_lt with rfl|hrp
+  · have hsq : 2*R.value (r^2) ≡ w+1 [MOD r^2] :=
+      matched_hook_width (pow_pos hp.pos _) ⟨1,by rw [mul_one,pow_two,he]⟩ hm
+    rw [hs] at hsq
+    have hv := R.value_lt r hp.pos
+    have hle : 22*r < r^2 := by nlinarith
+    have := hsq.eq_of_lt_of_lt (by omega) (by omega)
+    omega
+  have hv := matched_hook_width hr.pos ⟨p,he.trans (mul_comm _ _)⟩ hm
+  let j := (w+1)/r
+  have hh : j ≤ 16 := by
+    apply Nat.le_of_mul_le_mul_left _ hr.pos
+    rw [mul_comm r 16]
+    exact (Nat.mul_div_le _ _).trans hsmall
+  apply hf.2.2.2 r (Nat.mem_primesBelow.mpr ⟨hrp,hr⟩) j hh
+  rw [show (2*R.value r)%r=(w+1)%r from hv,mul_comm j r,Nat.mod_add_div]
+  exact hu
+
+/-- The two prime tests can fail simultaneously even in the absence of
+fixed rational agreement. In the quadratic test no bound on D is needed
+for this obstruction. In the ordinary hook test the coordinates would
+both have to exceed p/16. Larger composite periods remain possible. -/
+theorem exists_profile_avoiding_quadratics_and_short_hooks :
+    ∃ R : ResidueProfile,
+      (∀ (a : ℕ) (z : ℤ), 0 < a → {m : ℕ | 0 < m ∧ R.agreesAt a z m}.Finite) ∧
+      (∀ C : ℕ, ∀ᶠ p : ℕ in atTop, ¬ CriticalHookPrime R C p) ∧
+      (∀ᶠ p : ℕ in atTop, p.Prime →
+        (∀ D : ℕ, ¬ (3*D*R.value p+6 ≡ D*(D+5) [MOD p])) ∧
+        (∀ d : ℕ, 16*d ≤ p → (¬ (2*R.value p ≡ d+1 [MOD p])) ∧
+          (¬ (2*d*R.value p+1 ≡ d [MOD p]))) ∧
+        (∀ r : ℕ, r ≤ p → (r=1 ∨ r.Prime) →
+          ∀ w h : ℕ, ∀ hw : 1 ≤ w, subdiagramCount (hookDiagram w h hw)=p*r →
+            ¬ profileMatches R (hookDiagram w h hw))) := by
+  obtain ⟨R,h,ha⟩ := free_profile
+  refine ⟨R,ha,?_,?_⟩
+  · intro C
+    filter_upwards [h,eventually_ge_atTop (256*C)] with p he hl
+    rintro ⟨hp,_,d,_,_,hd,hh⟩
+    have hle : 16*d ≤ p := by
+      apply (Nat.pow_le_pow_iff_left (by decide : 2 ≠ 0)).mp
+      calc
+        _ = 256*d^2 := by ring
+        _ ≤ 256*(C*p) := Nat.mul_le_mul_left _ hd
+        _ ≤ p^2 := by rw [← mul_assoc,pow_two]; exact Nat.mul_le_mul_right _ hl
+    obtain ⟨h₁,h₂⟩ := (he hp).1.2.1 d hle
+    rcases hh with hh|hh
+    · apply h₁
+      apply Int.natCast_modEq_iff.mp
+      push_cast
+      exact hh
+    · apply h₂
+      apply Int.natCast_modEq_iff.mp
+      push_cast
+      have hf := Int.ModEq.add_right 1 hh
+      rw [sub_add_cancel] at hf
+      push_cast at hf
+      exact hf
+  · filter_upwards [h,eventually_ge_atTop 1024] with p he hl hp
+    obtain ⟨hf,hs⟩ := he hp
+    exact ⟨hf.1,hf.2.1,fun _ hrp hr _ _ hw => free_digit_no_hook hp hl hf hs hrp hr hw⟩
+
+end SimultaneousAvoidance
+
 end A116473FirstRow
