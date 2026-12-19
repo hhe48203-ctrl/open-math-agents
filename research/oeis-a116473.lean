@@ -33075,4 +33075,176 @@ theorem tendsto_rank_three_of_eventual_quadratic_primes {ι : Type*} {l : Filter
 
 end QuadraticRankThree
 
+section TwoPrimeHooks
+
+/-- A reduced positive fraction for the hook coordinate 2R(p)-1.
+The denominator exceeds one, so this fraction cannot be a positive integer. -/
+structure HookFraction (R : ResidueProfile) (p : ℕ) where
+  den : ℕ
+  num : ℕ
+  den_gt : 1 < den
+  num_pos : 0 < num
+  cop : den.Coprime num
+  residue : den * (2 * R.value p) ≡ num + den [MOD p]
+
+private theorem HookFraction.width {R : ResidueProfile} {p w h : ℕ}
+    (f : HookFraction R p) (hp : 0 < p) (hw : 1 ≤ w) (hd : p ∣ w*h+1)
+    (hm : profileMatches R (hookDiagram w (h-1) hw)) (hh : 0 < h) :
+    f.den*w ≡ f.num [MOD p] := by
+  let μ := hookDiagram w (h-1) hw
+  have he : subdiagramCount μ = w*h+1 := by
+    rw [show subdiagramCount μ = _ from (hookDiagram_moments _ _ hw).1,Nat.sub_add_cancel hh,add_comm]
+  have ht : 2*tailBase μ ≡ w+1 [MOD subdiagramCount μ] := by
+    apply Int.natCast_modEq_iff.mp
+    push_cast
+    exact hook_tailBase_double_modEq w h hw hh
+  have hr : tailBase μ ≡ R.value p [MOD p] := by
+    have hsub : p ∣ subdiagramCount μ := he.symm ▸ hd
+    have hc : 0 < subdiagramCount μ := he.symm ▸ Nat.succ_pos _
+    have hval : tailBase μ ≡ R.value (subdiagramCount μ) [MOD subdiagramCount μ] :=
+      hm.trans (Nat.mod_eq_of_lt (R.value_lt _ hc)).symm
+    exact (hval.of_dvd hsub).trans (profile_value_modEq_of_dvd R hc hp hsub)
+  rw [he] at ht
+  have h := (((ht.of_dvd hd).symm.trans (hr.mul_left 2)).mul_left f.den).trans f.residue
+  rw [Nat.mul_succ] at h
+  exact Nat.ModEq.add_right_cancel' _ h
+
+private theorem HookFraction.multiplier {R : ResidueProfile} {p w : ℕ}
+    (f : HookFraction R p) (h : f.den*w ≡ f.num [MOD p]) (hsmall : f.num < p) :
+    ∃ a : ℕ, 0 < a ∧ f.den*w = f.num+a*p := by
+  have hne : f.den*w ≠ f.num := fun e =>
+    f.den_gt.ne' (Nat.eq_one_of_dvd_coprimes f.cop (dvd_refl _) ⟨w,e.symm⟩)
+  have hle : f.num ≤ f.den*w := by
+    calc
+      f.num = f.num%p := (Nat.mod_eq_of_lt hsmall).symm
+      _ = f.den*w%p := h.symm
+      _ ≤ _ := Nat.mod_le _ _
+  obtain ⟨a,ha⟩ := (Nat.modEq_iff_dvd' hle).mp h.symm
+  rw [mul_comm p a] at ha
+  exact ⟨a,by by_contra! h; rw [show a=0 by omega,zero_mul] at ha; omega,by omega⟩
+
+private theorem HookFraction.gap {R : ResidueProfile} {p r w h T : ℕ}
+    (f : HookFraction R p) (hf : f.den ≤ T) (hf' : f.num ≤ T)
+    (ht : T^3+T < p) (he : w*h+1=p*r) (hw : f.den*w ≡ f.num [MOD p]) :
+    T^2 < w ∧ T^2 < h ∧ T < r := by
+  obtain ⟨a,ha,heq⟩ := f.multiplier hw (by omega)
+  have hpp : p ≤ T*w := (Nat.le_mul_of_pos_left p ha).trans
+    ((Nat.le_add_left _ _).trans (heq.ge.trans (Nat.mul_le_mul_right w hf)))
+  have hwidth : T^2 < w := by
+    by_contra! hle
+    have := hpp.trans (Nat.mul_le_mul_left T hle)
+    rw [show T*T^2=T^3 by ring] at this
+    omega
+  have hdiv : p ∣ f.num*h+f.den := by
+    have h0 : w*h+1 ≡ 0 [MOD p] := Nat.modEq_zero_iff_dvd.mpr ⟨r,he⟩
+    apply Nat.modEq_zero_iff_dvd.mp
+    have h1 := h0.mul_left f.den
+    rw [mul_zero,mul_add,mul_one,← mul_assoc] at h1
+    exact ((hw.symm.mul_right h).add_right _).trans h1
+  have hheight : T^2 < h := by
+    by_contra! hle
+    have := (Nat.le_of_dvd (by have := f.den_gt; omega) hdiv).trans
+      (Nat.add_le_add (Nat.mul_le_mul hf' hle) hf)
+    rw [show T*T^2=T^3 by ring] at this
+    omega
+  refine ⟨hwidth,hheight,?_⟩
+  by_contra! hle
+  have h1 : p*r ≤ w*h := calc
+    _ ≤ (T*w)*T := Nat.mul_le_mul hpp hle
+    _ = w*T^2 := by ring
+    _ ≤ _ := Nat.mul_le_mul_left _ hheight.le
+  omega
+
+private theorem fraction_cross_dvd {p r w h A B C D a b : ℕ} (hp : p.Prime)
+    (hd : 0 < D) (hpd : D < p) (hcd : C.Coprime D) (hw : 0 < w)
+    (he : w*h+1=p*r) (ha : A*w=B+a*p) (hb : C*w=D+b*r) (hab : a*b=B*D) :
+    D ∣ a := by
+  have hh : A*C*w=A*D+C*B+B*D*h := by
+    apply Nat.eq_of_mul_eq_mul_right hw
+    have h₁ : (A*w)*(C*w)+B*D=(A*w)*D+(C*w)*B+(a*b)*(p*r) := by rw [ha,hb]; ring
+    rw [hab,← he] at h₁
+    nlinarith only [h₁]
+  have hid : (a*p)*C=D*(A+B*h) := by
+    have hh' := congrArg (fun x => x*C) ha
+    nlinarith only [hh,hh']
+  have hcop : D.Coprime p := (hp.coprime_iff_not_dvd.mpr fun d =>
+    hpd.not_ge (Nat.le_of_dvd hd d)).symm
+  exact hcop.dvd_of_dvd_mul_right (hcd.symm.dvd_of_dvd_mul_right ⟨_,hid⟩)
+
+/-- When the two small reduced fractions specify a hook of period p*r,
+the multipliers in the two width congruences are forced to be the
+opposite numerators. This includes the case p=r. -/
+theorem two_prime_hook_rigidity {R : ResidueProfile} {p r w h T : ℕ}
+    (hp : p.Prime) (hr : r.Prime) (f : HookFraction R p) (g : HookFraction R r)
+    (hf : f.den ≤ T) (hf' : f.num ≤ T) (hg : g.den ≤ T) (hg' : g.num ≤ T)
+    (ht : T^3+T < p) (hw : 1 ≤ w) (hh : 0 < h) (he : w*h+1=p*r)
+    (hm : profileMatches R (hookDiagram w (h-1) hw)) :
+    f.den*w = f.num+g.num*p ∧ g.den*w = g.num+f.num*r := by
+  have hwf := f.width hp.pos hw ⟨r,he⟩ hm hh
+  have hwg := g.width hr.pos hw ⟨p,he.trans (mul_comm _ _)⟩ hm hh
+  obtain ⟨h₁,h₂,h₃⟩ := f.gap hf hf' ht he hwf
+  obtain ⟨a,ha,hea⟩ := f.multiplier hwf (by omega)
+  obtain ⟨b,hb,heb⟩ := g.multiplier hwg (by omega)
+  have hab : a*b=f.num*g.num := by
+    have hcon : f.num*g.num ≡ a*b [MOD w] := by
+      calc
+        f.num*g.num ≡ f.num*g.num+(f.den*g.den*w)*w [MOD w] :=
+          (modEq_add_mul_right _ _ _).symm
+        _ = a*b+(a*b*h+f.den*g.num+g.den*f.num)*w := by
+          have hid : f.num*g.num+(f.den*w)*(g.den*w) =
+              (a*b)*(p*r)+(f.den*w)*g.num+(g.den*w)*f.num := by rw [hea,heb]; ring
+          rw [← he] at hid
+          nlinarith only [hid]
+        _ ≡ a*b [MOD w] := modEq_add_mul_right _ _ _
+    have hsmall : a*b < w := by
+      have hle : (a*b)*(p*r) ≤ (T*w)*(T*w) := by
+        rw [show (a*b)*(p*r)=(a*p)*(b*r) by ring]
+        exact Nat.mul_le_mul ((Nat.le_add_left _ _).trans (hea.ge.trans (Nat.mul_le_mul_right w hf)))
+          ((Nat.le_add_left _ _).trans (heb.ge.trans (Nat.mul_le_mul_right w hg)))
+      refine Nat.lt_of_mul_lt_mul_right (hle.trans_lt ?_)
+      rw [← he,show T*w*(T*w)=w*(w*T^2) by ring]
+      exact Nat.mul_lt_mul_of_pos_left (Nat.lt_succ_of_le (Nat.mul_le_mul_left _ h₂.le)) hw
+    have hsmall' : f.num*g.num < w := (Nat.mul_le_mul hf' hg').trans_lt (by rwa [← pow_two])
+    exact (hcon.eq_of_lt_of_lt hsmall' hsmall).symm
+  have ha' := fraction_cross_dvd hp g.num_pos (by omega) g.cop hw he hea heb hab
+  have hb' := fraction_cross_dvd hr f.num_pos (by omega) f.cop hw (he.trans (mul_comm _ _)) heb hea
+    (by rw [mul_comm,hab,mul_comm])
+  have hla := Nat.le_of_dvd ha ha'
+  have hlb := Nat.le_of_dvd hb hb'
+  have heqa : a=g.num := by
+    apply le_antisymm _ hla
+    apply Nat.le_of_mul_le_mul_right _ f.num_pos
+    exact (Nat.mul_le_mul_left a hlb).trans (by rw [hab,mul_comm])
+  have heqb : b=f.num := by rw [heqa,mul_comm] at hab; exact Nat.eq_of_mul_eq_mul_right g.num_pos hab
+  exact ⟨heqa ▸ hea,heqb ▸ heb⟩
+
+/-- It suffices to rule out the two forced equations at the selected
+primes. Small cofactors, including 1, are automatically impossible. -/
+theorem no_hook_of_separated_fractions (R : ResidueProfile) (L : ℕ) (T : ℕ → ℕ)
+    (ht : Monotone T)
+    (hsmall : ∀ p, L < p → T p ^ 3 + T p < p)
+    (F : ∀ p : ℕ, p.Prime → L < p → HookFraction R p)
+    (hf : ∀ p hp hl, (F p hp hl).den ≤ T p ∧ (F p hp hl).num ≤ T p)
+    (hsep : ∀ p hp hl r hr hk w,
+      (F p hp hl).den*w = (F p hp hl).num + (F r hr hk).num*p →
+      (F r hr hk).den*w ≠ (F r hr hk).num + (F p hp hl).num*r)
+    {p r w h : ℕ} (hp : p.Prime) (hl : L < p) (hL : L ≤ T p) (hr : r=1 ∨ r.Prime) (hrp : r ≤ p)
+    (hw : 1 ≤ w) (he : subdiagramCount (hookDiagram w h hw) = p*r) :
+    ¬ profileMatches R (hookDiagram w h hw) := by
+  intro hm
+  have he' : w*(h+1)+1=p*r := by rw [← he,(hookDiagram_moments _ _ _).1,add_comm 1]
+  have hm' : profileMatches R (hookDiagram w (h+1-1) hw) := hm
+  obtain ⟨h₁,h₂⟩ := hf p hp hl
+  have hwf := (F p hp hl).width hp.pos hw ⟨r,he'⟩ hm' (Nat.succ_pos _)
+  obtain ⟨_,_,hr'⟩ := (F p hp hl).gap h₁ h₂ (hsmall p hl) he' hwf
+  have hrl := hL.trans_lt hr'
+  have : 1 < T p := (F p hp hl).den_gt.trans_le h₁
+  have hpr := hr.resolve_left (by omega)
+  obtain ⟨h₃,h₄⟩ := hf r hpr hrl
+  obtain ⟨ha,hb⟩ := two_prime_hook_rigidity hp hpr (F p hp hl) (F r hpr hrl)
+    h₁ h₂ (h₃.trans (ht hrp)) (h₄.trans (ht hrp)) (hsmall p hl) hw (Nat.succ_pos _) he' hm'
+  exact hsep p hp hl r hpr hrl w ha hb
+
+end TwoPrimeHooks
+
 end A116473FirstRow
