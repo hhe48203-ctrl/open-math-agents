@@ -34234,4 +34234,250 @@ theorem rank_three_growth_with_bounded_moving_prime_mass :
 
 end MovingPrimePowerLifts
 
+section ProductCompression
+
+variable {ι G : Type*} [DecidableEq ι] [CommGroup G] [DecidableEq G] [Fintype G]
+
+private def productsWithOne (B : Finset ι) (f : ι → G) : Finset G :=
+  insert 1 (labelProducts B f)
+
+private def overlapSize (U : Finset G) (x : G) : ℕ :=
+  (U ∩ U.image (fun y => x*y)).card
+
+private def frequentRatios (U : Finset G) : Finset G :=
+  Finset.univ.filter (fun x => x ≠ 1 ∧ U.card ≤ 2*overlapSize U x)
+
+omit [Fintype G] in
+private theorem overlap_le_ratio_count (U : Finset G) (x : G) :
+    overlapSize U x ≤ ((U ×ˢ U).filter fun y => y.1 / y.2 = x).card := by
+  apply Finset.card_le_card_of_injOn (fun y : G => (y,x⁻¹*y)) _ (fun _ _ _ _ h => congrArg Prod.fst h)
+  intro y hy
+  obtain ⟨h₁,h₂⟩ := Finset.mem_inter.mp hy
+  obtain ⟨z,hz,rfl⟩ := Finset.mem_image.mp h₂
+  simp only [Finset.mem_coe,Finset.mem_filter,Finset.mem_product,inv_mul_cancel_left,
+    mul_div_cancel_right,h₁,hz,and_self]
+
+private theorem frequentRatios_card (U : Finset G) (hone : 1 ∈ U) :
+    (frequentRatios U).card + 2 ≤ 2*U.card := by
+  let V := frequentRatios U
+  have hv : 1 ∉ V := fun h => (Finset.mem_filter.mp h).2.1 rfl
+  have hx : overlapSize U 1=U.card := by simp [overlapSize]
+  have hsum : U.card + ∑ x ∈ V, overlapSize U x ≤ U.card * U.card := by
+    calc
+      _ = ∑ x ∈ insert 1 V, overlapSize U x := by rw [Finset.sum_insert hv,hx]
+      _ ≤ ∑ x : G, ((U ×ˢ U).filter fun y => y.1/y.2=x).card :=
+        le_trans (Finset.sum_le_sum fun x _ => overlap_le_ratio_count U x)
+          (Finset.sum_le_sum_of_subset (Finset.subset_univ _))
+      _ = _ := by
+        rw [← Finset.card_eq_sum_card_fiberwise (f := fun y : G × G => y.1/y.2)
+          (fun _ _ => Finset.mem_univ _),Finset.card_product]
+  have he : V.card * U.card ≤ 2*∑ x ∈ V, overlapSize U x := by
+    rw [Finset.mul_sum,← smul_eq_mul,← Finset.sum_const]
+    exact Finset.sum_le_sum (fun x h => (Finset.mem_filter.mp h).2.2)
+  apply Nat.le_of_mul_le_mul_right _ (Finset.card_pos.mpr ⟨1,hone⟩)
+  change (V.card+2)*U.card ≤ 2*U.card*U.card
+  rw [add_mul,mul_assoc]
+  omega
+
+omit [DecidableEq ι] [Fintype G] in
+private theorem mem_productsWithOne {A : Finset ι} {f : ι → G} {g : G} :
+    g ∈ productsWithOne A f ↔ ∃ T ⊆ A, (∏ t ∈ T, f t)=g := by
+  rw [productsWithOne,Finset.mem_insert,mem_labelProducts]
+  constructor
+  · rintro (rfl|⟨T,hT,_,he⟩)
+    · exact ⟨∅,Finset.empty_subset _,Finset.prod_empty⟩
+    · exact ⟨T,hT,he⟩
+  rintro ⟨T,hT,he⟩
+  rcases T.eq_empty_or_nonempty with rfl|ht
+  · exact Or.inl (he.symm.trans Finset.prod_empty)
+  exact Or.inr ⟨T,hT,ht,he⟩
+
+omit [Fintype G] in
+private theorem productsWithOne_growth {B : Finset ι} {f : ι → G} {i : ι}
+    (hi : i ∉ B) :
+    2*(productsWithOne B f).card ≤ (productsWithOne (insert i B) f).card +
+      overlapSize (productsWithOne B f) (f i) := by
+  let U := productsWithOne B f
+  let V := U.image (fun y => f i*y)
+  have hv : V.card=U.card := Finset.card_image_of_injective _ (fun _ _ h => mul_left_cancel h)
+  have hu : U ∪ V ⊆ productsWithOne (insert i B) f := by
+    intro x hx
+    rcases Finset.mem_union.mp hx with h|h
+    · obtain ⟨T,ht,he⟩ := mem_productsWithOne.mp h
+      exact mem_productsWithOne.mpr ⟨T,ht.trans (Finset.subset_insert _ _),he⟩
+    obtain ⟨y,hy,rfl⟩ := Finset.mem_image.mp h
+    obtain ⟨T,ht,rfl⟩ := mem_productsWithOne.mp hy
+    exact mem_productsWithOne.mpr ⟨insert i T,Finset.insert_subset_insert i ht,
+      Finset.prod_insert (fun h => hi (ht h))⟩
+  have he := Finset.card_union_add_card_inter U V
+  rw [hv] at he
+  change 2*U.card ≤ _ + (U ∩ V).card
+  have := Finset.card_le_card hu
+  omega
+
+/-- A short subset whose products overlap their translates by all unused
+labels. Each extension in the maximization increases the number of
+products by a factor of at least 3/2. -/
+private theorem select_product_seed (A : Finset ι) (f : ι → G) (k : ℕ)
+    (hk : Fintype.card G ≤ 2^k)
+    (hfree : ∀ T ⊆ A, T.Nonempty → (∏ b ∈ T, f b) ≠ 1) :
+    ∃ B ⊆ A, B.card ≤ 2*k ∧ ∀ i ∈ A \ B, f i ∈ frequentRatios (productsWithOne B f) := by
+  let W := A.powerset.filter fun T => 3^T.card ≤ 2^T.card * (productsWithOne T f).card
+  have hw : W.Nonempty := by
+    have h : 0 < (productsWithOne ∅ f).card := Finset.card_pos.mpr ⟨1,Finset.mem_insert_self _ _⟩
+    exact ⟨∅,Finset.mem_filter.mpr ⟨Finset.mem_powerset.mpr (Finset.empty_subset _),by simpa using h⟩⟩
+  obtain ⟨B,hB,hmax⟩ := Finset.exists_max_image W Finset.card hw
+  obtain ⟨hs,hbound⟩ := Finset.mem_filter.mp hB
+  have hBA := Finset.mem_powerset.mp hs
+  refine ⟨B,hBA,?_,?_⟩
+  · have h₁ : 3^B.card ≤ 2^B.card*2^k :=
+      hbound.trans (Nat.mul_le_mul_left _ ((Finset.card_le_univ _).trans hk))
+    have h₂ := Nat.pow_le_pow_left h₁ 2
+    rw [mul_pow,← pow_mul,← pow_mul,← pow_mul,mul_comm B.card 2,
+      pow_mul 3 2,pow_mul 2 2] at h₂
+    by_contra! hz
+    have he : (2^2)^B.card*2^(k*2) < (3^2)^B.card := calc
+      _ < (2^2)^B.card*2^B.card := Nat.mul_lt_mul_of_pos_left
+        (Nat.pow_lt_pow_right (by decide) (by omega)) (by positivity)
+      _ ≤ _ := by rw [← mul_pow]; exact Nat.pow_le_pow_left (by decide) _
+    exact he.not_ge h₂
+  · intro i hi
+    obtain ⟨hiA,hiB⟩ := Finset.mem_sdiff.mp hi
+    have hne := hfree {i} (Finset.singleton_subset_iff.mpr hiA) (Finset.singleton_nonempty _)
+    refine Finset.mem_filter.mpr ⟨Finset.mem_univ _,by simpa using hne,?_⟩
+    by_contra! h
+    have he := productsWithOne_growth (f := f) hiB
+    have hmul : 3*(productsWithOne B f).card ≤ 2*(productsWithOne (insert i B) f).card := by omega
+    have hm : insert i B ∈ W := by
+      refine Finset.mem_filter.mpr ⟨Finset.mem_powerset.mpr (Finset.insert_subset hiA hBA),?_⟩
+      rw [Finset.card_insert_of_notMem hiB,pow_succ,pow_succ,mul_assoc]
+      calc
+        _ ≤ 2^B.card*(productsWithOne B f).card*3 := Nat.mul_le_mul_right _ hbound
+        _ = 2^B.card*(3*(productsWithOne B f).card) := by ring
+        _ ≤ _ := Nat.mul_le_mul_left _ hmul
+    have := hmax _ hm
+    rw [Finset.card_insert_of_notMem hiB] at this
+    omega
+
+private theorem compressed_labels_aux (A : Finset ι) (f : ι → G) (k D : ℕ)
+    (hk : Fintype.card G ≤ 2^k)
+    (hfree : ∀ T ⊆ A, T.Nonempty → (∏ b ∈ T, f b) ≠ 1) :
+    ∃ B ⊆ A, ∃ E ⊆ A, B ⊆ E ∧ B.card ≤ 2*k ∧
+      E.card * Fintype.card G ≤ 2*k * Fintype.card G + 4*D*k*(labelProducts A f).card ∧
+      D*(frequentRatios (productsWithOne B f)).card ≤ Fintype.card G ∧
+      ∀ i ∈ A \ E, f i ∈ frequentRatios (productsWithOne B f) := by
+  induction A using Finset.strongInductionOn with
+  | _ A ih =>
+    obtain ⟨B,hB,hkB,hres⟩ := select_product_seed A f k hk hfree
+    by_cases h : 2*D*(labelProducts B f).card ≤ Fintype.card G
+    · refine ⟨B,hB,B,hB,Finset.Subset.refl _,hkB,
+        (Nat.mul_le_mul_right _ hkB).trans (Nat.le_add_right _ _),?_,hres⟩
+      have h₁ := frequentRatios_card (productsWithOne B f) (Finset.mem_insert_self _ _)
+      have h₂ : (productsWithOne B f).card ≤ (labelProducts B f).card+1 := Finset.card_insert_le _ _
+      have h₃ : (frequentRatios (productsWithOne B f)).card ≤ 2*(labelProducts B f).card := by omega
+      exact (Nat.mul_le_mul_left _ h₃).trans (by rw [← mul_assoc,mul_comm D 2]; exact h)
+    have hne : B.Nonempty := by
+      by_contra! hh
+      rw [hh] at h
+      have he : labelProducts (∅ : Finset ι) f=∅ := by ext; simp [mem_labelProducts]
+      simp [he] at h
+    let C := A \ B
+    have hC : C ⊆ A := Finset.sdiff_subset
+    have hlt : C ⊂ A := by
+      obtain ⟨i,hi⟩ := hne
+      exact ⟨hC,fun h => (Finset.mem_sdiff.mp (h (hB hi))).2 hi⟩
+    obtain ⟨T,hT,E,hE,hTE,hkT,hsize,hfreq,hmem⟩ :=
+      ih C hlt (fun V hV => hfree V (hV.trans hC))
+    refine ⟨T,hT.trans hC,B ∪ E,Finset.union_subset hB (hE.trans hC),
+      hTE.trans Finset.subset_union_right,hkT,?_,hfreq,?_⟩
+    · have hcost : B.card*Fintype.card G ≤ 4*D*k*(labelProducts B f).card := by
+        apply (Nat.mul_le_mul hkB (le_of_not_ge h)).trans
+        exact le_of_eq (by ring)
+      have hh : (labelProducts B f).card+(labelProducts C f).card ≤ (labelProducts A f).card :=
+        labelProducts_split hB hfree
+      have hsum := Nat.mul_le_mul_left (4*D*k) hh
+      rw [mul_add] at hsum
+      apply (Nat.mul_le_mul_right _ (Finset.card_union_le B E)).trans
+      rw [add_mul]
+      omega
+    · intro i hi
+      obtain ⟨hiA,hnot⟩ := Finset.mem_sdiff.mp hi
+      exact hmem _ (Finset.mem_sdiff.mpr ⟨Finset.mem_sdiff.mpr ⟨hiA,
+        fun h => hnot (Finset.mem_union_left _ h)⟩,fun h => hnot (Finset.mem_union_right _ h)⟩)
+
+/-- A product-free sequence in a commutative group of size at most 2^k
+has all but (4D+2)k terms in a set of density at most 1/D. That set is
+determined by at most 2k terms of the original sequence. Repetitions
+are allowed and a term is selected by its index. -/
+theorem product_free_label_compression (A : Finset ι) (f : ι → G) (k D : ℕ)
+    (hk : Fintype.card G ≤ 2^k)
+    (hfree : ∀ T ⊆ A, T.Nonempty → (∏ b ∈ T, f b) ≠ 1) :
+    ∃ B ⊆ A, ∃ E ⊆ A, B ⊆ E ∧ B.card ≤ 2*k ∧ E.card ≤ (4*D+2)*k ∧
+      D*(frequentRatios (productsWithOne B f)).card ≤ Fintype.card G ∧
+      ∀ i ∈ A \ E, f i ∈ frequentRatios (productsWithOne B f) := by
+  obtain ⟨B,hB,E,hE,hs,hkB,hb,hr⟩ := compressed_labels_aux A f k D hk hfree
+  refine ⟨B,hB,E,hE,hs,hkB,?_,hr⟩
+  apply Nat.le_of_mul_le_mul_right _ (Fintype.card_pos (α := G))
+  refine hb.trans ?_
+  rw [add_mul (4*D),add_mul,add_comm]
+  exact Nat.add_le_add_right (Nat.mul_le_mul_left _ (Finset.card_le_univ (labelProducts A f))) _
+
+end ProductCompression
+
+section ModulusCompression
+
+private def unitLabel (b : ℕ) [NeZero b] (p : ℕ) : (ZMod b)ˣ :=
+  if h : p.Coprime b then ZMod.unitOfCoprime p h else 1
+
+private def rawResidues (b : ℕ) [NeZero b] (B : Finset ℕ) : Finset ℕ :=
+  (frequentRatios (productsWithOne B (unitLabel b))).image (fun x : (ZMod b)ˣ => (x:ZMod b).val)
+
+/-- The decoding rule is defined even on arbitrary input. It always
+selects at most b/D residue classes when D is positive. -/
+def selectedResidues (b D : ℕ) (B : Finset ℕ) : Finset ℕ :=
+  if h : b=0 then ∅ else
+    let _ : NeZero b := ⟨h⟩
+    let S := rawResidues b B
+    if D*S.card ≤ b then S else ∅
+
+theorem selectedResidues_card (b D : ℕ) (B : Finset ℕ) :
+    D*(selectedResidues b D B).card ≤ b := by
+  unfold selectedResidues
+  split
+  · simp
+  dsimp only
+  split <;> simp_all
+
+theorem product_free_residue_compression {b : ℕ} (hb : 0 < b) (A : Finset ℕ)
+    (k D : ℕ) (hk : b ≤ 2^k)
+    (hcop : ∀ p ∈ A, p.Coprime b)
+    (hfree : ∀ T ⊆ A, T.Nonempty → ¬ ((∏ p ∈ T, p) ≡ 1 [MOD b])) :
+    ∃ B ⊆ A, ∃ E ⊆ A, B ⊆ E ∧ B.card ≤ 2*k ∧ E.card ≤ (4*D+2)*k ∧
+      ∀ p ∈ A \ E, p%b ∈ selectedResidues b D B := by
+  let : NeZero b := ⟨hb.ne'⟩
+  have hu (p : ℕ) (hp : p ∈ A) : (unitLabel b p:ZMod b)=p := by
+    simp only [unitLabel,dif_pos (hcop p hp),ZMod.coe_unitOfCoprime]
+  have hcard : Fintype.card (ZMod b)ˣ ≤ b :=
+    (ZMod.card_units_eq_totient b).le.trans (Nat.totient_le b)
+  have hf (T : Finset ℕ) (ht : T ⊆ A) (hne : T.Nonempty) :
+      (∏ p ∈ T, unitLabel b p) ≠ 1 := by
+    intro he
+    apply hfree T ht hne
+    apply (ZMod.natCast_eq_natCast_iff _ _ b).mp
+    have hh := congrArg (fun x : (ZMod b)ˣ => (x:ZMod b)) he
+    rw [Units.coe_prod,Units.val_one] at hh
+    rw [Nat.cast_prod,Nat.cast_one,← hh]
+    exact Finset.prod_congr rfl (fun p h => (hu p (ht h)).symm)
+  obtain ⟨B,hB,E,hE,hs,hkB,hsize,hres,hcover⟩ :=
+    product_free_label_compression A (unitLabel b) k D (hcard.trans hk) hf
+  refine ⟨B,hB,E,hE,hs,hkB,hsize,?_⟩
+  have hraw : D*(rawResidues b B).card ≤ b :=
+    (Nat.mul_le_mul_left D Finset.card_image_le).trans (hres.trans hcard)
+  intro p hp
+  simp only [selectedResidues,dif_neg hb.ne',if_pos hraw]
+  refine Finset.mem_image.mpr ⟨unitLabel b p,hcover p hp,?_⟩
+  rw [hu p (Finset.mem_sdiff.mp hp).1,ZMod.val_natCast]
+
+end ModulusCompression
+
 end A116473FirstRow
