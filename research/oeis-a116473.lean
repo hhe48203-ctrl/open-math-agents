@@ -35200,4 +35200,284 @@ theorem coprime_width_fiber_sieve {P U : Finset ℕ} {A L m k T j r : ℕ}
 
 end ShiftResidueMoment
 
+section ShiftPrimeSelection
+
+private noncomputable def primeMass (i : ℕ) :=
+  ∑ p ∈ primesThrough (2^i), (p:ℝ)⁻¹
+
+private theorem primesThrough_mono {a b : ℕ} (h : a ≤ b) : primesThrough a ⊆ primesThrough b :=
+  fun _ hp => primesThrough_mem.mpr
+    ⟨(primesThrough_mem.mp hp).1,(primesThrough_mem.mp hp).2.trans h⟩
+
+private theorem primeMass_step {i : ℕ} (hi : 1 ≤ i) :
+    primeMass (i+1) ≤ primeMass i + 2/(i:ℝ) := by
+  let N := 2^i
+  let S := primesThrough (2^(i+1)) \ primesThrough N
+  have hs (p : ℕ) (h : p ∈ S) : p.Prime ∧ N < p ∧ p ≤ N+N := by
+    obtain ⟨h,h'⟩ := Finset.mem_sdiff.mp h
+    obtain ⟨hp,hl⟩ := primesThrough_mem.mp h
+    exact ⟨hp,lt_of_not_ge fun hd => h' (primesThrough_mem.mpr ⟨hp,hd⟩),
+      by rw [pow_succ] at hl; unfold N; omega⟩
+  have hd : (∏ p ∈ S, p) ∣ (N+N).choose N := by
+    refine Finset.prod_dvd_of_isRelPrime (fun p h q h' ne => Nat.coprime_iff_isRelPrime.mp
+      ((Nat.coprime_primes (hs _ h).1 (hs _ h').1).mpr ne)) ?_
+    intro p h
+    obtain ⟨hp,hl,hu⟩ := hs p h
+    exact hp.dvd_choose_add hl hl hu
+  have hN : 0 < N := Nat.two_pow_pos _
+  have hc : i*S.card ≤ N+N := by
+    apply (Nat.pow_le_pow_iff_right (by decide : 1 < (2:ℕ))).mp
+    rw [pow_mul]
+    calc
+      _ = ∏ _ ∈ S, N := (Finset.prod_const _).symm
+      _ ≤ ∏ p ∈ S, p := Finset.prod_le_prod' (fun p h => (hs _ h).2.1.le)
+      _ ≤ (N+N).choose N := Nat.le_of_dvd (Nat.choose_pos (by omega)) hd
+      _ ≤ _ := Nat.choose_le_two_pow _ _
+  have he : (∑ p ∈ S, (p:ℝ)⁻¹) ≤ 2/(i:ℝ) := by
+    refine (Finset.sum_le_sum (g := fun _ => (N:ℝ)⁻¹) (fun p h => inv_anti₀
+      (by positivity) (by exact_mod_cast (hs p h).2.1.le))).trans ?_
+    rw [Finset.sum_const,nsmul_eq_mul,← div_eq_mul_inv,div_le_div_iff₀ (by positivity) (by positivity),
+      mul_comm _ (i:ℝ),two_mul]
+    exact_mod_cast hc
+  have hsub := primesThrough_mono (Nat.pow_le_pow_right (by decide : 0 < (2:ℕ))
+    (Nat.le_succ i))
+  unfold primeMass
+  rw [← Finset.sum_sdiff hsub,add_comm]
+  exact add_le_add le_rfl he
+
+private theorem primeMass_upper (k : ℕ) : primeMass (2^k) ≤ 1+2*(k:ℝ) := by
+  induction k with
+  | zero =>
+    have he : primesThrough 2 = {2} := by
+      ext p
+      rw [primesThrough_mem,Finset.mem_singleton]
+      exact ⟨fun h => h.2.antisymm h.1.two_le,by rintro rfl; exact ⟨Nat.prime_two,le_rfl⟩⟩
+    norm_num [primeMass,he]
+  | succ k ih =>
+    let x := 2^k
+    have hx : 0 < x := Nat.two_pow_pos _
+    have hg (a : ℕ) : primeMass (x+a) ≤ primeMass x + a*(2/(x:ℝ)) := by
+      induction a with
+      | zero => simp
+      | succ a ha =>
+        refine (primeMass_step (i := x+a) (by omega)).trans ?_
+        have he : 2/((x+a:ℕ):ℝ) ≤ 2/(x:ℝ) :=
+          div_le_div_of_nonneg_left (by norm_num) (by positivity)
+            (by exact_mod_cast (Nat.le_add_right x a))
+        rw [Nat.cast_succ,add_mul,one_mul,← add_assoc]
+        exact add_le_add ha he
+    rw [show 2^(k+1)=x+x by unfold x; ring,Nat.cast_succ]
+    refine (hg x).trans ?_
+    rw [mul_div_cancel₀ _ (by positivity : (x:ℝ) ≠ 0)]
+    unfold x
+    linarith only [ih]
+
+private theorem primeMass_lower {M : ℕ} (hM : 1 ≤ M) :
+    200*(M:ℝ) ≤ primeMass (2^(1024*M)) := by
+  let j := 2^(1024*M)
+  let P := primesThrough (2^j)
+  have hs (p : ℕ) (h : p ∈ P) : Real.exp (-(2*(p:ℝ)⁻¹)) ≤ 1-(p:ℝ)⁻¹ := by
+    have hp : (2:ℝ) ≤ p := by exact_mod_cast (primesThrough_mem.mp h).1.two_le
+    have hh := inv_anti₀ (by norm_num : (0:ℝ)<2) hp
+    have hn : 0 ≤ (p:ℝ)⁻¹ := by positivity
+    rw [Real.exp_neg,← one_div,div_le_iff₀ (Real.exp_pos _)]
+    have he := mul_le_mul_of_nonneg_left (Real.add_one_le_exp (2*(p:ℝ)⁻¹))
+      (show 0 ≤ 1-(p:ℝ)⁻¹ by linarith)
+    nlinarith only [he,mul_nonneg hn (sub_nonneg.mpr hh)]
+  have hprod : Real.exp (-(2*primeMass j)) ≤ siftDensity P := by
+    rw [primeMass,Finset.mul_sum,← Finset.sum_neg_distrib,Real.exp_sum]
+    exact Finset.prod_le_prod (fun _ _ => (Real.exp_pos _).le) hs
+  have hj : (j:ℝ)+1 ≤ 2*Real.exp (2*primeMass j) := by
+    have he := (mul_le_mul_of_nonneg_right hprod (by positivity : 0 ≤ (j:ℝ)+1)).trans
+      (siftDensity_dyadic j)
+    rwa [Real.exp_neg,← div_eq_inv_mul,div_le_iff₀ (Real.exp_pos _)] at he
+  by_contra! h
+  have h₁ : 2*primeMass j ≤ ((400*M:ℕ):ℝ) := by
+    change primeMass j < _ at h
+    push_cast; linarith
+  have h₂ := hj.trans (mul_le_mul_of_nonneg_left
+    ((Real.exp_le_exp.mpr h₁).trans (dyadic_exp_comparison (400*M)).2) (by norm_num))
+  have h₃ : 2*(2:ℝ)^(2*(400*M)) ≤ j := by
+    rw [mul_comm,← pow_succ]
+    exact_mod_cast (Nat.pow_le_pow_right (by decide : 0 < (2:ℕ))
+      (show 2*(400*M)+1 ≤ 1024*M by omega))
+  linarith only [h₂,h₃]
+
+private theorem trim_prime_mass {P : Finset ℕ} (hp : ∀ p ∈ P, p.Prime)
+    {z : ℝ} (hz : 0 ≤ z) (h : z ≤ ∑ p ∈ P, (p:ℝ)⁻¹) :
+    ∃ S ⊆ P, z ≤ (∑ p ∈ S, (p:ℝ)⁻¹) ∧ (∑ p ∈ S, (p:ℝ)⁻¹) ≤ z+1 := by
+  induction P using Finset.induction_on with
+  | empty => exact ⟨∅,Finset.Subset.refl _,h,by simpa using (show 0 ≤ z+1 by linarith)⟩
+  | @insert p P he ih =>
+    by_cases ht : z ≤ ∑ p ∈ P, (p:ℝ)⁻¹
+    · obtain ⟨S,hs,hl,hu⟩ := ih (fun q h => hp q (Finset.mem_insert_of_mem h)) ht
+      exact ⟨S,hs.trans (Finset.subset_insert _ _),hl,hu⟩
+    refine ⟨_,Finset.Subset.refl _,h,?_⟩
+    rw [Finset.sum_insert he,add_comm]
+    exact add_le_add (le_of_not_ge ht) (inv_le_one_of_one_le₀ (by
+      exact_mod_cast (hp p (Finset.mem_insert_self _ _)).pos))
+
+private theorem exists_shift_sieve_primes {k M : ℕ} (hk : 1 ≤ k) (hm : k ≤ M) :
+    ∃ P : Finset ℕ, (∀ p ∈ P, p.Prime ∧ 2^(2^k) < p ∧ p ≤ 2^(2^(1024*M))) ∧
+      128*(M:ℝ) ≤ (∑ p ∈ P, (p:ℝ)⁻¹) ∧ (∑ p ∈ P, (p:ℝ)⁻¹) ≤ 256*M := by
+  let j := 2^(1024*M)
+  let R := primesThrough (2^j) \ primesThrough (2^(2^k))
+  have hp (p : ℕ) (h : p ∈ R) : p.Prime ∧ 2^(2^k) < p ∧ p ≤ 2^j := by
+    obtain ⟨h,h'⟩ := Finset.mem_sdiff.mp h
+    obtain ⟨hp,hl⟩ := primesThrough_mem.mp h
+    exact ⟨hp,lt_of_not_ge fun hd => h' (primesThrough_mem.mpr ⟨hp,hd⟩),hl⟩
+  have he : (∑ p ∈ R, (p:ℝ)⁻¹) + primeMass (2^k) = primeMass j :=
+    Finset.sum_sdiff (primesThrough_mono (Nat.pow_le_pow_right (by decide)
+      (Nat.pow_le_pow_right (by decide) (by omega : k ≤ 1024*M))))
+  have hk' : (1:ℝ) ≤ k := by exact_mod_cast hk
+  have hm' : (k:ℝ) ≤ M := by exact_mod_cast hm
+  have ht : 128*(M:ℝ) ≤ (∑ p ∈ R, (p:ℝ)⁻¹) := by
+    unfold j at he
+    linarith only [he,primeMass_upper k,primeMass_lower (hk.trans hm),hk',hm']
+  obtain ⟨P,hP,h₁,h₂⟩ := trim_prime_mass (fun p h => (hp p h).1) (by positivity) ht
+  exact ⟨P,fun p h => hp p (hP h),h₁,by linarith only [h₂,hm',hk']⟩
+
+
+private theorem central_prime_count {k N : ℕ} (hN : 4 ≤ N) (hk : 2*N = 2^k) :
+    N ≤ k*(primesThrough (2^k)).card := by
+  let c := Nat.centralBinom N
+  have hpos : c ≠ 0 := Nat.centralBinom_ne_zero _
+  have hs : c.primeFactors ⊆ primesThrough (2^k) := by
+    intro p h
+    obtain ⟨hp,hd,_⟩ := Nat.mem_primeFactors.mp h
+    rw [← hk,primesThrough_mem,← hp.dvd_factorial,← Nat.choose_mul_factorial_mul_factorial
+      (by omega : N ≤ 2*N)]
+    exact ⟨hp,dvd_mul_of_dvd_left (dvd_mul_of_dvd_left hd _) _⟩
+  apply (Nat.pow_le_pow_iff_right (by decide : 1 < (2:ℕ))).mp
+  have hf := Nat.prod_factorization_pow_eq_self hpos
+  change (∏ p ∈ c.factorization.support, p ^ c.factorization p) = c at hf
+  rw [Nat.support_factorization] at hf
+  calc
+    _ ≤ c := by
+      apply Nat.le_of_mul_le_mul_left _ (by omega : 0<N)
+      calc
+        _ ≤ 2^N*2^N := Nat.mul_le_mul_right _ Nat.lt_two_pow_self.le
+        _ = 4^N := by rw [← mul_pow]; norm_num
+        _ ≤ _ := (Nat.four_pow_lt_mul_centralBinom N hN).le
+    _ = ∏ p ∈ c.primeFactors, p ^ c.factorization p := hf.symm
+    _ ≤ ∏ _ ∈ c.primeFactors, 2^k := Finset.prod_le_prod' fun p _ => by
+      rw [← hk]; exact Nat.pow_factorization_choose_le (by omega)
+    _ ≤ _ := by
+      rw [Finset.prod_const,← pow_mul]
+      exact Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_left _ (Finset.card_le_card hs))
+
+private theorem exists_coprime_widths {k h : ℕ} (hk : 1 ≤ k)
+    (hh : 2*k ≤ h) (he : 2*(h*h) = 2^k) :
+    ∃ U : Finset ℕ, U.card = h ∧ (∀ u ∈ U, 0 < u ∧ 2*u-1 ≤ 2^k) ∧
+      ∀ u ∈ U, ∀ v ∈ U, u ≠ v → (2*u-1).Coprime (2*v-1) := by
+  have hb : h+1 ≤ (primesThrough (2^k)).card := by
+    apply Nat.le_of_mul_le_mul_left _ hk
+    refine le_trans ?_ (central_prime_count (by nlinarith : 4 ≤ h*h) he)
+    nlinarith
+  obtain ⟨R,hR,hcard⟩ := Finset.exists_subset_card_eq
+    (show h ≤ ((primesThrough (2^k)).erase 2).card by
+      apply le_trans _ Finset.pred_card_le_card_erase
+      omega)
+  let f (p : ℕ) := (p+1)/2
+  have hf (p : ℕ) (h : p ∈ R) : p.Prime ∧ p ≤ 2^k ∧ 2*f p-1=p := by
+    obtain ⟨hn,ht⟩ := Finset.mem_erase.mp (hR h)
+    obtain ⟨hp,hl⟩ := primesThrough_mem.mp ht
+    obtain ⟨x,hx⟩ := hp.odd_of_ne_two hn
+    exact ⟨hp,hl,by unfold f; omega⟩
+  refine ⟨R.image f,(Finset.card_image_of_injOn ?_).trans hcard,?_,?_⟩
+  · intro p hp q hq he
+    rw [← (hf p hp).2.2,← (hf q hq).2.2,he]
+  · intro u hu
+    obtain ⟨p,hp,rfl⟩ := Finset.mem_image.mp hu
+    obtain ⟨h₁,h₂,h₃⟩ := hf p hp
+    have := h₁.two_le
+    omega
+  · intro u hu v hv hn
+    obtain ⟨p,hp,rfl⟩ := Finset.mem_image.mp hu
+    obtain ⟨q,hq,rfl⟩ := Finset.mem_image.mp hv
+    rw [(hf p hp).2.2,(hf q hq).2.2]
+    exact (Nat.coprime_primes (hf p hp).1 (hf q hq).1).mpr (fun e => hn (congrArg f e))
+
+
+private theorem fiber_sieve_parameters {k h M A L : ℕ} (hk : 1 ≤ k)
+    (he : 2*(h*h) = 2^k) (hM : M = 16386*k) (hr : 4096*(1024*M+2) ≤ h)
+    (hL : (2*2^(2^(1024*M)))^(600*(h*M)) ≤ L) :
+    ((Finset.Ico A (A+L)).filter (fun n =>
+      {μ : YoungDiagram | subdiagramCount μ=n}.ncard ≤ h*M)).card * 2^(h*M) ≤ L := by
+  have hh : 2*k ≤ h := by omega
+  obtain ⟨U,hU,hu,hc⟩ := exists_coprime_widths hk hh he
+  obtain ⟨P,hP,hl,hh'⟩ := exists_shift_sieve_primes hk (by omega : k ≤ M)
+  have ht : (∏ u ∈ U, (2*u-1)) ≤ 2^(2^k) := by
+    calc
+      _ ≤ ∏ _ ∈ U, 2^k := Finset.prod_le_prod' fun u h => (hu u h).2
+      _ = 2^(k*h) := by rw [Finset.prod_const,hU,← pow_mul]
+      _ ≤ _ := Nat.pow_le_pow_right (by decide) (by nlinarith)
+  have hk' : 2^k ≤ (2:ℕ)^(2^k) :=
+    Nat.pow_le_pow_right (by decide) Nat.lt_two_pow_self.le
+  refine coprime_width_fiber_sieve (P := P) (fun p hp => ⟨(hP p hp).1,
+    hk'.trans_lt (hP p hp).2.1,(hP p hp).2.1.le,(hP p hp).2.2⟩) hL hu hc ht
+    le_rfl (by rw [hU]; exact hr) ?_ ?_ ?_ ?_ ?_
+  · rw [hU,mul_comm 2]; exact Nat.mul_le_mul_left _ (by omega)
+  · exact (show k ≤ M by omega).trans (Nat.le_mul_of_pos_left _ (by omega))
+  · rw [hU,hM]
+  · rw [hU,Nat.cast_mul,mul_left_comm]
+    exact mul_le_mul_of_nonneg_left hl (by positivity)
+  · rw [hU,Nat.cast_mul,mul_left_comm 256]
+    exact mul_le_mul_of_nonneg_left hh' (by positivity)
+
+private theorem fiber_sieve_growth {s : ℕ} (hs : 64 ≤ s) :
+    4096*(1024*(16386*(2*s+1))+2) ≤ 2^s := by
+  induction s,hs using Nat.le_induction with
+  | base => norm_num
+  | succ s hs ih =>
+    rw [pow_succ]
+    refine le_trans ?_ (Nat.mul_le_mul_right 2 ih)
+    rw [mul_assoc 4096 _ 2]
+    apply Nat.mul_le_mul_left
+    rw [add_mul,mul_assoc 1024,mul_assoc 16386]
+    exact Nat.add_le_add (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ (by omega))) (by decide)
+
+private theorem fiber_sieve_length {s M : ℕ} (hs : 1 ≤ s) (hM : M = 16386*(2*s+1)) :
+    (2*2^(2^(1024*M)))^(600*(2^s*M)) ≤ (2:ℕ)^(2^(60000000*s)) := by
+  rw [mul_comm 2 (2^(2^(1024*M))),← pow_succ,← pow_mul]
+  apply Nat.pow_le_pow_right (by decide)
+  have h₁ : 2^(1024*M)+1 ≤ 2^(1024*M+1) := by
+    rw [pow_succ]; have := Nat.two_pow_pos (1024*M); omega
+  have h₂ : 600*(2^s*M) ≤ 2^(10+(s+M)) := by
+    rw [pow_add,pow_add]
+    exact Nat.mul_le_mul (by decide) (Nat.mul_le_mul_left _ Nat.lt_two_pow_self.le)
+  refine (Nat.mul_le_mul h₁ h₂).trans ?_
+  rw [← pow_add]
+  exact Nat.pow_le_pow_right (by decide) (by omega)
+
+/-- Uniform stretched exponential saving in the logarithm of the interval
+length. Both the growing threshold and the saving are independent of
+the starting point of the interval. -/
+theorem small_fiber_stretched_exponential (t A L : ℕ) (ht : 2^64 ≤ t)
+    (hL : 2^(t^60000000) ≤ L) :
+    ((Finset.Ico A (A+L)).filter (fun n =>
+      {μ : YoungDiagram | subdiagramCount μ=n}.ncard ≤ t)).card * 2^t ≤ L := by
+  let s := Nat.log 2 t
+  have hs : 64 ≤ s := (Nat.le_log_iff_pow_le (by decide) (by omega : t ≠ 0)).mpr ht
+  let M := 16386*(2*s+1)
+  have hlog (c : ℕ) : 2^(c*s) ≤ t^c := by
+    rw [mul_comm, pow_mul]
+    have hbase : 2^s ≤ t := Nat.pow_log_le_self 2 (ne_of_gt ((Nat.two_pow_pos 64).trans_le ht))
+    exact Nat.pow_le_pow_left hbase c
+  have h₁ : 2^(2^(60000000*s)) ≤ L :=
+    (Nat.pow_le_pow_right (by decide) (hlog 60000000)).trans hL
+  have ht' : t ≤ 2^s*M := by
+    have h := Nat.lt_pow_succ_log_self (by decide : 1<2) t
+    rw [pow_succ] at h
+    exact h.le.trans (Nat.mul_le_mul_left _ (by unfold M; omega))
+  have he : 2*(2^s*2^s) = 2^(2*s+1) := by
+    rw [← pow_add,← two_mul,pow_succ,mul_comm]
+  refine le_trans ?_ (fiber_sieve_parameters (A := A) (by omega) he (M := M) rfl
+    (fiber_sieve_growth hs) ((fiber_sieve_length (s := s) (by omega) rfl).trans h₁))
+  exact Nat.mul_le_mul (Finset.card_le_card (Finset.monotone_filter_right _
+    (fun _ _ h => le_trans h ht'))) (Nat.pow_le_pow_right (by decide) ht')
+
+
+end ShiftPrimeSelection
+
 end A116473FirstRow
