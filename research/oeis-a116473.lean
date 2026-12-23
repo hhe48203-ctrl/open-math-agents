@@ -36155,4 +36155,184 @@ theorem odd_layer_nonempty_iff {n c M : ℕ}
 
 end MiddleDivisors
 
+section MissingBottomRows
+
+private theorem missing_bottom_prime {u n : ℕ} (hu : 3 ≤ u)
+    (hd : u ∣ n) (h3 : ¬ 3 ∣ u) (hs : 32*u^5 ≤ n)
+    (h : ¬(threeRowLayer n (2*u-1)).Nonempty) :
+    ∃ p : ℕ, p.Prime ∧ n < p*u^2 ∧ ∃ d : ℕ, 1 ≤ d ∧ d ≤ 2*u ∧
+      12*n+u = 4*u^3 + 3*u*p*d := by
+  obtain ⟨z,hz⟩ := hd
+  have hz' : 32*u^4 ≤ z := by
+    apply Nat.le_of_mul_le_mul_left _ (by omega : 0 < u)
+    rw [show u*(32*u^4)=32*u^5 by ring,← hz]
+    exact hs
+  have hlow : (2*u+1)^3 ≤ z := by
+    calc
+      _ ≤ (3*u)^3 := Nat.pow_le_pow_left (by omega) _
+      _ = 27*u^3 := by ring
+      _ ≤ 32*u^4 := Nat.mul_le_mul (by decide) (Nat.pow_le_pow_right (by omega) (by decide))
+      _ ≤ _ := hz'
+  have hsq : 4*u^2 ≤ z := by
+    exact (Nat.mul_le_mul (by decide : 4 ≤ 32)
+      (Nat.pow_le_pow_right (by omega : 0<u) (by decide : 2≤4))).trans hz'
+  have hu3 : 3 ∣ 12*z+1-4*u^2 := by
+    rw [Nat.dvd_iff_mod_eq_zero] at h3 ⊢
+    have h' : u^2%3=1 := by
+      rw [sq,Nat.mul_mod]
+      have := Nat.mod_lt u (by decide : 0 < 3)
+      interval_cases u%3 <;> first | decide | omega
+    omega
+  obtain ⟨M,hM⟩ := hu3
+  have he : 24*n=(2*u-1+1)*(3*M+(2*u-1)*(2*u-1+2)) := by
+    have hsq' : (2*u-1)*(2*u-1+2)+1 = 4*u^2 := by
+      rw [show 2*u-1+2=2*u+1 by omega,mul_comm,← Nat.sq_sub_sq (2*u) 1,
+        one_pow,Nat.sub_add_cancel (by nlinarith)]; ring
+    rw [show 2*u-1+1=2*u by omega,show 3*M+(2*u-1)*(2*u-1+2)=12*z by omega,hz]
+    ring
+  have hsize : (2*u-1+2)^3 ≤ M := by rw [show 2*u-1+2=2*u+1 by omega]; omega
+  rw [odd_layer_nonempty_iff (by omega : (2*u-1)%2=1) (by omega : M%4=3) he hsize] at h
+  push Not at h
+  obtain ⟨p,hp,⟨d,hpd⟩,hlt⟩ := h
+  have hd : d ≤ 2*u := by
+    have := (Nat.mul_lt_mul_left hp.pos).mp (hpd ▸ hlt : p*d < p*(2*u-1+2))
+    omega
+  have hd1 : 1 ≤ d := by by_contra! hh; rw [show d=0 by omega,mul_zero] at hpd; omega
+  have hprod : 12*n+u = 4*u^3 + 3*u*p*d := by
+    have h' : 12*z+1=4*u^2+3*(p*d) := by omega
+    rw [hz]
+    linear_combination (u:ℕ)*h'
+  refine ⟨p,hp,?_,d,hd1,hd,hprod⟩
+  have hv : 4*u^3 ≤ n := (Nat.mul_le_mul (by decide : 4 ≤ 32)
+    (Nat.pow_le_pow_right (by omega : 0<u) (by decide : 3≤5))).trans hs
+  nlinarith only [hprod,hv,Nat.mul_le_mul_left (3*u*p) hd,hu]
+
+private theorem bottom_offset_mod {n U u p : ℕ}
+    (hu : 3 ≤ u) (hU : u ≤ U) (hs : 32*U^5 ≤ n)
+    (hp : n < p*U^2) (he : ∃ d : ℕ, 1 ≤ d ∧ d ≤ 2*u ∧
+      12*n+u = 4*u^3 + 3*u*p*d) :
+    4*U^3 < p ∧ 12*n%p = 4*u^3-u := by
+  obtain ⟨d,_,_,hd⟩ := he
+  have hp' : 4*U^3 < p := by
+    by_contra! hh
+    have h' := Nat.mul_le_mul_right (U^2) hh
+    rw [mul_assoc,← pow_add] at h'
+    norm_num at h'
+    omega
+  refine ⟨hp',?_⟩
+  have hv := Nat.pow_le_pow_left hU 3
+  have hl : u ≤ 4*u^3 := by
+    have h := Nat.pow_le_pow_right (by omega : 0 < u) (by decide : 1 ≤ 3)
+    rw [pow_one] at h
+    omega
+  have ht : 12*n=4*u^3-u+p*(3*u*d) := by
+    rw [show p*(3*u*d)=3*u*p*d by ring]
+    omega
+  rw [ht,Nat.add_mul_mod_self_left,Nat.mod_eq_of_lt (by omega : 4*u^3-u < p)]
+
+/-- Every missing bottom length forces its own prime. The upper cutoff
+ensures that the offset 4u³-u can be read back from the prime. -/
+theorem large_primes_of_missing_bottom_rows {n U : ℕ} (hs : 32*U^5 ≤ n)
+    (S : Finset ℕ) (hu : ∀ u ∈ S, 3 ≤ u ∧ u ≤ U ∧ u ∣ n ∧ ¬ 3 ∣ u) :
+    ∃ P : Finset ℕ, (∀ p ∈ P, p.Prime ∧ 4*U^3 < p ∧ n < p*U^2 ∧
+        ∃ u ∈ S, ∃ d : ℕ, 1 ≤ d ∧ d ≤ 2*u ∧ 12*n+u = 4*u^3 + 3*u*p*d) ∧
+      2*S.card ≤ {μ : YoungDiagram | subdiagramCount μ = n ∧ durfeeRank μ = 3}.ncard
+        + 2*P.card := by
+  classical
+  let ok (u : ℕ) := (threeRowLayer n (2*u-1)).Nonempty
+  let A := S.filter ok
+  let B := S.filter (fun u => ¬ok u)
+  have hcount : 2*A.card ≤ {μ : YoungDiagram |
+      subdiagramCount μ = n ∧ durfeeRank μ = 3}.ncard := by
+    let f (u : ℕ) := 2*u-1
+    have hf : Function.Injective f := by intro u v h; unfold f at h; omega
+    rw [← Finset.card_image_of_injective A hf]
+    refine rank_three_of_bottom_layers n _ ?_
+    intro c hc
+    obtain ⟨u,ha,rfl⟩ := Finset.mem_image.mp hc
+    obtain ⟨hu',hok⟩ := Finset.mem_filter.mp ha
+    have := (hu _ hu').1
+    exact ⟨by unfold f; omega,hok⟩
+  have hp (u : ℕ) : ∃ p : ℕ, u ∈ B → p.Prime ∧ 4*U^3 < p ∧ n < p*U^2 ∧
+      12*n%p=4*u^3-u ∧ ∃ d : ℕ, 1 ≤ d ∧ d ≤ 2*u ∧ 12*n+u = 4*u^3 + 3*u*p*d := by
+    by_cases h : u ∈ B
+    · obtain ⟨h',hbad⟩ := Finset.mem_filter.mp h
+      obtain ⟨h₁,h₂,h₃,h₄⟩ := hu _ h'
+      obtain ⟨p,hp,hq,he⟩ := missing_bottom_prime h₁ h₃ h₄
+        ((Nat.mul_le_mul_left _ (Nat.pow_le_pow_left h₂ _)).trans hs) hbad
+      have hq' := hq.trans_le (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left h₂ 2))
+      obtain ⟨hl,hr⟩ := bottom_offset_mod h₁ h₂ hs hq' he
+      exact ⟨p,fun _ => ⟨hp,hl,hq',hr,he⟩⟩
+    exact ⟨0,fun h' => False.elim (h h')⟩
+  choose p hp' using hp
+  have hlt (u v : ℕ) (h : u < v) : 4*u^3-u < 4*v^3-v := by
+    have hv : u+1 ≤ v := h
+    have h₁ := Nat.mul_le_mul_right v (Nat.pow_le_pow_left hv 2)
+    have h₂ := Nat.mul_le_mul_left (u^2) h.le
+    have hm : u^3+v ≤ v^3 := by nlinarith only [h₁,h₂,Nat.zero_le (u*v)]
+    omega
+  have hi : Set.InjOn p (B : Set ℕ) := by
+    intro u h v h' hpp
+    have he := (hp' _ h).2.2.2.1
+    rw [hpp,(hp' _ h').2.2.2.1] at he
+    exact (show StrictMono (fun u : ℕ => 4*u^3-u) from fun _ _ => hlt _ _).injective he.symm
+  refine ⟨B.image p,?_,?_⟩
+  · intro q hq
+    obtain ⟨u,h,rfl⟩ := Finset.mem_image.mp hq
+    obtain ⟨hp,h₁,h₂,_,hd⟩ := hp' u h
+    exact ⟨hp,h₁,h₂,u,(Finset.mem_filter.mp h).1,hd⟩
+  rw [Finset.card_image_of_injOn hi]
+  have : A.card+B.card = S.card := Finset.card_filter_add_card_filter_not (s := S) ok
+  omega
+
+
+/-- For numbers divisible by a high power of two, bounded multiplicity
+would require nearly one distinct large prime for each tested exponent.
+The odd cofactor is allowed to vary with the exponent. -/
+theorem large_prime_pattern_of_two_power_dvd {n J : ℕ} (hd : 2^J ∣ n)
+    (hs : 2^(5*J+5) ≤ n) :
+    ∃ P : Finset ℕ, (∀ p ∈ P, p.Prime ∧ 2^(3*J+2) < p ∧ n < p*2^(2*J) ∧
+        ∃ j ∈ Finset.Icc 2 J, ∃ d : ℕ, Odd d ∧ d < 2^(j+1) ∧
+          12*(n/2^j)+1 = 4*2^(2*j)+3*p*d) ∧
+      2*(J-1) ≤ {μ : YoungDiagram | subdiagramCount μ = n}.ncard + 2*P.card := by
+  let S := (Finset.Icc 2 J).image (fun j => (2:ℕ)^j)
+  have hS (u : ℕ) (hu : u ∈ S) : 3 ≤ u ∧ u ≤ 2^J ∧ u ∣ n ∧ ¬3 ∣ u := by
+    obtain ⟨j,hj,rfl⟩ := Finset.mem_image.mp hu
+    obtain ⟨hl,hh⟩ := Finset.mem_Icc.mp hj
+    exact ⟨(by decide : 3 ≤ (2:ℕ)^2).trans (Nat.pow_le_pow_right (by decide) hl),
+      Nat.pow_le_pow_right (by decide) hh,(Nat.pow_dvd_pow _ hh).trans hd,
+      fun h => (by decide : ¬3 ∣ (2:ℕ)) (Nat.prime_three.dvd_of_dvd_pow h)⟩
+  have h₁ : 32*(2^J)^5 ≤ n := by
+    rwa [show 32=(2:ℕ)^5 by decide,← pow_mul,← pow_add,mul_comm J,add_comm]
+  obtain ⟨P,hP,hcount⟩ := large_primes_of_missing_bottom_rows h₁ S hS
+  refine ⟨P,?_,?_⟩
+  · intro p hp
+    obtain ⟨hp,h₂,h₃,u,hu,d,hd₁,hd₂,he⟩ := hP p hp
+    have hdv := (hS u hu).2.2.1
+    obtain ⟨j,hj,rfl⟩ := Finset.mem_image.mp hu
+    rw [show 2^(3*J+2) = 4*((2:ℕ)^J)^3 by rw [mul_comm 3,pow_add,pow_mul,mul_comm]; rfl,
+      show (2:ℕ)^(2*J)=(2^J)^2 by rw [mul_comm 2,pow_mul]]
+    have he' : 12*(n/2^j)+1 = 4*2^(2*j)+3*p*d := by
+      apply Nat.eq_of_mul_eq_mul_left (Nat.two_pow_pos j)
+      rw [mul_add,mul_left_comm _ 12,Nat.mul_div_cancel' hdv,mul_one,he,
+        mul_comm 2 j,pow_mul]
+      ring
+    have hodd : d%2=1 := by
+      by_contra! h
+      obtain ⟨k,hk⟩ := Nat.dvd_of_mod_eq_zero (by omega : d%2=0)
+      rw [hk,show 3*p*(2*k)=2*(3*p*k) by ring] at he'
+      omega
+    exact ⟨hp,h₂,h₃,j,hj,d,Nat.odd_iff.mpr hodd,by rw [pow_succ]; omega,he'⟩
+  · have hc : S.card=J-1 := by
+      rw [show S=(Finset.Icc 2 J).image (fun j => (2:ℕ)^j) from rfl,
+        Finset.card_image_of_injective _ (Nat.pow_right_injective (by decide : 1 < (2:ℕ))),
+        Nat.card_Icc]
+      omega
+    rw [hc] at hcount
+    exact hcount.trans (Nat.add_le_add_right (Set.ncard_le_ncard
+      (fun _ h => h.1) (subdiagramCount_fiber_finite n)) _)
+
+
+end MissingBottomRows
+
 end A116473FirstRow
