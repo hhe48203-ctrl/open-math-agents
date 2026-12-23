@@ -35480,4 +35480,153 @@ theorem small_fiber_stretched_exponential (t A L : ℕ) (ht : 2^64 ≤ t)
 
 end ShiftPrimeSelection
 
+section QuadraticBottomLayers
+
+/-- A general test for making a long third row of odd length.
+The factor V need not be prime. -/
+theorem odd_layer_of_divisibility {n u z V : ℕ}
+    (hu : 3 ≤ u) (hn : 3*n = u*z) (hv : 2*u+1 ≤ V)
+    (hs : 3*V^2 + 4*u^2 < 4*z+1) (hd : 3*V ∣ 4*z+1-4*u^2) :
+    (threeRowLayer n (2*u-1)).Nonempty := by
+  obtain ⟨w,hw⟩ := hd
+  have he : 3*(V*w)+4*u^2 = 4*z+1 := by rw [← mul_assoc,← hw]; omega
+  have hvw : V < w := by
+    by_contra! hh
+    have hm := Nat.mul_le_mul_left V hh
+    rw [sq] at hs
+    omega
+  have hm : V*w % 4 = 3 := by omega
+  have h : 24*n=(2*u-1+1)*(3*(V*w)+(2*u-1)*(2*u-1+2)) := by
+    have hsq : (2*u-1)*(2*u-1+2)+1 = 4*u^2 := by
+      rw [show 2*u-1+2=2*u+1 by omega,mul_comm,← Nat.sq_sub_sq (2*u) 1,
+        one_pow,Nat.sub_add_cancel (by nlinarith)]; ring
+    rw [show 2*u-1+1=2*u by omega,show 3*(V*w)+(2*u-1)*(2*u-1+2) = 4*z by omega]
+    linarith only [hn]
+  have hmem : V ∈ threeRowSmallFactors (V*w) (2*u-1) := by
+    refine Finset.mem_filter.mpr ⟨Nat.mem_divisors.mpr
+      ⟨dvd_mul_right _ _,by omega⟩,by omega,?_⟩
+    rwa [Nat.mul_div_cancel_left _ (by omega : 0 < V)]
+  have hpos := (Finset.card_pos.mpr ⟨_,hmem⟩)
+  rw [← ncard_threeRowLayer_of_odd (by omega : (2*u-1)%2=1) hm h] at hpos
+  exact Set.nonempty_of_ncard_ne_zero hpos.ne'
+
+private theorem quadratic_bottom_size {X u V z : ℕ} (hX : 64 ≤ X)
+    (hu : u^2 ≤ X) (hV : V ≤ X+1) (hz : X^3 ≤ 32*z) :
+    3*V^2 + 4*u^2 < 4*z+1 := by
+  have h₁ := Nat.pow_le_pow_left hV 2
+  have h₂ := Nat.mul_le_mul_right (X^2) hX
+  have h₃ : X ≤ X^2 := by nlinarith
+  nlinarith only [hu,h₁,h₂,h₃,hz,hX]
+
+/-- If X is either twice or eight times a square, a factor of the
+shifted quotient gives a diagram with third row twice the root minus one. -/
+theorem quadratic_plus_layer {n u z X : ℕ}
+    (hu : 8 ≤ u) (hn : n = u*z) (hx : 3 ∣ X+1) (hs : X^3 ≤ 32*z)
+    (h : (X = 2*u^2 ∧ X+1 ∣ 4*z+1) ∨ (X = 8*u^2 ∧ X+1 ∣ 8*z+1)) :
+    (threeRowLayer n (2*u-1)).Nonempty := by
+  obtain ⟨V,hV⟩ := hx
+  have hx' : 2*u^2 ≤ X := by rcases h with h|h <;> omega
+  have hx64 : 64 ≤ X := by nlinarith
+  have hv : 2*u+1 ≤ V := by nlinarith
+  have hsize := quadratic_bottom_size (u := u) (V := V) (z := 3*z) hx64
+    (by omega) (by omega) (by omega)
+  refine odd_layer_of_divisibility (by omega) (z := 3*z) (by rw [hn]; ring) hv hsize ?_
+  rw [← hV]
+  have hl : 4*u^2 ≤ 12*z+1 := by omega
+  rcases h with ⟨hx,hd⟩|⟨hx,hd⟩
+  · have he : (4*(3*z)+1-4*u^2) + (X+1)*2 = 3*(4*z+1) := by omega
+    exact (Nat.dvd_add_left (dvd_mul_right _ 2)).mp (he.symm ▸ dvd_mul_of_dvd_right hd 3)
+  · have hc : (X+1).Coprime 2 := Nat.coprime_two_right.mpr ⟨4*u^2,by omega⟩
+    have he : 2*(4*(3*z)+1-4*u^2) + (X+1) = 3*(8*z+1) := by omega
+    apply hc.dvd_of_dvd_mul_left
+    exact (Nat.dvd_add_left (dvd_refl _)).mp (he.symm ▸ dvd_mul_of_dvd_right hd 3)
+
+/-- A third family, with the factor 3 now on the third row side.
+Here the required modulus is one less than 32 times a square. -/
+theorem quadratic_minus_layer {n u z : ℕ}
+    (hu : 1 ≤ u) (hn : n = u*z) (hz : z%3=2)
+    (hs : (32*u^2)^3 ≤ 32*z) (hd : 32*u^2-1 ∣ 32*z-1) :
+    (threeRowLayer n (6*u-1)).Nonempty := by
+  let V := 32*u^2-1
+  have he : V+1 = 32*u^2 := by exact Nat.sub_add_cancel (by nlinarith)
+  have hv : 2*(3*u)+1 ≤ V := by nlinarith
+  have hsize : 3*V^2 + 4*(3*u)^2 < 4*z+1 := by
+    by_cases h : 64 ≤ 32*u^2
+    · exact quadratic_bottom_size h (by nlinarith) (by omega) hs
+    have : u=1 := by nlinarith
+    subst u
+    norm_num [V] at hs ⊢
+    omega
+  rw [show 6*u=2*(3*u) by ring]
+  refine odd_layer_of_divisibility (by omega) (z := z) (by rw [hn]; ring) hv hsize ?_
+  have h8 : 8*(4*z+1-4*(3*u)^2)+9*V = 32*z-1 := by
+    rw [show (3*u)^2=9*u^2 by ring] at hsize ⊢
+    omega
+  have hmod : u^2%3=0 ∨ u^2%3=1 := by
+    rw [sq,Nat.mul_mod]
+    have := Nat.mod_lt u (by decide : 0<3)
+    interval_cases u%3 <;> decide
+  have hc : Nat.Coprime 3 V :=
+    Nat.prime_three.coprime_iff_not_dvd.mpr (by rw [Nat.dvd_iff_mod_eq_zero]; omega)
+  refine hc.mul_dvd_of_dvd_of_dvd ?_ ?_
+  · rw [Nat.dvd_iff_mod_eq_zero,show (3*u)^2=9*u^2 by ring]
+    rw [show (3*u)^2=9*u^2 by ring] at hsize
+    omega
+  · have hc2 : V.Coprime 2 := Nat.coprime_two_right.mpr ⟨16*u^2-1,by omega⟩
+    have hc8 : V.Coprime 8 := hc2.pow_right 3
+    apply hc8.dvd_of_dvd_mul_left
+    rw [← h8] at hd
+    exact (Nat.dvd_add_left (dvd_mul_left _ 9)).mp hd
+
+
+/-- Count witnesses by their distinct third rows. Each transpose adds
+a new witness, since the original width exceeds the height. -/
+theorem rank_three_of_bottom_layers (n : ℕ) (C : Finset ℕ)
+    (hc : ∀ c ∈ C, 4 ≤ c ∧ (threeRowLayer n c).Nonempty) :
+    2*C.card ≤ {μ : YoungDiagram | subdiagramCount μ = n ∧ durfeeRank μ = 3}.ncard := by
+  classical
+  let S := {μ : YoungDiagram | subdiagramCount μ = n ∧ durfeeRank μ = 3}
+  have hh (c : (C : Set ℕ)) := (hc c c.property).2
+  choose f hf using hh
+  have hr (c : (C : Set ℕ)) : durfeeRank (f c) = 3 := by
+    have h := hf c
+    have he := fromRows_three_rank ((f c).rowLen_anti 0 1 (by decide))
+      ((f c).rowLen_anti 1 2 (by decide))
+      (show 3 ≤ (f c).rowLen 2 by rw [h.2.2]; exact le_trans (by decide) (hc _ c.property).1)
+    rwa [three_row_reconstruct h.2.1] at he
+  have hi : Function.Injective f := by
+    intro c d h
+    exact Subtype.ext ((hf c).2.2.symm.trans ((congrArg (fun μ : YoungDiagram => μ.rowLen 2)
+      h).trans (hf d).2.2))
+  have hdis (c d : (C : Set ℕ)) : f c ≠ (f d).transpose := by
+    intro h
+    have h₁ := (hf c).2.1
+    rw [h,YoungDiagram.colLen_transpose] at h₁
+    have h₂ := (f d).rowLen_anti 0 2 (by decide)
+    rw [(hf d).2.2] at h₂
+    have := (hc _ d.property).1
+    omega
+  let : Finite S := ((subdiagramCount_fiber_finite n).subset fun _ h => h.1).to_subtype
+  let F (p : Bool × (C : Set ℕ)) : S :=
+    ⟨if p.1 then (f p.2).transpose else f p.2,by
+      cases p.1
+      · exact ⟨(hf p.2).1,hr p.2⟩
+      · exact ⟨(subdiagramCount_transpose _).trans (hf p.2).1,
+          (durfeeRank_transpose _).trans (hr p.2)⟩⟩
+  have hF : Function.Injective F := by
+    rintro ⟨i,c⟩ ⟨j,d⟩ h
+    have h' := congrArg Subtype.val h
+    cases i <;> cases j
+    · exact congrArg (Prod.mk false) (hi h')
+    · exact False.elim (hdis c d h')
+    · exact False.elim (hdis d c h'.symm)
+    · change (f c).transpose = (f d).transpose at h'
+      exact congrArg (Prod.mk true) (hi (by
+        simpa only [YoungDiagram.transpose_transpose] using congrArg YoungDiagram.transpose h'))
+  simpa only [Nat.card_prod,Nat.card_eq_fintype_card (α := Bool),Fintype.card_bool,
+    Nat.card_coe_set_eq,Set.ncard_coe_finset,S] using Nat.card_le_card_of_injective F hF
+
+
+end QuadraticBottomLayers
+
 end A116473FirstRow
