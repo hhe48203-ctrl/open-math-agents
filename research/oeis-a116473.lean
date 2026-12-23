@@ -35876,4 +35876,283 @@ theorem tendsto_rank_three_of_dyadic_fifteen
 
 end DyadicBottomLayers
 
+section MiddleDivisors
+
+/-- Divisors for which both factors meet the cutoff. -/
+def middleDivisors (M T : ℕ) :=
+  M.divisors.filter fun d => T ≤ d ∧ T ≤ M/d
+
+private def shortDivisors (M T : ℕ) :=
+  M.divisors.filter fun d => d < T
+
+private theorem short_by_multiplier {M T H : ℕ} (ht : 2 ≤ T) (hh : T ≤ H)
+    (hm : H*T^2 ≤ M) (h : ∀ d ∈ shortDivisors M T, H ∣ M/d) :
+    (shortDivisors M T).card ≤ (middleDivisors M T).card := by
+  have hp : 0 < H := by omega
+  refine Finset.card_le_card_of_injOn (fun d => H*d) ?_
+    (fun _ _ _ _ he => Nat.eq_of_mul_eq_mul_left hp he)
+  intro d hd
+  obtain ⟨hd',hlt⟩ := Finset.mem_filter.mp hd
+  have hd0 := Nat.pos_of_mem_divisors hd'
+  have h1 := Nat.mul_div_cancel' (Nat.dvd_of_mem_divisors hd')
+  have hdv : H*d ∣ M :=
+    (Nat.mul_dvd_mul_right (h d hd) d).trans (dvd_of_eq ((mul_comm _ _).trans h1))
+  refine Finset.mem_filter.mpr ⟨Nat.mem_divisors.mpr ⟨hdv,(Nat.mem_divisors.mp hd').2⟩,
+    hh.trans (Nat.le_mul_of_pos_right _ hd0),?_⟩
+  rw [Nat.le_div_iff_mul_le (by positivity)]
+  calc
+    _ ≤ T*(H*T) := Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ hlt.le)
+    _ = H*T^2 := by ring
+    _ ≤ _ := hm
+
+private theorem short_by_reflection {M T A B : ℕ}
+    (he : A*B=M) (hc : A.Coprime B) (ha : T^2 ≤ A) (hb : T^2 ≤ B) :
+    (shortDivisors M T).card ≤ (middleDivisors M T).card := by
+  let F (d : ℕ) := (A/(d.gcd A))*(d.gcd B)
+  have hF (u v : ℕ) (hu : u ∣ A) (hv : v ∣ B) : F (u*v)=A/u*v := by
+    unfold F
+    rw [Nat.gcd_mul_of_coprime_of_dvd (hc.coprime_dvd_left hu) hv,
+      mul_comm u v,Nat.gcd_mul_of_coprime_of_dvd (hc.symm.coprime_dvd_left hv) hu]
+  have hf (d : ℕ) (hd : d ∈ shortDivisors M T) : F d ∈ middleDivisors M T ∧ F (F d)=d := by
+    obtain ⟨hd,hlt⟩ := Finset.mem_filter.mp hd
+    obtain ⟨u,v,hu,hv,rfl⟩ := exists_dvd_and_dvd_of_dvd_mul
+      (show d ∣ A*B by rw [he]; exact Nat.dvd_of_mem_divisors hd)
+    have hp := Nat.pos_of_mem_divisors hd
+    have hu0 := Nat.pos_of_mul_pos_right hp
+    have hv0 := Nat.pos_of_mul_pos_left hp
+    have he₁ := Nat.mul_div_cancel' hu
+    have he₂ := Nat.mul_div_cancel' hv
+    have h₁ : T ≤ A/u := by
+      rw [Nat.le_div_iff_mul_le hu0]
+      exact (Nat.mul_le_mul_left T ((Nat.le_mul_of_pos_right _ hv0).trans hlt.le)).trans
+        (by rw [← sq]; exact ha)
+    have h₂ : T ≤ B/v := by
+      rw [Nat.le_div_iff_mul_le hv0]
+      exact (Nat.mul_le_mul_left T ((Nat.le_mul_of_pos_left _ hu0).trans hlt.le)).trans
+        (by rw [← sq]; exact hb)
+    have h₃ : A/u*v * (u*(B/v)) = M := by
+      rw [show A/u*v*(u*(B/v)) = u*(A/u)*(v*(B/v)) by ring,he₁,he₂,he]
+    have ha' : A/u ∣ A := ⟨u,he₁.symm.trans (mul_comm _ _)⟩
+    have h₄ : 0 < A/u := by omega
+    rw [hF u v hu hv,hF _ _ ha' hv,Nat.div_eq_of_eq_mul_right h₄ (he₁.symm.trans (mul_comm _ _))]
+    refine ⟨Finset.mem_filter.mpr ⟨Nat.mem_divisors.mpr ⟨⟨_,h₃.symm⟩,
+      (Nat.mem_divisors.mp hd).2⟩,h₁.trans (Nat.le_mul_of_pos_right _ hv0),?_⟩,rfl⟩
+    rw [Nat.div_eq_of_eq_mul_right (by positivity : 0 < A/u*v) h₃.symm]
+    exact h₂.trans (Nat.le_mul_of_pos_left _ hu0)
+  exact Finset.card_le_card_of_injOn F (fun d h => (hf d h).1) fun d hd v hv h =>
+    (hf d hd).2.symm.trans ((congrArg F h).trans (hf v hv).2)
+
+private theorem short_by_prime_power {M T p : ℕ} (ht : 2 ≤ T) (hm : T^6 ≤ M)
+    (hp : p.Prime) (hp' : p < T) (hq : T^2 ≤ ordProj[p] M) :
+    (shortDivisors M T).card ≤ (middleDivisors M T).card := by
+  let j := Nat.log p (T-1)
+  have h₁ : T ≤ p^(j+1) := by
+    have h := Nat.lt_pow_succ_log_self hp.one_lt (T-1)
+    change T-1 < p^(j+1) at h
+    omega
+  have h₂ : p^j ≤ T := (Nat.pow_log_le_self p (by omega : T-1 ≠ 0)).trans (by omega)
+  have hs : p^(j+1)*T^2 ≤ M := by
+    rw [pow_succ]
+    refine (Nat.mul_le_mul_right _ (Nat.mul_le_mul h₂ hp'.le)).trans ?_
+    rw [← sq,← pow_add]
+    exact (Nat.pow_le_pow_right (by omega : 0<T) (by decide : 2+2≤6)).trans hm
+  apply short_by_multiplier ht h₁ hs
+  intro d hd
+  obtain ⟨hd,hlt⟩ := Finset.mem_filter.mp hd
+  have h0 := (Nat.mem_divisors.mp hd).2
+  have hd0 := Nat.pos_of_mem_divisors hd
+  have hprod := Nat.mul_div_cancel' (Nat.dvd_of_mem_divisors hd)
+  have hu : 0 < M/d := Nat.pos_of_mul_pos_left (a := d) (by rw [hprod]; omega)
+  have hbound : T ≤ ordProj[p] (M/d) := by
+    have hlow := (Nat.ordProj_le p hd0.ne').trans_lt hlt
+    have he : ordProj[p] d * ordProj[p] (M/d) = ordProj[p] M := by
+      rw [← Nat.ordProj_mul p hd0.ne' hu.ne',hprod]
+    by_contra! h
+    have := Nat.mul_lt_mul_of_lt_of_lt hlow h
+    rw [he,← sq] at this
+    omega
+  have hk : j+1 ≤ (M/d).factorization p := by
+    by_contra! h
+    have hh : ordProj[p] (M/d) ≤ p^j := Nat.pow_le_pow_right hp.pos (by omega)
+    have hl : p^j ≤ T-1 := Nat.pow_log_le_self _ (by omega)
+    omega
+  exact (Nat.pow_dvd_pow _ hk).trans (Nat.ordProj_dvd _ _)
+
+private theorem short_by_small_prime_powers {M T : ℕ} (ht : 2 ≤ T) (hm : T^6 ≤ M)
+    (h : ∀ p : ℕ, p.Prime → p ∣ M → ordProj[p] M < T^2) :
+    (shortDivisors M T).card ≤ (middleDivisors M T).card := by
+  have ht0 : 0 < T := by omega
+  have hm0 := (Nat.pow_pos ht0 (n := 6)).trans_le hm
+  let S := M.divisors.filter (fun d => d < T^2 ∧ d.Coprime (M/d))
+  have h1 : 1 ∈ S := Finset.mem_filter.mpr ⟨Nat.mem_divisors.mpr ⟨one_dvd _,hm0.ne'⟩,
+    by nlinarith,Nat.coprime_one_left _⟩
+  obtain ⟨A,hA,hmax⟩ := Finset.exists_max_image S id ⟨1,h1⟩
+  obtain ⟨hd,hlt,hc⟩ := Finset.mem_filter.mp hA
+  let B := M/A
+  have he : A*B=M := Nat.mul_div_cancel' (Nat.dvd_of_mem_divisors hd)
+  have ha := Nat.pos_of_mem_divisors hd
+  have hb : 1 < B := by
+    have h₁ := (Nat.pow_le_pow_right ht0 (by decide : 2 ≤ 6)).trans hm
+    by_contra! h₂
+    have h₃ := Nat.mul_le_mul_left A h₂
+    rw [he,mul_one] at h₃
+    omega
+  let p := B.minFac
+  let Q := ordProj[p] B
+  let W := ordCompl[p] B
+  have hp : p.Prime := Nat.minFac_prime hb.ne'
+  have hdv : p ∣ B := Nat.minFac_dvd B
+  have hBM : B ∣ M := ⟨A,he.symm.trans (mul_comm _ _)⟩
+  have hQ : Q < T^2 :=
+    (Nat.le_of_dvd (Nat.ordProj_pos M p) (Nat.ordProj_dvd_ordProj_of_dvd hm0.ne' hBM p)).trans_lt
+      (h p hp (hdv.trans hBM))
+  have hQ1 : 1 < Q := hp.one_lt.trans_le
+    (Nat.le_of_dvd (Nat.ordProj_pos _ _) (Nat.dvd_ordProj_of_dvd (by omega) hp hdv))
+  have heq : A*Q*W=M := by rw [mul_assoc,Nat.ordProj_mul_ordCompl_eq_self,he]
+  have hcop : (A*Q).Coprime W := Nat.coprime_mul_iff_left.mpr
+    ⟨hc.coprime_dvd_right (Nat.ordCompl_dvd B p),(Nat.coprime_ordCompl hp (by omega : B≠0)).pow_left _⟩
+  have hbig : T^2 ≤ A*Q := by
+    by_contra! hsmall
+    have hmem : A*Q ∈ S := Finset.mem_filter.mpr
+      ⟨Nat.mem_divisors.mpr ⟨⟨W,heq.symm⟩,hm0.ne'⟩,hsmall,by
+        rw [Nat.div_eq_of_eq_mul_right (by positivity : 0<A*Q) heq.symm]; exact hcop⟩
+    exact (show A < A*Q by nlinarith).not_ge (hmax _ hmem)
+  have hW : T^2 ≤ W := by
+    apply Nat.le_of_mul_le_mul_left _ (by positivity : 0 < A*Q)
+    rw [heq]
+    apply le_trans (Nat.mul_le_mul_right _ (Nat.mul_le_mul hlt.le hQ.le))
+    rwa [← pow_add,← pow_add]
+  exact short_by_reflection heq hcop hbig hW
+
+
+/-- At least a third of the divisors have both factors above T,
+unless a single prime leaves a cofactor below the square of T. -/
+theorem middle_divisors_third {M T : ℕ} (ht : 2 ≤ T) (hm : T^6 ≤ M)
+    (h : ∀ p : ℕ, p.Prime → p ∣ M → p*T^2 ≤ M) :
+    M.divisors.card ≤ 3*(middleDivisors M T).card := by
+  have hs : (shortDivisors M T).card ≤ (middleDivisors M T).card := by
+    by_cases h₁ : ∃ p : ℕ, p.Prime ∧ p ∣ M ∧ T ≤ p
+    · obtain ⟨p,hp,hd,hp'⟩ := h₁
+      refine short_by_multiplier ht hp' (h _ hp hd) ?_
+      intro d hd'
+      obtain ⟨hd',hlt⟩ := Finset.mem_filter.mp hd'
+      have he := Nat.mul_div_cancel' (Nat.dvd_of_mem_divisors hd')
+      exact (hp.dvd_mul.mp (he.symm ▸ hd)).resolve_left
+        (fun hdvd => (hlt.trans_le hp').not_ge (Nat.le_of_dvd (Nat.pos_of_mem_divisors hd') hdvd))
+    by_cases h₂ : ∃ p : ℕ, p.Prime ∧ p ∣ M ∧ T^2 ≤ ordProj[p] M
+    · obtain ⟨p,hp,hd,hq⟩ := h₂
+      exact short_by_prime_power ht hm hp (lt_of_not_ge fun h => h₁ ⟨_,hp,hd,h⟩) hq
+    exact short_by_small_prime_powers ht hm (fun p hp hd => lt_of_not_ge fun h =>
+      h₂ ⟨_,hp,hd,h⟩)
+  have hsub : M.divisors ⊆ middleDivisors M T ∪ shortDivisors M T ∪
+      (shortDivisors M T).image (fun d => M/d) := by
+    intro d hd
+    by_cases hd' : d < T
+    · exact Finset.mem_union_left _ (Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨hd,hd'⟩))
+    by_cases hu : M/d < T
+    · have he := Nat.mul_div_cancel' (Nat.dvd_of_mem_divisors hd)
+      have h0 := (Nat.mem_divisors.mp hd).2
+      have hp : 0 < M/d := Nat.pos_of_mul_pos_left (a := d) (by rw [he]; omega)
+      have he' := he.symm.trans (mul_comm _ _)
+      exact Finset.mem_union_right _ (Finset.mem_image.mpr ⟨M/d,Finset.mem_filter.mpr
+        ⟨Nat.mem_divisors.mpr ⟨⟨d,he'⟩,h0⟩,hu⟩,Nat.div_eq_of_eq_mul_right hp he'⟩)
+    exact Finset.mem_union_left _ (Finset.mem_union_left _
+      (Finset.mem_filter.mpr ⟨hd,by omega,by omega⟩))
+  have hcnt := (Finset.card_le_card hsub).trans ((Finset.card_union_le _ _).trans
+    (Nat.add_le_add (Finset.card_union_le _ _) Finset.card_image_le))
+  omega
+
+/-- The loss for a moving bottom row can be made independent of its
+length unless a prime accounts for almost the entire shifted integer. -/
+theorem divisor_card_le_three_rank_three {n c M : ℕ}
+    (h4 : 4 ≤ c) (hc : c%2=1) (hm : M%4=3)
+    (he : 24*n=(c+1)*(3*M+c*(c+2))) (hsize : (c+2)^6 ≤ M)
+    (hp : ∀ p : ℕ, p.Prime → p ∣ M → p*(c+2)^2 ≤ M) :
+    M.divisors.card ≤ 3*{μ : YoungDiagram | subdiagramCount μ = n ∧ durfeeRank μ = 3}.ncard := by
+  let S := threeRowSmallFactors M c
+  have hsub : middleDivisors M (c+2) ⊆ S ∪ S.image (fun v => M/v) := by
+    intro v hv
+    obtain ⟨hd,hl,hu⟩ := Finset.mem_filter.mp hv
+    obtain ⟨hd',he',hn,_⟩ := three_row_factor_flip hm hd
+    rcases lt_or_gt_of_ne hn with h|h
+    · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hd,hl,h⟩)
+    exact Finset.mem_union_right _ (Finset.mem_image.mpr ⟨M/v,Finset.mem_filter.mpr
+      ⟨hd',hu,by rw [he']; exact h⟩,he'⟩)
+  have hcnt := (Finset.card_le_card hsub).trans ((Finset.card_union_le _ _).trans
+    (Nat.add_le_add le_rfl Finset.card_image_le))
+  have hr := twice_three_row_layer_le_rank_three (n := n) h4
+  rw [ncard_threeRowLayer_of_odd hc hm he] at hr
+  refine (middle_divisors_third (by omega) hsize hp).trans (Nat.mul_le_mul_left _ ?_)
+  rw [two_mul] at hr
+  exact hcnt.trans hr
+
+
+/-- For mere existence the sharp obstruction is a prime with cofactor
+strictly smaller than the cutoff. -/
+theorem middle_divisors_nonempty_iff {M T : ℕ} (ht : 2 ≤ T) (hs : T^3 ≤ M) :
+    (middleDivisors M T).Nonempty ↔ ∀ p : ℕ, p.Prime → p ∣ M → p*T ≤ M := by
+  have ht0 : 0 < T := by omega
+  have h0 := (Nat.pow_pos ht0 (n := 3)).trans_le hs
+  constructor
+  · rintro ⟨d,hd⟩ p hp hdv
+    obtain ⟨hd,h₁,h₂⟩ := Finset.mem_filter.mp hd
+    have he := Nat.mul_div_cancel' (Nat.dvd_of_mem_divisors hd)
+    rcases hp.dvd_mul.mp (show p ∣ d*(M/d) by rw [he]; exact hdv) with h|h
+    · exact (Nat.mul_le_mul (Nat.le_of_dvd (by omega) h) h₂).trans_eq he
+    rw [mul_comm]
+    exact (Nat.mul_le_mul h₁ (Nat.le_of_dvd (by omega) h)).trans_eq he
+  intro hp
+  have h1 : 1 ∈ shortDivisors M T := Finset.mem_filter.mpr
+    ⟨Nat.mem_divisors.mpr ⟨one_dvd _,h0.ne'⟩,ht⟩
+  obtain ⟨d,hd,hmax⟩ := Finset.exists_max_image (shortDivisors M T) id ⟨1,h1⟩
+  obtain ⟨hd,hlt⟩ := Finset.mem_filter.mp hd
+  have hd0 := Nat.pos_of_mem_divisors hd
+  have he := Nat.mul_div_cancel' (Nat.dvd_of_mem_divisors hd)
+  have hb : 1 < M/d := by
+    have hT := (show T ≤ T^3 from by simpa using
+      (Nat.pow_le_pow_right ht0 (show 1 ≤ 3 by decide))).trans hs
+    by_contra! hh
+    have := Nat.mul_le_mul_left d hh
+    rw [he,mul_one] at this
+    omega
+  let p := (M/d).minFac
+  have hpr : p.Prime := Nat.minFac_prime hb.ne'
+  have hdv : d*p ∣ M := he ▸ Nat.mul_dvd_mul_left d (Nat.minFac_dvd (M/d))
+  by_cases h : T ≤ p
+  · have hd' : p ∣ M := (dvd_mul_left p d).trans hdv
+    exact ⟨p,Finset.mem_filter.mpr ⟨Nat.mem_divisors.mpr ⟨hd',h0.ne'⟩,h,
+      (Nat.le_div_iff_mul_le hpr.pos).mpr (by rw [mul_comm]; exact hp p hpr hd')⟩⟩
+  have hdp : T ≤ d*p := by
+    by_contra! hu
+    have hmem : d*p ∈ shortDivisors M T :=
+      Finset.mem_filter.mpr ⟨Nat.mem_divisors.mpr ⟨hdv,h0.ne'⟩,hu⟩
+    have hp' := hpr.one_lt
+    exact (show d < d*p by nlinarith).not_ge (hmax _ hmem)
+  refine ⟨d*p,Finset.mem_filter.mpr ⟨Nat.mem_divisors.mpr ⟨hdv,h0.ne'⟩,hdp,?_⟩⟩
+  rw [Nat.le_div_iff_mul_le (by omega : 0 < d*p)]
+  apply le_trans (Nat.mul_le_mul_left _ (Nat.mul_le_mul hlt.le (le_of_not_ge h)))
+  rwa [← sq,← pow_succ']
+
+/-- An exact nonemptiness criterion for a moving odd third row. -/
+theorem odd_layer_nonempty_iff {n c M : ℕ}
+    (hc : c%2=1) (hm : M%4=3)
+    (he : 24*n=(c+1)*(3*M+c*(c+2))) (hs : (c+2)^3 ≤ M) :
+    (threeRowLayer n c).Nonempty ↔ ∀ p : ℕ, p.Prime → p ∣ M → p*(c+2) ≤ M := by
+  have hf : (threeRowLayer n c).Finite := (subdiagramCount_fiber_finite n).subset fun _ h => h.1
+  rw [← middle_divisors_nonempty_iff (by omega) hs,← Set.ncard_pos hf,
+    ncard_threeRowLayer_of_odd hc hm he,Finset.card_pos]
+  constructor
+  · rintro ⟨d,hd⟩
+    obtain ⟨hd,hl,hu⟩ := Finset.mem_filter.mp hd
+    exact ⟨d,Finset.mem_filter.mpr ⟨hd,hl,hl.trans hu.le⟩⟩
+  rintro ⟨d,hd⟩
+  obtain ⟨hd,hl,hu⟩ := Finset.mem_filter.mp hd
+  obtain ⟨hd',he',hn,_⟩ := three_row_factor_flip hm hd
+  rcases lt_or_gt_of_ne hn with h|h
+  · exact ⟨d,Finset.mem_filter.mpr ⟨hd,hl,h⟩⟩
+  exact ⟨M/d,Finset.mem_filter.mpr ⟨hd',hu,by rw [he']; exact h⟩⟩
+
+
+end MiddleDivisors
+
 end A116473FirstRow
