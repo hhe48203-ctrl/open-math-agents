@@ -35480,14 +35480,94 @@ theorem small_fiber_stretched_exponential (t A L : ℕ) (ht : 2^64 ≤ t)
 
 end ShiftPrimeSelection
 
+section DivisorRichLayers
+
+private theorem divisor_card_submul (a b : ℕ) :
+    (a*b).divisors.card ≤ a.divisors.card*b.divisors.card := by
+  have h : (a*b).divisors ⊆ (a.divisors ×ˢ b.divisors).image (fun d => d.1*d.2) := by
+    intro d hd
+    obtain ⟨hd,hn⟩ := Nat.mem_divisors.mp hd
+    obtain ⟨u,v,hu,hv,rfl⟩ := exists_dvd_and_dvd_of_dvd_mul hd
+    exact Finset.mem_image.mpr ⟨(u,v),Finset.mem_product.mpr
+      ⟨Nat.mem_divisors.mpr ⟨hu,left_ne_zero_of_mul hn⟩,
+        Nat.mem_divisors.mpr ⟨hv,right_ne_zero_of_mul hn⟩⟩,rfl⟩
+  exact (Finset.card_le_card h).trans (Finset.card_image_le.trans_eq (Finset.card_product _ _))
+
+private theorem small_factor_block {V K : ℕ} (hk : 0 < K) (hv : K ≤ V) :
+    ∃ D W : ℕ, V=D*W ∧ K ≤ D ∧ D.divisors.card ≤ K := by
+  let S := V.divisors.filter fun d => K ≤ d
+  have h : V ∈ S := Finset.mem_filter.mpr ⟨Nat.mem_divisors.mpr ⟨dvd_refl _,by omega⟩,hv⟩
+  obtain ⟨D,hD,hl⟩ := Finset.exists_min_image S id ⟨V,h⟩
+  obtain ⟨hd,hm⟩ := Finset.mem_filter.mp hD
+  obtain ⟨W,hw⟩ := Nat.dvd_of_mem_divisors hd
+  refine ⟨D,W,hw,hm,?_⟩
+  have hsub : D.divisors ⊆ insert D (Finset.Ico 1 K) := by
+    intro d h
+    have hd' := Nat.dvd_of_mem_divisors h
+    by_cases hlt : d < K
+    · exact Finset.mem_insert_of_mem (Finset.mem_Ico.mpr ⟨Nat.pos_of_mem_divisors h,hlt⟩)
+    have hv' : d ∈ S := Finset.mem_filter.mpr ⟨Nat.mem_divisors.mpr
+      ⟨hd'.trans ⟨W,hw⟩,by omega⟩,by omega⟩
+    exact Finset.mem_insert.mpr (Or.inl ((Nat.le_of_dvd (by omega) hd').antisymm (hl _ hv')))
+  refine (Finset.card_le_card hsub).trans ?_
+  rw [Finset.card_insert_of_notMem (by simp; omega),Nat.card_Ico]
+  omega
+
+/-- A single usable factor V at least a constant times the square of
+the row cutoff supplies a constant fraction of its own divisors. -/
+theorem divisor_count_of_large_layer_factor {n c M V K : ℕ}
+    (hc : c%2=1) (hm : M%4=3) (he : 24*n=(c+1)*(3*M+c*(c+2)))
+    (hV : V ∣ M) (hv : V^2 < M) (hk : 0 < K) (hkv : K ≤ V)
+    (ht : (c+2)^2 ≤ K*V) :
+    V.divisors.card ≤ 2*K*(threeRowLayer n c).ncard := by
+  rw [ncard_threeRowLayer_of_odd hc hm he]
+  let S := threeRowSmallFactors M c
+  have hp : 0 < V := by omega
+  have hmem (v : ℕ) (hd : v ∣ V) (hl : c+2 ≤ v) : v ∈ S := by
+    have h₁ := Nat.le_of_dvd hp hd
+    have h₂ := hd.trans hV
+    refine Finset.mem_filter.mpr ⟨Nat.mem_divisors.mpr ⟨h₂,by omega⟩,hl,?_⟩
+    have h₃ := (Nat.pow_le_pow_left h₁ 2).trans_lt hv
+    rw [sq] at h₃
+    exact (Nat.mul_lt_mul_left (by omega : 0 < v)).mp (by rw [Nat.mul_div_cancel' h₂]; exact h₃)
+  obtain ⟨D,W,hW,hD,hcard⟩ := small_factor_block hk hkv
+  have hsub : W.divisors ⊆ S.image (fun v => v/D) ∪ S.image (fun v => V/v) := by
+    intro x hx
+    have hx0 := Nat.pos_of_mem_divisors hx
+    have hxd : x ∣ V := by rw [hW]; exact dvd_mul_of_dvd_right (Nat.dvd_of_mem_divisors hx) _
+    have hdx : D*x ∣ V := by rw [hW]; exact Nat.mul_dvd_mul_left _ (Nat.dvd_of_mem_divisors hx)
+    have hxv := Nat.mul_div_cancel' hxd
+    by_cases h : c+2 ≤ D*x
+    · exact Finset.mem_union_left _ (Finset.mem_image.mpr
+        ⟨_,hmem _ hdx h,Nat.mul_div_cancel_left _ (by omega)⟩)
+    have h₁ : c+2 ≤ V/x := by
+      by_contra! h'
+      have he' := Nat.mul_lt_mul_of_lt_of_lt (lt_of_not_ge h) h'
+      rw [mul_assoc,hxv,← sq] at he'
+      exact he'.not_ge (ht.trans (Nat.mul_le_mul_right _ hD))
+    have h₂ : 0 < V/x := by omega
+    have he' := hxv.symm.trans (mul_comm _ _)
+    exact Finset.mem_union_right _ (Finset.mem_image.mpr
+      ⟨_,hmem _ ⟨x,he'⟩ h₁,Nat.div_eq_of_eq_mul_right h₂ he'⟩)
+  have hh := (Finset.card_le_card hsub).trans ((Finset.card_union_le _ _).trans
+    (Nat.add_le_add Finset.card_image_le Finset.card_image_le))
+  calc
+    _ = (D*W).divisors.card := by rw [hW]
+    _ ≤ D.divisors.card*W.divisors.card := divisor_card_submul D W
+    _ ≤ K*(S.card+S.card) := Nat.mul_le_mul hcard hh
+    _ = _ := by unfold S; ring
+
+end DivisorRichLayers
+
 section QuadraticBottomLayers
 
 /-- A general test for making a long third row of odd length.
 The factor V need not be prime. -/
-theorem odd_layer_of_divisibility {n u z V : ℕ}
+theorem odd_layer_factor_mass {n u z V K : ℕ}
     (hu : 3 ≤ u) (hn : 3*n = u*z) (hv : 2*u+1 ≤ V)
-    (hs : 3*V^2 + 4*u^2 < 4*z+1) (hd : 3*V ∣ 4*z+1-4*u^2) :
-    (threeRowLayer n (2*u-1)).Nonempty := by
+    (hs : 3*V^2 + 4*u^2 < 4*z+1) (hd : 3*V ∣ 4*z+1-4*u^2)
+    (hk : 0 < K) (hkv : K ≤ V) (ht : (2*u+1)^2 ≤ K*V) :
+    V.divisors.card ≤ 2*K*(threeRowLayer n (2*u-1)).ncard := by
   obtain ⟨w,hw⟩ := hd
   have he : 3*(V*w)+4*u^2 = 4*z+1 := by rw [← mul_assoc,← hw]; omega
   have hvw : V < w := by
@@ -35502,13 +35582,24 @@ theorem odd_layer_of_divisibility {n u z V : ℕ}
         one_pow,Nat.sub_add_cancel (by nlinarith)]; ring
     rw [show 2*u-1+1=2*u by omega,show 3*(V*w)+(2*u-1)*(2*u-1+2) = 4*z by omega]
     linarith only [hn]
-  have hmem : V ∈ threeRowSmallFactors (V*w) (2*u-1) := by
-    refine Finset.mem_filter.mpr ⟨Nat.mem_divisors.mpr
-      ⟨dvd_mul_right _ _,by omega⟩,by omega,?_⟩
-    rwa [Nat.mul_div_cancel_left _ (by omega : 0 < V)]
-  have hpos := (Finset.card_pos.mpr ⟨_,hmem⟩)
-  rw [← ncard_threeRowLayer_of_odd (by omega : (2*u-1)%2=1) hm h] at hpos
-  exact Set.nonempty_of_ncard_ne_zero hpos.ne'
+  refine divisor_count_of_large_layer_factor (by omega) hm h (dvd_mul_right _ _) ?_ hk hkv ?_
+  · rw [sq]; exact Nat.mul_lt_mul_of_pos_left hvw ((Nat.succ_pos _).trans_le hv)
+  · rwa [show 2*u-1+2=2*u+1 by omega]
+
+private theorem layer_of_positive_divisors {n c V K : ℕ}
+    (hv : 0 < V) (h : V.divisors.card ≤ K*(threeRowLayer n c).ncard) :
+    (threeRowLayer n c).Nonempty := by
+  have hp : 0 < V.divisors.card :=
+    Finset.card_pos.mpr ⟨1,Nat.mem_divisors.mpr ⟨one_dvd _,hv.ne'⟩⟩
+  exact Set.nonempty_of_ncard_ne_zero (by intro he; rw [he,mul_zero] at h; omega)
+
+theorem odd_layer_of_divisibility {n u z V : ℕ}
+    (hu : 3 ≤ u) (hn : 3*n = u*z) (hv : 2*u+1 ≤ V)
+    (hs : 3*V^2 + 4*u^2 < 4*z+1) (hd : 3*V ∣ 4*z+1-4*u^2) :
+    (threeRowLayer n (2*u-1)).Nonempty := by
+  exact layer_of_positive_divisors (by omega : 0 < V)
+    (odd_layer_factor_mass hu hn hv hs hd (by omega : 0 < 2*u+1) hv
+      (by rw [sq]; exact Nat.mul_le_mul_left _ hv))
 
 private theorem quadratic_bottom_size {X u V z : ℕ} (hX : 64 ≤ X)
     (hu : u^2 ≤ X) (hV : V ≤ X+1) (hz : X^3 ≤ 32*z) :
@@ -35520,17 +35611,25 @@ private theorem quadratic_bottom_size {X u V z : ℕ} (hX : 64 ≤ X)
 
 /-- If X is either twice or eight times a square, a factor of the
 shifted quotient gives a diagram with third row twice the root minus one. -/
-theorem quadratic_plus_layer {n u z X : ℕ}
+theorem quadratic_plus_divisor_bound {n u z X : ℕ}
     (hu : 8 ≤ u) (hn : n = u*z) (hx : 3 ∣ X+1) (hs : X^3 ≤ 32*z)
     (h : (X = 2*u^2 ∧ X+1 ∣ 4*z+1) ∨ (X = 8*u^2 ∧ X+1 ∣ 8*z+1)) :
-    (threeRowLayer n (2*u-1)).Nonempty := by
+    (X+1).divisors.card ≤ 28*(threeRowLayer n (2*u-1)).ncard := by
   obtain ⟨V,hV⟩ := hx
   have hx' : 2*u^2 ≤ X := by rcases h with h|h <;> omega
   have hx64 : 64 ≤ X := by nlinarith
   have hv : 2*u+1 ≤ V := by nlinarith
   have hsize := quadratic_bottom_size (u := u) (V := V) (z := 3*z) hx64
     (by omega) (by omega) (by omega)
-  refine odd_layer_of_divisibility (by omega) (z := 3*z) (by rw [hn]; ring) hv hsize ?_
+  have hτ : (X+1).divisors.card ≤ 2*V.divisors.card := by
+    rw [hV]
+    have h := divisor_card_submul 3 V
+    rwa [show (Nat.divisors 3).card = 2 by decide] at h
+  refine hτ.trans ?_
+  rw [show 28=2*(2*7) by decide,mul_assoc]
+  apply Nat.mul_le_mul_left
+  refine odd_layer_factor_mass (by omega) (z := 3*z) (by rw [hn]; ring) hv hsize ?_
+    (by decide) (by omega) (by nlinarith)
   rw [← hV]
   have hl : 4*u^2 ≤ 12*z+1 := by omega
   rcases h with ⟨hx,hd⟩|⟨hx,hd⟩
@@ -35541,12 +35640,18 @@ theorem quadratic_plus_layer {n u z X : ℕ}
     apply hc.dvd_of_dvd_mul_left
     exact (Nat.dvd_add_left (dvd_refl _)).mp (he.symm ▸ dvd_mul_of_dvd_right hd 3)
 
+theorem quadratic_plus_layer {n u z X : ℕ}
+    (hu : 8 ≤ u) (hn : n = u*z) (hx : 3 ∣ X+1) (hs : X^3 ≤ 32*z)
+    (h : (X = 2*u^2 ∧ X+1 ∣ 4*z+1) ∨ (X = 8*u^2 ∧ X+1 ∣ 8*z+1)) :
+    (threeRowLayer n (2*u-1)).Nonempty := by
+  exact layer_of_positive_divisors (Nat.succ_pos _) (quadratic_plus_divisor_bound hu hn hx hs h)
+
 /-- A third family, with the factor 3 now on the third row side.
 Here the required modulus is one less than 32 times a square. -/
-theorem quadratic_minus_layer {n u z : ℕ}
+theorem quadratic_minus_divisor_bound {n u z : ℕ}
     (hu : 1 ≤ u) (hn : n = u*z) (hz : z%3=2)
     (hs : (32*u^2)^3 ≤ 32*z) (hd : 32*u^2-1 ∣ 32*z-1) :
-    (threeRowLayer n (6*u-1)).Nonempty := by
+    (32*u^2-1).divisors.card ≤ 4*(threeRowLayer n (6*u-1)).ncard := by
   let V := 32*u^2-1
   have he : V+1 = 32*u^2 := by exact Nat.sub_add_cancel (by nlinarith)
   have hv : 2*(3*u)+1 ≤ V := by nlinarith
@@ -35558,7 +35663,8 @@ theorem quadratic_minus_layer {n u z : ℕ}
     norm_num [V] at hs ⊢
     omega
   rw [show 6*u=2*(3*u) by ring]
-  refine odd_layer_of_divisibility (by omega) (z := z) (by rw [hn]; ring) hv hsize ?_
+  refine odd_layer_factor_mass (by omega) (z := z) (by rw [hn]; ring) hv hsize ?_
+    (K := 2) (by decide) (by omega) (by nlinarith)
   have h8 : 8*(4*z+1-4*(3*u)^2)+9*V = 32*z-1 := by
     rw [show (3*u)^2=9*u^2 by ring] at hsize ⊢
     omega
@@ -35579,53 +35685,72 @@ theorem quadratic_minus_layer {n u z : ℕ}
     exact (Nat.dvd_add_left (dvd_mul_left _ 9)).mp hd
 
 
-/-- Count witnesses by their distinct third rows. Each transpose adds
-a new witness, since the original width exceeds the height. -/
+theorem quadratic_minus_layer {n u z : ℕ}
+    (hu : 1 ≤ u) (hn : n = u*z) (hz : z%3=2)
+    (hs : (32*u^2)^3 ≤ 32*z) (hd : 32*u^2-1 ∣ 32*z-1) :
+    (threeRowLayer n (6*u-1)).Nonempty := by
+  exact layer_of_positive_divisors (Nat.sub_pos_of_lt (by nlinarith : 1 < 32*u^2))
+    (quadratic_minus_divisor_bound hu hn hz hs hd)
+
+/-- Count the complete layers, including both orientations. -/
+theorem rank_three_layer_sum (n : ℕ) (C : Finset ℕ) (hc : ∀ c ∈ C, 4 ≤ c) :
+    2*(∑ c ∈ C, (threeRowLayer n c).ncard) ≤
+      {μ : YoungDiagram | subdiagramCount μ = n ∧ durfeeRank μ = 3}.ncard := by
+  classical
+  have hf (c : ℕ) : (threeRowLayer n c).Finite :=
+    (subdiagramCount_fiber_finite n).subset fun _ h => h.1
+  let L (c : ℕ) := (hf c).toFinset
+  let S := C.biUnion L
+  have hdis : (C : Set ℕ).PairwiseDisjoint L := by
+    intro c _ d _ h
+    refine Finset.disjoint_left.mpr ?_
+    intro μ hm hn
+    exact h (((hf c).mem_toFinset.mp hm).2.2.symm.trans ((hf d).mem_toFinset.mp hn).2.2)
+  have he : S.card = ∑ c ∈ C, (threeRowLayer n c).ncard := by
+    rw [show S=C.biUnion L from rfl,Finset.card_biUnion hdis]
+    exact Finset.sum_congr rfl fun c _ => (Set.ncard_eq_toFinset_card _ (hf c)).symm
+  let R := {μ : YoungDiagram | subdiagramCount μ = n ∧ durfeeRank μ = 3}
+  have hR : R.Finite := (subdiagramCount_fiber_finite n).subset fun _ h => h.1
+  have hmem (μ : YoungDiagram) (h : μ ∈ S) :
+      μ ∈ R ∧ μ.colLen 0 = 3 ∧ 4 ≤ μ.rowLen 0 := by
+    obtain ⟨c,hc',hμ⟩ := Finset.mem_biUnion.mp h
+    obtain ⟨h₁,h₂,h₃⟩ := (hf c).mem_toFinset.mp hμ
+    have h₄ : 4 ≤ μ.rowLen 2 := h₃.symm ▸ hc _ hc'
+    have hr := fromRows_three_rank (μ.rowLen_anti 0 1 (by decide)) (μ.rowLen_anti 1 2 (by decide))
+      (show 3 ≤ μ.rowLen 2 by omega)
+    rw [three_row_reconstruct h₂] at hr
+    exact ⟨⟨h₁,hr⟩,h₂,h₄.trans (μ.rowLen_anti 0 2 (by decide))⟩
+  have hd : Disjoint S (S.image YoungDiagram.transpose) := by
+    refine Finset.disjoint_left.mpr ?_
+    intro μ h h'
+    obtain ⟨ν,hν,rfl⟩ := Finset.mem_image.mp h'
+    have hh := (hmem _ h).2.1
+    rw [YoungDiagram.colLen_transpose] at hh
+    exact (hmem _ hν).2.2.not_gt (by omega)
+  have hsub : S ∪ S.image YoungDiagram.transpose ⊆ hR.toFinset := by
+    intro μ h
+    apply hR.mem_toFinset.mpr
+    rcases Finset.mem_union.mp h with h|h
+    · exact (hmem _ h).1
+    obtain ⟨ν,hν,rfl⟩ := Finset.mem_image.mp h
+    have h' := (hmem _ hν).1
+    exact ⟨(subdiagramCount_transpose _).trans h'.1,(durfeeRank_transpose _).trans h'.2⟩
+  have h := Finset.card_le_card hsub
+  have hi : Function.Injective YoungDiagram.transpose :=
+    fun _ _ h => by simpa only [YoungDiagram.transpose_transpose] using congrArg YoungDiagram.transpose h
+  rw [Finset.card_union_of_disjoint hd,Finset.card_image_of_injective _ hi,he,← two_mul,
+    ← Set.ncard_eq_toFinset_card _ hR] at h
+  exact h
+
+/-- A nonempty layer already supplies a conjugate pair. -/
 theorem rank_three_of_bottom_layers (n : ℕ) (C : Finset ℕ)
     (hc : ∀ c ∈ C, 4 ≤ c ∧ (threeRowLayer n c).Nonempty) :
     2*C.card ≤ {μ : YoungDiagram | subdiagramCount μ = n ∧ durfeeRank μ = 3}.ncard := by
-  classical
-  let S := {μ : YoungDiagram | subdiagramCount μ = n ∧ durfeeRank μ = 3}
-  have hh (c : (C : Set ℕ)) := (hc c c.property).2
-  choose f hf using hh
-  have hr (c : (C : Set ℕ)) : durfeeRank (f c) = 3 := by
-    have h := hf c
-    have he := fromRows_three_rank ((f c).rowLen_anti 0 1 (by decide))
-      ((f c).rowLen_anti 1 2 (by decide))
-      (show 3 ≤ (f c).rowLen 2 by rw [h.2.2]; exact le_trans (by decide) (hc _ c.property).1)
-    rwa [three_row_reconstruct h.2.1] at he
-  have hi : Function.Injective f := by
-    intro c d h
-    exact Subtype.ext ((hf c).2.2.symm.trans ((congrArg (fun μ : YoungDiagram => μ.rowLen 2)
-      h).trans (hf d).2.2))
-  have hdis (c d : (C : Set ℕ)) : f c ≠ (f d).transpose := by
-    intro h
-    have h₁ := (hf c).2.1
-    rw [h,YoungDiagram.colLen_transpose] at h₁
-    have h₂ := (f d).rowLen_anti 0 2 (by decide)
-    rw [(hf d).2.2] at h₂
-    have := (hc _ d.property).1
-    omega
-  let : Finite S := ((subdiagramCount_fiber_finite n).subset fun _ h => h.1).to_subtype
-  let F (p : Bool × (C : Set ℕ)) : S :=
-    ⟨if p.1 then (f p.2).transpose else f p.2,by
-      cases p.1
-      · exact ⟨(hf p.2).1,hr p.2⟩
-      · exact ⟨(subdiagramCount_transpose _).trans (hf p.2).1,
-          (durfeeRank_transpose _).trans (hr p.2)⟩⟩
-  have hF : Function.Injective F := by
-    rintro ⟨i,c⟩ ⟨j,d⟩ h
-    have h' := congrArg Subtype.val h
-    cases i <;> cases j
-    · exact congrArg (Prod.mk false) (hi h')
-    · exact False.elim (hdis c d h')
-    · exact False.elim (hdis d c h'.symm)
-    · change (f c).transpose = (f d).transpose at h'
-      exact congrArg (Prod.mk true) (hi (by
-        simpa only [YoungDiagram.transpose_transpose] using congrArg YoungDiagram.transpose h'))
-  simpa only [Nat.card_prod,Nat.card_eq_fintype_card (α := Bool),Fintype.card_bool,
-    Nat.card_coe_set_eq,Set.ncard_coe_finset,S] using Nat.card_le_card_of_injective F hF
-
+  refine le_trans ?_ (rank_three_layer_sum n C (fun c h => (hc c h).1))
+  refine Nat.mul_le_mul_left _ ?_
+  have hh (c : ℕ) (h : c ∈ C) : 1 ≤ (threeRowLayer n c).ncard :=
+    (Set.ncard_pos ((subdiagramCount_fiber_finite n).subset fun _ h => h.1)).mpr (hc c h).2
+  simpa using Finset.sum_le_sum hh
 
 end QuadraticBottomLayers
 
@@ -35671,9 +35796,16 @@ private theorem phase_power_bound {j k d e r : ℕ} (hd : d ≤ 5) (hk : 3 ≤ k
   rw [show 32=(2:ℕ)^5 by decide,← pow_add,← pow_mul]
   exact Nat.pow_le_pow_right (by decide) ((Nat.mul_le_mul_left _ hk).trans (by omega))
 
+/-- The first two families use the factors of a power of two plus one. -/
+def plusLayerWeight (r : ℕ) := max 28 (2^r+1).divisors.card
+
+/-- The third family has a sevenfold improvement in its divisor bound. -/
+def minusLayerWeight (r : ℕ) := max 28 (7*(2^r-1).divisors.card)
+
 private theorem phase_plus {b d s e r : ℕ} (hbd : b=1 ∧ d=2 ∨ b=3 ∧ d=3)
     (hs : s=b+2*d) (h : r ∈ phaseFactors (2*e+s) 3) :
-    4 ≤ 2*2^((r-b)/2)-1 ∧ (threeRowLayer (2^e) (2*2^((r-b)/2)-1)).Nonempty := by
+    4 ≤ 2*2^((r-b)/2)-1 ∧
+      plusLayerWeight r ≤ 28*(threeRowLayer (2^e) (2*2^((r-b)/2)-1)).ncard := by
   obtain ⟨j,k,hj,h₁,h₂,h₃,h₄,h₅,h₆⟩ :=
     phase_factor_parameters (b := b) (by omega) hs (by omega)
       (by rcases hbd with h|h <;> rw [h.1] <;> decide) h
@@ -35684,15 +35816,21 @@ private theorem phase_plus {b d s e r : ℕ} (hbd : b=1 ∧ d=2 ∨ b=3 ∧ d=3)
     simpa only [one_pow] using (Odd.nat_add_dvd_pow_add_pow (2^r:ℕ) 1 hkj)
   have hpow : (2:ℕ)^r = 2^b*(2^j)^2 := by rw [← pow_mul,← pow_add,mul_comm j 2,add_comm b,hj]
   rw [show (r-b)/2=j by omega]
-  refine ⟨by omega,quadratic_plus_layer hu (by rw [← pow_add,Nat.add_sub_of_le h₅])
+  have hpos : 0 < (2^r+1).divisors.card := Finset.card_pos.mpr
+    ⟨1,Nat.mem_divisors.mpr ⟨one_dvd _,by omega⟩⟩
+  suffices hh : (2^r+1).divisors.card ≤ 28*(threeRowLayer (2^e) (2*2^j-1)).ncard by
+    unfold plusLayerWeight
+    exact ⟨by omega,max_le (by omega) hh⟩
+  refine quadratic_plus_divisor_bound hu (by rw [← pow_add,Nat.add_sub_of_le h₅])
     (X := 2^r) (Nat.dvd_of_mod_eq_zero (by rw [Nat.add_mod,pow_two_mod_three_of_odd h₆]))
-    (phase_power_bound (by omega) h₂ h₄) ?_⟩
+    (phase_power_bound (by omega) h₂ h₄) ?_
   rcases hbd with ⟨rfl,rfl⟩|⟨rfl,rfl⟩
   · exact Or.inl ⟨hpow,hdvd⟩
   · exact Or.inr ⟨hpow,hdvd⟩
 
 private theorem phase_minus {e r : ℕ} (h : r ∈ phaseFactors (2*e+15) 1) :
-    4 ≤ 6*2^((r-5)/2)-1 ∧ (threeRowLayer (2^e) (6*2^((r-5)/2)-1)).Nonempty := by
+    4 ≤ 6*2^((r-5)/2)-1 ∧
+      minusLayerWeight r ≤ 28*(threeRowLayer (2^e) (6*2^((r-5)/2)-1)).ncard := by
   obtain ⟨j,k,hj,h₁,h₂,h₃,h₄,h₅,_⟩ :=
     phase_factor_parameters (b := 5) (d := 5) le_rfl rfl le_rfl (by decide) h
   have hu := Nat.two_pow_pos j
@@ -35704,8 +35842,14 @@ private theorem phase_minus {e r : ℕ} (h : r ∈ phaseFactors (2*e+15) 1) :
   have hpow : 32*((2:ℕ)^j)^2=2^r := by
     rw [show 32=(2:ℕ)^5 by decide,← pow_mul,← pow_add,mul_comm j 2,add_comm 5,hj]
   rw [show (r-5)/2=j by omega]
-  refine ⟨by omega,quadratic_minus_layer hu (by rw [← pow_add,Nat.add_sub_of_le h₅]) hz
-    (by rw [hpow]; exact phase_power_bound le_rfl h₂ h₄) ?_⟩
+  have hpos : 0 < (2^r-1).divisors.card := Finset.card_pos.mpr
+    ⟨1,Nat.mem_divisors.mpr ⟨one_dvd _,by rw [← hpow]; exact (Nat.sub_pos_of_lt (by nlinarith)).ne'⟩⟩
+  suffices hh : (2^r-1).divisors.card ≤ 4*(threeRowLayer (2^e) (6*2^j-1)).ncard by
+    unfold minusLayerWeight
+    exact ⟨by omega,max_le (by omega) (by omega)⟩
+  rw [← hpow]
+  refine quadratic_minus_divisor_bound hu (by rw [← pow_add,Nat.add_sub_of_le h₅]) hz
+    (by rw [hpow]; exact phase_power_bound le_rfl h₂ h₄) ?_
   rw [hpow,show 32=(2:ℕ)^5 by decide,← pow_add,h₄]
   exact Nat.pow_sub_one_dvd_pow_sub_one 2 (dvd_mul_right _ _)
 
@@ -35744,13 +35888,13 @@ private theorem two_six_bottom_ne (j k : ℕ) : 2*2^j-1 ≠ 6*2^k-1 := by
   have hd : 3 ∣ (2:ℕ)^j := ⟨2^k,by omega⟩
   exact (by decide : ¬3 ∣ (2:ℕ)) (Nat.prime_three.dvd_of_dvd_pow hd)
 
-/-- Three disjoint sources of three-row diagrams, together with their
-transposes. In the first two families the complementary factors must
-be 3 modulo 4, while in the last family they must be 1 modulo 4. -/
-theorem dyadic_three_shift_rank_bound (e : ℕ) :
-    2*((phaseFactors (2*e+5) 3).card + (phaseFactors (2*e+9) 3).card +
-      (phaseFactors (2*e+15) 1).card) ≤
-      {μ : YoungDiagram | subdiagramCount μ = 2^e ∧ durfeeRank μ = 3}.ncard := by
+private theorem phase_sum_bound (e : ℕ) (w v : ℕ → ℕ)
+    (hw : ∀ r : ℕ, w r ≤ plusLayerWeight r)
+    (hv : ∀ r : ℕ, v r ≤ minusLayerWeight r) :
+    (phaseFactors (2*e+5) 3).sum w +
+    (phaseFactors (2*e+9) 3).sum w +
+    (phaseFactors (2*e+15) 1).sum v ≤
+      14*{μ : YoungDiagram | subdiagramCount μ = 2^e ∧ durfeeRank μ = 3}.ncard := by
   let A := phaseFactors (2*e+5) 3
   let B := phaseFactors (2*e+9) 3
   let C := phaseFactors (2*e+15) 1
@@ -35778,25 +35922,53 @@ theorem dyadic_three_shift_rank_bound (e : ℕ) :
     rcases Finset.mem_union.mp hab with ha|hb
     · obtain ⟨t,_,he⟩ := Finset.mem_image.mp ha; exact two_six_bottom_ne _ _ he
     · obtain ⟨t,_,he⟩ := Finset.mem_image.mp hb; exact two_six_bottom_ne _ _ he
-  have hcount := rank_three_of_bottom_layers (2^e) (A.image f ∪ B.image g ∪ C.image h)
-  rw [Finset.card_union_of_disjoint hd',Finset.card_union_of_disjoint hd,
-    Finset.card_image_of_injOn (phase_bottom_inj (by omega : (2*e+5)%2=1) (by decide : 1≤5)
-      (by decide : 0<2) (a := 3)),
-    Finset.card_image_of_injOn (phase_bottom_inj (by omega : (2*e+9)%2=1) (by decide : 3≤5)
-      (by decide : 0<2) (a := 3)),
-    Finset.card_image_of_injOn (phase_bottom_inj (by omega : (2*e+15)%2=1) (by decide : 5≤5)
-      (by decide : 0<6) (a := 1))] at hcount
-  apply hcount
-  intro c hmem
-  rcases Finset.mem_union.mp hmem with hab|hc
-  · rcases Finset.mem_union.mp hab with ha|hb
-    · obtain ⟨r,hr,rfl⟩ := Finset.mem_image.mp ha
-      exact phase_plus (Or.inl ⟨rfl,rfl⟩) rfl hr
-    · obtain ⟨r,hr,rfl⟩ := Finset.mem_image.mp hb
-      exact phase_plus (Or.inr ⟨rfl,rfl⟩) rfl hr
-  · obtain ⟨r,hr,rfl⟩ := Finset.mem_image.mp hc
-    exact phase_minus hr
+  have hA (r : ℕ) (hr : r ∈ A) := phase_plus (b := 1) (d := 2)
+    (Or.inl ⟨rfl,rfl⟩) rfl hr
+  have hB (r : ℕ) (hr : r ∈ B) := phase_plus (b := 3) (d := 3)
+    (Or.inr ⟨rfl,rfl⟩) rfl hr
+  have hC (r : ℕ) (hr : r ∈ C) := phase_minus hr
+  have hlarge (c : ℕ) (hmem : c ∈ A.image f ∪ B.image g ∪ C.image h) : 4 ≤ c := by
+    rcases Finset.mem_union.mp hmem with hab|hc
+    · rcases Finset.mem_union.mp hab with ha|hb
+      · obtain ⟨r,hr,rfl⟩ := Finset.mem_image.mp ha; exact (hA _ hr).1
+      · obtain ⟨r,hr,rfl⟩ := Finset.mem_image.mp hb; exact (hB _ hr).1
+    · obtain ⟨r,hr,rfl⟩ := Finset.mem_image.mp hc; exact (hC _ hr).1
+  have hcount := rank_three_layer_sum (2^e) _ hlarge
+  have hf : Set.InjOn f (A : Set ℕ) := phase_bottom_inj (by omega) (by decide) (by decide)
+  have hg : Set.InjOn g (B : Set ℕ) := phase_bottom_inj (by omega) (by decide) (by decide)
+  have hh : Set.InjOn h (C : Set ℕ) := phase_bottom_inj (by omega) (by decide) (by decide)
+  rw [Finset.sum_union hd',Finset.sum_union hd,
+    Finset.sum_image hf,Finset.sum_image hg,Finset.sum_image hh] at hcount
+  refine le_trans ?_ (Nat.mul_le_mul_left 14 hcount)
+  rw [← mul_assoc,show 14*2=28 by decide,mul_add,mul_add,Finset.mul_sum,Finset.mul_sum,
+    Finset.mul_sum]
+  exact Nat.add_le_add (Nat.add_le_add
+    (Finset.sum_le_sum fun r hr => (hw r).trans (hA r hr).2)
+    (Finset.sum_le_sum fun r hr => (hw r).trans (hB r hr).2))
+    (Finset.sum_le_sum fun r hr => (hv r).trans (hC r hr).2)
 
+/-- Each admissible exponent factor contributes a whole layer. The
+divisors of the corresponding power of two plus or minus one give
+additional witnesses, even if few exponent factors are available. -/
+theorem dyadic_rank_three_weighted_divisor_sum (e : ℕ) :
+    (∑ r ∈ phaseFactors (2*e+5) 3, plusLayerWeight r) +
+    (∑ r ∈ phaseFactors (2*e+9) 3, plusLayerWeight r) +
+    (∑ r ∈ phaseFactors (2*e+15) 1, minusLayerWeight r) ≤
+      14*{μ : YoungDiagram | subdiagramCount μ = 2^e ∧ durfeeRank μ = 3}.ncard := by
+  exact phase_sum_bound e plusLayerWeight minusLayerWeight (fun _ => le_rfl) (fun _ => le_rfl)
+
+/-- Three disjoint sources of three-row diagrams, together with their
+transposes. In the first two families the complementary factors must
+be 3 modulo 4, while in the last family they must be 1 modulo 4. -/
+theorem dyadic_three_shift_rank_bound (e : ℕ) :
+    2*((phaseFactors (2*e+5) 3).card + (phaseFactors (2*e+9) 3).card +
+      (phaseFactors (2*e+15) 1).card) ≤
+      {μ : YoungDiagram | subdiagramCount μ = 2^e ∧ durfeeRank μ = 3}.ncard := by
+  have h := phase_sum_bound e (fun _ => 28) (fun _ => 28)
+    (fun _ => by unfold plusLayerWeight; exact le_max_left _ _)
+    (fun _ => by unfold minusLayerWeight; exact le_max_left _ _)
+  simp only [Finset.sum_const,smul_eq_mul] at h
+  omega
 
 private theorem divisor_count_phase_bound {E a : ℕ} (ho : E%2=1) (ha : a < 4)
     (h : ∃ q ∈ E.divisors, q%4=a) :
