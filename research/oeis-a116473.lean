@@ -35629,4 +35629,251 @@ theorem rank_three_of_bottom_layers (n : ℕ) (C : Finset ℕ)
 
 end QuadraticBottomLayers
 
+section DyadicBottomLayers
+
+/-- Use a factor r of E with quotient in the specified class.
+The lower cutoffs leave room for the top and middle rows. -/
+def phaseFactors (E a : ℕ) : Finset ℕ :=
+  E.divisors.filter fun r => 11 ≤ r ∧ 7 ≤ E/r ∧ E/r%4=a
+
+private theorem pow_two_mod_three_of_odd {r : ℕ} (hr : Odd r) : (2:ℕ)^r % 3 = 2 := by
+  obtain ⟨j,rfl⟩ := hr
+  rw [pow_succ,pow_mul]
+  have h : (2:ℕ)^2 ≡ 1 [MOD 3] := by decide
+  exact ((h.pow j).mul_right 2).trans (by rw [one_pow,one_mul])
+
+private theorem phase_factor_parameters {e s b d r a : ℕ} (hb : b ≤ 5)
+    (hs : s = b+2*d) (hd : d ≤ 5) (ho : Odd b)
+    (h : r ∈ phaseFactors (2*e+s) a) :
+    ∃ j k : ℕ, r=2*j+b ∧ 3 ≤ j ∧ 3 ≤ k ∧ (2*k+1)%4=a ∧
+      d+(e-j)=r*k ∧ j ≤ e ∧ Odd r := by
+  obtain ⟨h,h₁,h₂,h₃⟩ := Finset.mem_filter.mp h
+  let q := (2*e+s)/r
+  have he : r*q = 2*e+s := Nat.mul_div_cancel' (Nat.dvd_of_mem_divisors h)
+  have hodd : Odd (r*q) := by rw [he,hs]; obtain ⟨x,hx⟩ := ho; exact ⟨e+x+d,by omega⟩
+  obtain ⟨hr,hq⟩ := Nat.odd_mul.mp hodd
+  obtain ⟨k,hk⟩ := hq
+  let j := (r-b)/2
+  have hj : r=2*j+b := by
+    obtain ⟨x,hx⟩ := hr
+    obtain ⟨y,hy⟩ := ho
+    unfold j
+    omega
+  change 7 ≤ q at h₂
+  change q%4=a at h₃
+  have hk' : 3 ≤ k := by omega
+  have h₄ := Nat.mul_le_mul h₁ hk'
+  rw [hk,mul_add,mul_one,mul_left_comm r 2] at he
+  exact ⟨j,k,hj,by omega,hk',by omega,by omega,by omega,hr⟩
+
+private theorem phase_power_bound {j k d e r : ℕ} (hd : d ≤ 5) (hk : 3 ≤ k)
+    (he : d+(e-j)=r*k) : ((2:ℕ)^r)^3 ≤ 32*2^(e-j) := by
+  rw [show 32=(2:ℕ)^5 by decide,← pow_add,← pow_mul]
+  exact Nat.pow_le_pow_right (by decide) ((Nat.mul_le_mul_left _ hk).trans (by omega))
+
+private theorem phase_plus {b d s e r : ℕ} (hbd : b=1 ∧ d=2 ∨ b=3 ∧ d=3)
+    (hs : s=b+2*d) (h : r ∈ phaseFactors (2*e+s) 3) :
+    4 ≤ 2*2^((r-b)/2)-1 ∧ (threeRowLayer (2^e) (2*2^((r-b)/2)-1)).Nonempty := by
+  obtain ⟨j,k,hj,h₁,h₂,h₃,h₄,h₅,h₆⟩ :=
+    phase_factor_parameters (b := b) (by omega) hs (by omega)
+      (by rcases hbd with h|h <;> rw [h.1] <;> decide) h
+  have hkj : Odd k := ⟨k/2,by omega⟩
+  have hu : 8 ≤ (2:ℕ)^j := (by decide : 8 ≤ (2:ℕ)^3).trans (Nat.pow_le_pow_right (by decide) h₁)
+  have hdvd : 2^r+1 ∣ (2:ℕ)^d*2^(e-j)+1 := by
+    rw [← pow_add,h₄,pow_mul]
+    simpa only [one_pow] using (Odd.nat_add_dvd_pow_add_pow (2^r:ℕ) 1 hkj)
+  have hpow : (2:ℕ)^r = 2^b*(2^j)^2 := by rw [← pow_mul,← pow_add,mul_comm j 2,add_comm b,hj]
+  rw [show (r-b)/2=j by omega]
+  refine ⟨by omega,quadratic_plus_layer hu (by rw [← pow_add,Nat.add_sub_of_le h₅])
+    (X := 2^r) (Nat.dvd_of_mod_eq_zero (by rw [Nat.add_mod,pow_two_mod_three_of_odd h₆]))
+    (phase_power_bound (by omega) h₂ h₄) ?_⟩
+  rcases hbd with ⟨rfl,rfl⟩|⟨rfl,rfl⟩
+  · exact Or.inl ⟨hpow,hdvd⟩
+  · exact Or.inr ⟨hpow,hdvd⟩
+
+private theorem phase_minus {e r : ℕ} (h : r ∈ phaseFactors (2*e+15) 1) :
+    4 ≤ 6*2^((r-5)/2)-1 ∧ (threeRowLayer (2^e) (6*2^((r-5)/2)-1)).Nonempty := by
+  obtain ⟨j,k,hj,h₁,h₂,h₃,h₄,h₅,_⟩ :=
+    phase_factor_parameters (b := 5) (d := 5) le_rfl rfl le_rfl (by decide) h
+  have hu := Nat.two_pow_pos j
+  have hz : (2:ℕ)^(e-j)%3=2 := pow_two_mod_three_of_odd (by
+    rw [Nat.odd_iff]
+    have hk : k%2=0 := by omega
+    have hm : r*k%2=0 := by rw [Nat.mul_mod,hk,mul_zero]; decide
+    omega)
+  have hpow : 32*((2:ℕ)^j)^2=2^r := by
+    rw [show 32=(2:ℕ)^5 by decide,← pow_mul,← pow_add,mul_comm j 2,add_comm 5,hj]
+  rw [show (r-5)/2=j by omega]
+  refine ⟨by omega,quadratic_minus_layer hu (by rw [← pow_add,Nat.add_sub_of_le h₅]) hz
+    (by rw [hpow]; exact phase_power_bound le_rfl h₂ h₄) ?_⟩
+  rw [hpow,show 32=(2:ℕ)^5 by decide,← pow_add,h₄]
+  exact Nat.pow_sub_one_dvd_pow_sub_one 2 (dvd_mul_right _ _)
+
+private theorem phase_factor_mod_four {E a r : ℕ} (h : r ∈ phaseFactors E a) :
+    r*a%4=E%4 := by
+  obtain ⟨h,_,_,he⟩ := Finset.mem_filter.mp h
+  have hu := congrArg (fun x : ℕ => x%4) (Nat.mul_div_cancel' (Nat.dvd_of_mem_divisors h))
+  change r*(E/r)%4=E%4 at hu
+  have ha : a%4=a := by rw [← he,Nat.mod_mod]
+  rw [Nat.mul_mod,he] at hu
+  rwa [Nat.mul_mod,ha]
+
+private theorem phase_factor_mod_two {E a r : ℕ} (h : r ∈ phaseFactors E a)
+    (he : E%2=1) : r%2=1 := by
+  have hd := Nat.dvd_of_mem_divisors (Finset.mem_filter.mp h).1
+  exact Nat.odd_iff.mp ((Nat.odd_iff.mpr he).of_dvd_nat hd)
+
+private theorem phase_bottom_inj {E a b c : ℕ} (he : E%2=1) (hb : b ≤ 5)
+    (hc : 0 < c) :
+    Set.InjOn (fun r => c*2^((r-b)/2)-1) (phaseFactors E a : Set ℕ) := by
+  intro r hr t ht h
+  have hr' := phase_factor_mod_two hr he
+  have ht' := phase_factor_mod_two ht he
+  have hr₁ := (Finset.mem_filter.mp hr).2.1
+  have ht₁ := (Finset.mem_filter.mp ht).2.1
+  have hl := Nat.mul_pos hc (Nat.two_pow_pos ((r-b)/2))
+  have hu := Nat.mul_pos hc (Nat.two_pow_pos ((t-b)/2))
+  have heq := Nat.pow_right_injective (by decide : 1 < (2:ℕ))
+    (Nat.eq_of_mul_eq_mul_left hc (show c*2^((r-b)/2)=c*2^((t-b)/2) by dsimp at h; omega))
+  omega
+
+private theorem two_six_bottom_ne (j k : ℕ) : 2*2^j-1 ≠ 6*2^k-1 := by
+  intro h
+  have ht := Nat.two_pow_pos j
+  have hu := Nat.two_pow_pos k
+  have hd : 3 ∣ (2:ℕ)^j := ⟨2^k,by omega⟩
+  exact (by decide : ¬3 ∣ (2:ℕ)) (Nat.prime_three.dvd_of_dvd_pow hd)
+
+/-- Three disjoint sources of three-row diagrams, together with their
+transposes. In the first two families the complementary factors must
+be 3 modulo 4, while in the last family they must be 1 modulo 4. -/
+theorem dyadic_three_shift_rank_bound (e : ℕ) :
+    2*((phaseFactors (2*e+5) 3).card + (phaseFactors (2*e+9) 3).card +
+      (phaseFactors (2*e+15) 1).card) ≤
+      {μ : YoungDiagram | subdiagramCount μ = 2^e ∧ durfeeRank μ = 3}.ncard := by
+  let A := phaseFactors (2*e+5) 3
+  let B := phaseFactors (2*e+9) 3
+  let C := phaseFactors (2*e+15) 1
+  let f (r : ℕ) := 2*2^((r-1)/2)-1
+  let g (r : ℕ) := 2*2^((r-3)/2)-1
+  let h (r : ℕ) := 6*2^((r-5)/2)-1
+  have hd : Disjoint (A.image f) (B.image g) := by
+    refine Finset.disjoint_left.mpr ?_
+    intro c h₁ h₂
+    obtain ⟨r,hr,rfl⟩ := Finset.mem_image.mp h₁
+    obtain ⟨t,ht,he⟩ := Finset.mem_image.mp h₂
+    have hr' := phase_factor_mod_four hr
+    have ht' := phase_factor_mod_four ht
+    have hl := Nat.two_pow_pos ((r-1)/2)
+    have hu := Nat.two_pow_pos ((t-3)/2)
+    have h₃ := (Finset.mem_filter.mp hr).2.1
+    have h₄ := (Finset.mem_filter.mp ht).2.1
+    have hf := Nat.pow_right_injective (by decide : 1 < (2:ℕ))
+      (show (2:ℕ)^((r-1)/2)=2^((t-3)/2) by dsimp [f,g] at he; omega)
+    omega
+  have hd' : Disjoint (A.image f ∪ B.image g) (C.image h) := by
+    refine Finset.disjoint_left.mpr ?_
+    intro c hab hc
+    obtain ⟨r,hr,rfl⟩ := Finset.mem_image.mp hc
+    rcases Finset.mem_union.mp hab with ha|hb
+    · obtain ⟨t,_,he⟩ := Finset.mem_image.mp ha; exact two_six_bottom_ne _ _ he
+    · obtain ⟨t,_,he⟩ := Finset.mem_image.mp hb; exact two_six_bottom_ne _ _ he
+  have hcount := rank_three_of_bottom_layers (2^e) (A.image f ∪ B.image g ∪ C.image h)
+  rw [Finset.card_union_of_disjoint hd',Finset.card_union_of_disjoint hd,
+    Finset.card_image_of_injOn (phase_bottom_inj (by omega : (2*e+5)%2=1) (by decide : 1≤5)
+      (by decide : 0<2) (a := 3)),
+    Finset.card_image_of_injOn (phase_bottom_inj (by omega : (2*e+9)%2=1) (by decide : 3≤5)
+      (by decide : 0<2) (a := 3)),
+    Finset.card_image_of_injOn (phase_bottom_inj (by omega : (2*e+15)%2=1) (by decide : 5≤5)
+      (by decide : 0<6) (a := 1))] at hcount
+  apply hcount
+  intro c hmem
+  rcases Finset.mem_union.mp hmem with hab|hc
+  · rcases Finset.mem_union.mp hab with ha|hb
+    · obtain ⟨r,hr,rfl⟩ := Finset.mem_image.mp ha
+      exact phase_plus (Or.inl ⟨rfl,rfl⟩) rfl hr
+    · obtain ⟨r,hr,rfl⟩ := Finset.mem_image.mp hb
+      exact phase_plus (Or.inr ⟨rfl,rfl⟩) rfl hr
+  · obtain ⟨r,hr,rfl⟩ := Finset.mem_image.mp hc
+    exact phase_minus hr
+
+
+private theorem divisor_count_phase_bound {E a : ℕ} (ho : E%2=1) (ha : a < 4)
+    (h : ∃ q ∈ E.divisors, q%4=a) :
+    E.divisors.card ≤ 3*((phaseFactors E a).card+18) := by
+  let g (r : ℕ) := E/r
+  have hc : E.Coprime 4 := (Nat.coprime_two_right.mpr (Nat.odd_iff.mpr ho)).pow_right 2
+  have hr : (a:ZMod 4) ∈ divisorResidues 4 E := by
+    obtain ⟨q,hq,he⟩ := h
+    exact Finset.mem_image.mpr ⟨q,hq,(ZMod.natCast_eq_natCast_iff _ _ _).mpr
+      (show q%4=a%4 by rw [he,Nat.mod_eq_of_lt ha])⟩
+  have hsub : divisorsInResidue 4 E a ⊆ (phaseFactors E a).image g ∪
+      (Finset.range 7 ∪ (Finset.range 11).image g) := by
+    intro q hq
+    obtain ⟨hq,ha'⟩ := Finset.mem_filter.mp hq
+    by_cases hq' : q < 7
+    · exact Finset.mem_union_right _ (Finset.mem_union_left _ (Finset.mem_range.mpr hq'))
+    have hd := Nat.mul_div_cancel' (Nat.dvd_of_mem_divisors hq)
+    have hl : 0 < E/q := Nat.pos_of_mul_pos_left (a := q) (by rw [hd]; omega)
+    have hg : E/(E/q)=q := Nat.div_eq_of_eq_mul_right hl (hd.symm.trans (mul_comm _ _))
+    by_cases h' : E/q < 11
+    · exact Finset.mem_union_right _ (Finset.mem_union_right _
+        (Finset.mem_image.mpr ⟨_,Finset.mem_range.mpr h',hg⟩))
+    have hh : q%4 = a%4 := (ZMod.natCast_eq_natCast_iff _ _ _).mp ha'
+    have hv : E/q ∈ E.divisors :=
+      Nat.mem_divisors.mpr ⟨⟨q,hd.symm.trans (mul_comm _ _)⟩,by omega⟩
+    refine Finset.mem_union_left _ (Finset.mem_image.mpr ⟨E/q,?_,hg⟩)
+    exact Finset.mem_filter.mpr ⟨hv,by omega,by omega,by omega⟩
+  have hcnt := (Finset.card_le_card hsub).trans ((Finset.card_union_le _ _).trans
+    (Nat.add_le_add Finset.card_image_le ((Finset.card_union_le _ _).trans
+      (Nat.add_le_add le_rfl Finset.card_image_le))))
+  rw [Finset.card_range,Finset.card_range] at hcnt
+  have hmass := card_divisors_le_totient_mul_class (by decide : 0 < 4) hc _ hr
+  rw [show (4:ℕ).totient = 2 by decide,show 2-1=1 by decide,pow_one] at hmass
+  exact hmass.trans (Nat.mul_le_mul_left _ hcnt)
+
+/-- Every odd number has a divisor congruent to 1 modulo 4. This
+gives an unconditional bound using the third family alone. -/
+theorem dyadic_fifteen_divisor_bound (e : ℕ) :
+    2*(2*e+15).divisors.card ≤
+      3*{μ : YoungDiagram | subdiagramCount μ = 2^e ∧ durfeeRank μ = 3}.ncard + 108 := by
+  have hd := divisor_count_phase_bound (by omega : (2*e+15)%2=1) (by decide : 1 < 4)
+    ⟨1,Nat.mem_divisors.mpr ⟨one_dvd _,by omega⟩,by decide⟩
+  have h := dyadic_three_shift_rank_bound e
+  omega
+
+
+/-- When e is odd, both other shifted numbers are themselves 3
+modulo 4, so all three divisor counts can be used at once. -/
+theorem dyadic_odd_three_divisor_bound (e : ℕ) (he : Odd e) :
+    2*((2*e+5).divisors.card+(2*e+9).divisors.card+(2*e+15).divisors.card) ≤
+      3*{μ : YoungDiagram | subdiagramCount μ = 2^e ∧ durfeeRank μ = 3}.ncard + 324 := by
+  have hh := Nat.odd_iff.mp he
+  have h₁ := divisor_count_phase_bound (by omega : (2*e+5)%2=1) (by decide : 3 < 4)
+    ⟨_,Nat.mem_divisors.mpr ⟨dvd_refl _,by omega⟩,by omega⟩
+  have h₂ := divisor_count_phase_bound (by omega : (2*e+9)%2=1) (by decide : 3 < 4)
+    ⟨_,Nat.mem_divisors.mpr ⟨dvd_refl _,by omega⟩,by omega⟩
+  have h₃ := divisor_count_phase_bound (by omega : (2*e+15)%2=1) (by decide : 1 < 4)
+    ⟨1,Nat.mem_divisors.mpr ⟨one_dvd _,by omega⟩,by decide⟩
+  have h := dyadic_three_shift_rank_bound e
+  omega
+
+open Filter in
+/-- The exponent can approach -15/2 on any unbounded collection of
+moduli. No convergence of its other components is required. -/
+theorem tendsto_rank_three_of_dyadic_fifteen
+    {ι : Type*} {l : Filter ι} {e : ι → ℕ}
+    (h : ∀ B : ℕ, ∃ m : ℕ, B < m ∧ ∀ᶠ i in l, m ∣ 2*e i+15) :
+    Tendsto (fun i => {μ : YoungDiagram |
+      subdiagramCount μ = 2^(e i) ∧ durfeeRank μ = 3}.ncard) l atTop := by
+  have hd := tendsto_divisor_card_of_unbounded_eventual_dvd
+    (f := fun i => 2*e i+15) (Eventually.of_forall fun _ => by omega) h
+  refine tendsto_atTop.mpr fun K => ?_
+  filter_upwards [tendsto_atTop.mp hd (2*K+54)] with i hi
+  have := dyadic_fifteen_divisor_bound (e i)
+  omega
+
+
+end DyadicBottomLayers
+
 end A116473FirstRow
