@@ -36677,4 +36677,250 @@ theorem bottom_cubic_divisor_block (a : ℤ) {b p P : ℕ} (hb : 0 < b)
 
 end PowerValueDivisors
 
+section LargeThreeRowLayers
+
+private theorem layer_divisor_block {u n W V : ℕ} (hu : 3 ≤ u)
+    (h3 : ¬ 3 ∣ u) (hw : 0 < W) (hv : 2*u < V) (hc : (W*V).Coprime (3*u))
+    (hn : u ∣ n) (hs : u*((W*V)^2+u^2) ≤ n)
+    (hd : ((W*V:ℕ):ℤ) ∣ 12*(n:ℤ)-(4*(u:ℤ)^3-u)) :
+    W.divisors.card ≤ (threeRowLayer n (2*u-1)).ncard := by
+  obtain ⟨z,hz⟩ := hn
+  rw [hz] at hs
+  have hz' := Nat.le_of_mul_le_mul_left hs (by omega : 0 < u)
+  have hu3 : 3 ∣ 12*z+1-4*u^2 := by
+    rw [Nat.dvd_iff_mod_eq_zero] at h3 ⊢
+    have h' : u^2%3=1 := by
+      rw [sq,Nat.mul_mod]
+      have := Nat.mod_lt u (by decide : 0 < 3)
+      interval_cases u%3 <;> first | decide | omega
+    omega
+  obtain ⟨M,hM⟩ := hu3
+  have he : 24*n=(2*u-1+1)*(3*M+(2*u-1)*(2*u-1+2)) := by
+    have hsq' : (2*u-1)*(2*u-1+2)+1 = 4*u^2 := by
+      rw [show 2*u-1+2=2*u+1 by omega,mul_comm,← Nat.sq_sub_sq (2*u) 1,
+        one_pow,Nat.sub_add_cancel (by nlinarith)]; ring
+    rw [show 2*u-1+1=2*u by omega,show 3*M+(2*u-1)*(2*u-1+2)=12*z by omega,hz]
+    ring
+  have hd' : W*V ∣ M := by
+    apply hc.dvd_of_dvd_mul_left
+    apply Int.natCast_dvd_natCast.mp
+    have ht : (12:ℤ)*z+1=4*(u:ℤ)^2+3*(M:ℤ) := by
+      exact_mod_cast (show 12*z+1=4*u^2+3*M by omega)
+    rw [hz,Nat.cast_mul] at hd
+    rw [show ((3*u*M:ℕ):ℤ) = 12*((u:ℤ)*z)-(4*(u:ℤ)^3-u) by
+      push_cast; linear_combination -(u:ℤ)*ht]
+    exact hd
+  have hsq : (W*V)^2 < M := by omega
+  rw [ncard_threeRowLayer_of_odd (by omega) (by omega : M%4=3) he]
+  have hinj : Function.Injective (fun d : ℕ => d*V) :=
+    fun _ _ h => Nat.eq_of_mul_eq_mul_right (by omega : 0 < V) h
+  rw [← Finset.card_image_of_injective _ hinj]
+  apply Finset.card_le_card
+  intro x hx
+  obtain ⟨d,hdv,rfl⟩ := Finset.mem_image.mp hx
+  have h₁ := Nat.dvd_of_mem_divisors hdv
+  have h₂ := (Nat.mul_dvd_mul_right h₁ V).trans hd'
+  have h₃ := (Nat.pow_le_pow_left (Nat.mul_le_mul_right V (Nat.le_of_dvd hw h₁)) 2).trans_lt hsq
+  have h₄ := Nat.le_mul_of_pos_left V (Nat.pos_of_mem_divisors hdv)
+  refine Finset.mem_filter.mpr ⟨Nat.mem_divisors.mpr ⟨h₂,by omega⟩,by omega,?_⟩
+  apply (Nat.mul_lt_mul_left (by omega : 0 < d*V)).mp
+  rw [Nat.mul_div_cancel' h₂,← sq]
+  exact h₃
+
+/-- Given a rational and a prime other than three, construct a progression
+on which one chosen long third row already contributes at least 2^K
+diagrams. The auxiliary modulus can avoid any fixed set of primes. -/
+theorem large_layer_progression (a : ℤ) {b p P : ℕ} (hb : 0 < b)
+    (hp : p.Prime) (hp3 : p ≠ 3) (hP : 0 < P) (B K : ℕ) :
+    ∃ j > B, ∃ m : ℕ, 3 ≤ p^j ∧ 0 < m ∧ m.Coprime (3*p*b*P) ∧
+      (m:ℤ) ∣ (b:ℤ)*(4*((p^j:ℕ):ℤ)^3-((p^j:ℕ):ℤ))-12*a ∧
+      ∀ n : ℕ, p^j ∣ n → (b:ℤ)*n ≡ a [ZMOD (m:ℤ)] →
+        p^j*(m^2+(p^j)^2) ≤ n →
+        2^K ≤ (threeRowLayer n (2*p^j-1)).ncard := by
+  have hp' := hp.pos
+  obtain ⟨j,hj,W,V,hw,hk,hv,hc,hd⟩ :=
+    bottom_cubic_divisor_block a hb hp (by positivity : 0 < 3*p*b*P) (B+2) K
+  have hu : 3 ≤ p^j := by have := Nat.lt_pow_self hp.one_lt (n := j); omega
+  refine ⟨j,by omega,W*V,hu,Nat.mul_pos hw (by omega),hc,hd,?_⟩
+  intro n hn hm hs
+  have h3 : ¬ 3 ∣ p^j := fun h =>
+    hp3 ((Nat.prime_dvd_prime_iff_eq Nat.prime_three hp).mp (Nat.prime_three.dvd_of_dvd_pow h)).symm
+  obtain ⟨h₁,hb'⟩ := Nat.coprime_mul_iff_right.mp (Nat.coprime_mul_iff_right.mp hc).1
+  obtain ⟨h₂,h₃⟩ := Nat.coprime_mul_iff_right.mp h₁
+  refine hk.trans (layer_divisor_block hu h3 hw hv (h₂.mul_right (h₃.pow_right j)) hn hs ?_)
+  have hmod := Int.modEq_iff_dvd.mp hm.symm
+  have h₄ := dvd_sub (dvd_mul_of_dvd_right hmod (12:ℤ)) hd
+  rw [show 12*((b:ℤ)*n-a) - ((b:ℤ)*(4*((p^j:ℕ):ℤ)^3-((p^j:ℕ):ℤ))-12*a) =
+    b*(12*(n:ℤ)-(4*((p^j:ℕ):ℤ)^3-((p^j:ℕ):ℤ))) by ring] at h₄
+  rw [Int.natCast_dvd,Int.natAbs_mul,Int.natAbs_natCast] at h₄
+  exact Int.natCast_dvd.mpr (hb'.dvd_of_dvd_mul_left h₄)
+
+open Filter in
+/-- Only moduli dividing a value of the cubic need be tested. -/
+theorem eventually_large_layer_at_cubic_residues
+    {ι : Type*} {l : Filter ι} {f : ι → ℕ} {p P b : ℕ} (a : ℤ)
+    (hp : p.Prime) (hp3 : p ≠ 3) (hP : 0 < P) (hb : 0 < b)
+    (hf : Tendsto f l atTop) (hd : ∀ j : ℕ, ∀ᶠ i in l, p^j ∣ f i)
+    (hr : ∀ j m : ℕ, 0 < m → m.Coprime (3*p*b*P) →
+      (m:ℤ) ∣ (b:ℤ)*(4*((p^j:ℕ):ℤ)^3-((p^j:ℕ):ℤ))-12*a →
+      ∀ᶠ i in l, (b:ℤ)*f i ≡ a [ZMOD (m:ℤ)]) (B K : ℕ) :
+    ∃ j > B, 3 ≤ p^j ∧ ∀ᶠ i in l, 2^K ≤ (threeRowLayer (f i) (2*p^j-1)).ncard := by
+  obtain ⟨j,hj,m,hu,hm,hc,hval,h⟩ := large_layer_progression a hb hp hp3 hP B K
+  refine ⟨j,hj,hu,?_⟩
+  filter_upwards [hd j,hr j m hm hc hval,
+    tendsto_atTop.mp hf (p^j*(m^2+(p^j)^2))] with i hi he hs
+  exact h _ hi he hs
+
+end LargeThreeRowLayers
+section NinthRoots
+
+private theorem ninth_root_mod_nine {q : ℕ} (hq : q.Prime)
+    (hq2 : q ≠ 2) (hq3 : q ≠ 3)
+    (y : ZMod q) (hy : y^3-3*y+1=0) :
+    q%9 = 1 ∨ q%9 = 8 := by
+  let : Fact q.Prime := ⟨hq⟩
+  let L := AlgebraicClosure (ZMod q)
+  let ι : ZMod q →+* L := algebraMap _ _
+  let t := ι y
+  have ht : t^3-3*t+1=0 := by simpa only [t,map_add,map_sub,map_pow,map_mul,map_zero,map_one,map_ofNat] using congrArg ι hy
+  have htp : t^q = t := by rw [show t=ι y from rfl,← map_pow,ZMod.pow_card]
+  have h₂ : (2:L) ≠ 0 := by
+    have : (2:ZMod q) ≠ 0 := by
+      exact fun h => hq2 ((Nat.prime_dvd_prime_iff_eq hq Nat.prime_two).mp
+        ((ZMod.natCast_eq_zero_iff _ _).mp (by simpa using h)))
+    simpa only [map_ofNat] using ((map_ne_zero_iff ι ι.injective).mpr this)
+  have h₃ : (3:L) ≠ 0 := by
+    have : (3:ZMod q) ≠ 0 := by
+      exact fun h => hq3 ((Nat.prime_dvd_prime_iff_eq hq Nat.prime_three).mp
+        ((ZMod.natCast_eq_zero_iff _ _).mp (by simpa using h)))
+    simpa only [map_ofNat] using ((map_ne_zero_iff ι ι.injective).mpr this)
+  obtain ⟨d,hd⟩ := IsAlgClosed.exists_pow_nat_eq (t^2-4) (by decide : 0 < 2)
+  let z := (t+d)/2
+  have hz : z^2+1=t*z := by
+    have he : 2*z-t=d := by
+      unfold z
+      rw [mul_div_cancel₀ _ h₂]
+      ring
+    rw [← he] at hd
+    apply mul_left_cancel₀ (pow_ne_zero 2 h₂)
+    linear_combination hd
+  have hn : z ≠ 0 := by intro h; simp [h] at hz
+  have h6 : z^6+z^3+1=0 := by
+    calc
+      _ = (z^2+1)^3-3*(z^2+1)*z^2+z^3 := by ring
+      _ = 0 := by rw [hz]; linear_combination z^3*ht
+  have h9 : z^9=1 := by linear_combination (z^3-1)*h6
+  have hn3 : z^3≠1 := by
+    intro h
+    rw [show z^6=(z^3)^2 by ring,h] at h6
+    exact h₃ (by linear_combination h6)
+  have ho : orderOf z=9 := by
+    let : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
+    exact orderOf_eq_prime_pow (p := 3) (n := 1) hn3 h9
+  have hqz : (z^q)^2+1=t*z^q := by
+    have h := congrArg (·^q) hz
+    rw [add_pow_char,one_pow,mul_pow,htp,← pow_mul,mul_comm 2, pow_mul] at h
+    exact h
+  have hpair : (z^q-z)*(z^q*z-1)=0 := by
+    linear_combination z*hqz - z^q*hz
+  rcases mul_eq_zero.mp hpair with h|h
+  · have hv : z^(q-1)=1 := by
+      apply mul_right_cancel₀ hn
+      rw [one_mul,← pow_succ,Nat.sub_add_cancel hq.pos]
+      exact sub_eq_zero.mp h
+    have := orderOf_dvd_iff_pow_eq_one.mpr hv
+    rw [ho] at this
+    left
+    have := hq.pos
+    omega
+  · have hv : z^(q+1)=1 := by rw [pow_succ]; exact sub_eq_zero.mp h
+    have := orderOf_dvd_iff_pow_eq_one.mpr hv
+    rw [ho] at this
+    right
+    omega
+
+/-- The cubic for the rational 1/72 has its prime divisors in only
+two of the six reduced residue classes modulo 9. -/
+theorem bottom_cubic_prime_mod_nine {q u : ℕ} (hq : q.Prime)
+    (hq2 : q ≠ 2) (hq3 : q ≠ 3)
+    (hd : (q:ℤ) ∣ 72*(4*(u:ℤ)^3-u)-12) : q%9 = 1 ∨ q%9 = 8 := by
+  let : Fact q.Prime := ⟨hq⟩
+  have h₂ : (2:ZMod q) ≠ 0 := fun h => hq2 ((Nat.prime_dvd_prime_iff_eq hq Nat.prime_two).mp
+    ((ZMod.natCast_eq_zero_iff _ _).mp (by simpa using h)))
+  have h₃ : (3:ZMod q) ≠ 0 := fun h => hq3 ((Nat.prime_dvd_prime_iff_eq hq Nat.prime_three).mp
+    ((ZMod.natCast_eq_zero_iff _ _).mp (by simpa using h)))
+  have h₁₂ : (12:ZMod q) ≠ 0 := by
+    rw [show (12:ZMod q) = 2^2*3 by ring]
+    exact mul_ne_zero (pow_ne_zero _ h₂) h₃
+  have h := (ZMod.intCast_zmod_eq_zero_iff_dvd _ _).mpr hd
+  push_cast at h
+  let x := 2*(u:ZMod q)
+  have hx : 3*x^3-3*x-1=0 := by
+    apply mul_left_cancel₀ h₁₂
+    unfold x
+    linear_combination h
+  have hn : x ≠ 0 := by intro he; simp [he] at hx
+  let y := -(x+1)/x
+  have he : x*y = -(x+1) := by unfold y; rw [mul_div_cancel₀ _ hn]
+  apply ninth_root_mod_nine hq hq2 hq3 y
+  apply mul_left_cancel₀ (pow_ne_zero 3 hn)
+  calc
+    _ = (x*y)^3-3*x^2*(x*y)+x^3 := by ring
+    _ = _ := by rw [he]; linear_combination hx
+
+open Filter in
+/-- The only components used, besides divisibility by powers of p,
+are primes 1 or 8 modulo 9, and any finite collection may be omitted. -/
+theorem large_three_row_layers_mod_nine
+    {ι : Type*} {l : Filter ι} {f : ι → ℕ} {p P : ℕ}
+    (hp : p.Prime) (hp3 : p ≠ 3) (hP : 0 < P)
+    (hf : Tendsto f l atTop) (hd : ∀ j : ℕ, ∀ᶠ i in l, p^j ∣ f i)
+    (hr : ∀ q : ℕ, q.Prime → q ≠ p → ¬ q ∣ P → q%9 = 1 ∨ q%9 = 8 →
+      ∀ k : ℕ, ∀ᶠ i in l, 72*f i ≡ 1 [MOD q^k]) (B K : ℕ) :
+    ∃ j > B, 3 ≤ p^j ∧ ∀ᶠ i in l, 2^K ≤ (threeRowLayer (f i) (2*p^j-1)).ncard := by
+  apply eventually_large_layer_at_cubic_residues 1 hp hp3 hP (by decide : 0 < 72) hf hd _ B K
+  intro j m hm hc he
+  have hq (q : ℕ) (hq : q ∈ m.primeFactors) :
+      ∀ᶠ i in l, 72*f i ≡ 1 [MOD q^(m.factorization q)] := by
+    obtain ⟨hq',hqm,_⟩ := Nat.mem_primeFactors.mp hq
+    have hcp := hc.coprime_dvd_left hqm
+    obtain ⟨h₁,h₂⟩ := Nat.coprime_mul_iff_right.mp hcp
+    obtain ⟨h₃,h₄⟩ := Nat.coprime_mul_iff_right.mp h₁
+    obtain ⟨h₅,h₆⟩ := Nat.coprime_mul_iff_right.mp h₃
+    have hn : q ≠ 2 := fun h => hq'.coprime_iff_not_dvd.mp h₄ (by rw [h]; decide)
+    have ht : q ≠ 3 := fun h => hq'.coprime_iff_not_dvd.mp h₅ (by rw [h])
+    have he' : (q:ℤ) ∣ 72*(4*((p^j:ℕ):ℤ)^3-((p^j:ℕ):ℤ))-12 := by
+      norm_num at he
+      exact (Int.natCast_dvd_natCast.mpr hqm).trans he
+    exact hr q hq' (fun h => hq'.coprime_iff_not_dvd.mp h₆ (by rw [h]))
+      (hq'.coprime_iff_not_dvd.mp h₂) (bottom_cubic_prime_mod_nine hq' hn ht he') _
+  filter_upwards [(eventually_all_finset m.primeFactors).mpr hq] with i hi
+  rw [Int.modEq_iff_dvd,Int.natCast_dvd,Nat.dvd_iff_prime_pow_dvd_dvd]
+  intro q k hprime hdq
+  by_cases hk : k = 0
+  · simp [hk]
+  have hm' : q ∣ m := (dvd_pow_self q hk).trans hdq
+  have h := hi q (Nat.mem_primeFactors.mpr ⟨hprime,hm',hm.ne'⟩)
+  have h' := h.of_dvd (Nat.pow_dvd_pow q ((hprime.pow_dvd_iff_le_factorization hm.ne').mp hdq))
+  have h'' := Int.modEq_iff_dvd.mp (Int.natCast_modEq_iff.mpr h')
+  exact Int.natCast_dvd.mp (by simpa using h'')
+
+open Filter in
+theorem tendsto_rank_three_mod_nine
+    {ι : Type*} {l : Filter ι} {f : ι → ℕ} {p P : ℕ}
+    (hp : p.Prime) (hp3 : p ≠ 3) (hP : 0 < P)
+    (hf : Tendsto f l atTop) (hd : ∀ j : ℕ, ∀ᶠ i in l, p^j ∣ f i)
+    (hr : ∀ q : ℕ, q.Prime → q ≠ p → ¬ q ∣ P → q%9 = 1 ∨ q%9 = 8 →
+      ∀ k : ℕ, ∀ᶠ i in l, 72*f i ≡ 1 [MOD q^k]) :
+    Tendsto (fun i => {μ : YoungDiagram |
+      subdiagramCount μ = f i ∧ durfeeRank μ = 3}.ncard) l atTop := by
+  refine tendsto_atTop.mpr fun K => ?_
+  obtain ⟨j,_,hu,h⟩ := large_three_row_layers_mod_nine hp hp3 hP hf hd hr 0 K
+  filter_upwards [h] with i hi
+  have hh := twice_three_row_layer_le_rank_three (n := f i) (by omega : 4 ≤ 2*p^j-1)
+  have := Nat.lt_two_pow_self (n := K)
+  omega
+
+end NinthRoots
+
 end A116473FirstRow
