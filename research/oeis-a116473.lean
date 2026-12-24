@@ -37385,4 +37385,238 @@ theorem tendsto_rank_three_of_linear_precision
 
 end PartialPrimeAgreement
 
+section OddRowCylinders
+
+/-- Parameter v is odd and starts at 2u+1. The last two row lengths
+are (v+2u-3)/2 and 2u-1. -/
+noncomputable def oddRowTail (u v : ℕ) : YoungDiagram :=
+  fromRows [(v+2*u-3)/2,2*u-1]
+
+private theorem oddRowTail_moments {u v : ℕ} (hu : 0 < u) (hv : 2*u < v) (ho : Odd v) :
+    subdiagramCount (oddRowTail u v) = u*v ∧
+    u ∣ 3*firstRowSum (oddRowTail u v) ∧
+    12*(firstRowSum (oddRowTail u v):ℤ) + (4*(u:ℤ)^3-u) =
+      3*(u:ℤ)*v*(v+4*(u:ℤ)-4) := by
+  let b := (v+2*u-3)/2
+  let c := 2*u-1
+  have hodd := Nat.odd_iff.mp ho
+  have he : (2:ℤ)*b=v+2*(u:ℤ)-3 := by unfold b; omega
+  have hc : (c:ℤ)=2*(u:ℤ)-1 := by unfold c; omega
+  have hcb : c ≤ b := by unfold c b; omega
+  obtain ⟨hq,hs⟩ := two_rows_moments_int b c hcb
+  change 6*(firstRowSum (oddRowTail u v):ℤ) = _ at hs
+  change 2*(subdiagramCount (oddRowTail u v):ℤ) = _ at hq
+  rw [hc] at hq hs
+  have hq' : (subdiagramCount (oddRowTail u v):ℤ) = u*(v:ℤ) := by
+    linarith only [hq,congrArg (fun x : ℤ => (u:ℤ)*x) he]
+  refine ⟨by exact_mod_cast hq',?_,?_⟩
+  · apply Int.natCast_dvd_natCast.mp
+    refine ⟨3*(b:ℤ)*(b+1)-(2*(u:ℤ)-1)*(2*(u:ℤ)-1-1),?_⟩
+    push_cast
+    linarith only [hs]
+  · linear_combination 2*hs + (3*(u:ℤ)*(2*b+v+2*u-1))*he
+
+/-- Exact full-period condition for an odd bottom row. Neither 3 ∤ u
+nor coprimality of u and v is needed. -/
+theorem tailMatches_oddRowTail_iff {u v : ℕ} (hu : 0 < u) (hv : 2*u < v) (ho : Odd v) (n : ℕ) :
+    tailMatches (oddRowTail u v) n ↔
+      u ∣ 3*n ∧ ((3*u*v:ℕ):ℤ) ∣ 12*(n:ℤ)-(4*(u:ℤ)^3-u) := by
+  obtain ⟨hq,hs,he⟩ := oddRowTail_moments hu hv ho
+  rw [tailMatches_iff_dvd_add_firstRowSum,hq]
+  let a := firstRowSum (oddRowTail u v)
+  have hdiv : ((3*u*v:ℕ):ℤ) ∣ 3*(u:ℤ)*v*(v+4*(u:ℤ)-4) := by
+    push_cast
+    exact dvd_mul_right _ _
+  have hiff : ((3*u*v:ℕ):ℤ) ∣ 12*(n:ℤ)-(4*(u:ℤ)^3-u) ↔ u*v ∣ 4*(n+a) := by
+    rw [← Nat.mul_dvd_mul_iff_left (by decide : 0 < 3),← mul_assoc 3 u v,
+      ← Int.natCast_dvd_natCast]
+    have hh : ((3*(4*(n+a)):ℕ):ℤ) =
+        12*(n:ℤ)-(4*(u:ℤ)^3-u)+3*(u:ℤ)*v*(v+4*(u:ℤ)-4) := by
+      unfold a
+      push_cast
+      linear_combination he
+    rw [hh]
+    exact (dvd_add_left hdiv).symm
+  rw [hiff]
+  constructor
+  · intro h
+    have hh := (dvd_mul_right u v).trans h
+    have h' : u ∣ 3*(n+a) := dvd_mul_of_dvd_right hh _
+    rw [mul_add] at h'
+    have hx := Nat.dvd_sub h' hs
+    change u ∣ 3*n+3*a-3*a at hx
+    rw [Nat.add_sub_cancel] at hx
+    exact ⟨hx,dvd_mul_of_dvd_right h _⟩
+  · rintro ⟨h,h'⟩
+    have h₃ : u ∣ 3*(n+a) := by rw [mul_add]; exact dvd_add h hs
+    have h₄ := (dvd_mul_right u v).trans h'
+    have hh : u ∣ n+a := by
+      have hd := Nat.dvd_sub h₄ h₃
+      rwa [show 4*(n+a)-3*(n+a)=n+a by omega] at hd
+    obtain ⟨d,hd⟩ := hh
+    change u*v ∣ n+a
+    rw [hd] at h' ⊢
+    rw [mul_left_comm] at h'
+    have hc : v.Coprime 4 := (Nat.coprime_two_right.mpr ho).pow_right 2
+    exact Nat.mul_dvd_mul_left u (hc.dvd_of_dvd_mul_left (Nat.dvd_of_mul_dvd_mul_left hu h'))
+
+private theorem profile_oddRowTail {u v : ℕ} (hu : 0 < u) (hv : 2*u < v) (ho : Odd v)
+    (h3 : ¬ 3 ∣ u) (hc : v.Coprime (3*u)) (R : ResidueProfile) (hR : R.value u = 0)
+    (hm : (v:ℤ) ∣ 12*(R.value v:ℤ)-(4*(u:ℤ)^3-u)) :
+    profileMatches R (oddRowTail u v) := by
+  let n := R.value (u*v)
+  have hp : 0 < v := by omega
+  have hpos := Nat.mul_pos hu hp
+  have hn : u ∣ n := Nat.dvd_of_mod_eq_zero
+    ((R.compatible hpos hu (dvd_mul_right _ _)).trans hR)
+  have he := Int.natCast_modEq_iff.mpr (profile_value_modEq_of_dvd R hpos hp (dvd_mul_left _ _))
+  have h₁ : (v:ℤ) ∣ 12*(n:ℤ)-(4*(u:ℤ)^3-u) := by
+    have hh := Int.modEq_iff_dvd.mp (he.symm.mul_left (12:ℤ))
+    have hd := dvd_add hh hm
+    rw [sub_add_sub_cancel] at hd
+    exact hd
+  have h₂ : ((3*u:ℕ):ℤ) ∣ 12*(n:ℤ)-(4*(u:ℤ)^3-u) := by
+    have hm : 3 ∣ 4*u^2-1 := by
+      rw [Nat.dvd_iff_mod_eq_zero] at h3 ⊢
+      have h' : u^2%3=1 := by
+        rw [sq,Nat.mul_mod]
+        have := Nat.mod_lt u (by decide : 0 < 3)
+        interval_cases u%3 <;> first | decide | omega
+      omega
+    obtain ⟨d,hd⟩ := hm
+    obtain ⟨k,hk⟩ := hn
+    have hp2 : 0 < u^2 := by positivity
+    have ht : 4*(u:ℤ)^2 = 3*(d:ℤ)+1 := by
+      exact_mod_cast (show 4*u^2=3*d+1 by omega)
+    refine ⟨4*(k:ℤ)-d,?_⟩
+    rw [hk]
+    push_cast
+    linear_combination -(u:ℤ)*ht
+  have h₃ : tailMatches (oddRowTail u v) n := by
+    rw [tailMatches_oddRowTail_iff hu hv ho]
+    exact ⟨dvd_mul_of_dvd_right hn _,Int.natCast_dvd.mpr
+      (hc.symm.mul_dvd_of_dvd_of_dvd (Int.natCast_dvd.mp h₂) (Int.natCast_dvd.mp h₁))⟩
+  unfold tailMatches Nat.ModEq at h₃
+  unfold profileMatches
+  rw [(oddRowTail_moments hu hv ho).1] at h₃ ⊢
+  exact h₃.trans (Nat.mod_eq_of_lt (R.value_lt _ hpos))
+
+/-- In a profile with only finitely many matches, every large u having
+zero residue bounds all congruence moduli of the indicated cubic. -/
+theorem bounded_cubic_moduli_of_finite_matches (R : ResidueProfile)
+    (h : {μ | profileMatches R μ}.Finite) :
+    ∃ B : ℕ, ∀ u > B, ¬ 3 ∣ u → R.value u = 0 →
+      ∀ v : ℕ, v.Coprime (6*u) → (v:ℤ) ∣ 12*(R.value v:ℤ)-(4*(u:ℤ)^3-u) →
+      v ≤ 2*u := by
+  obtain ⟨B,hB⟩ := (h.image subdiagramCount).bddAbove
+  refine ⟨B,?_⟩
+  intro u hu h3 hr v hc hd
+  by_contra! hv
+  have hu' : 0 < u := by omega
+  obtain ⟨h₁,h₂⟩ := Nat.coprime_mul_iff_right.mp hc
+  obtain ⟨h₃,h₄⟩ := Nat.coprime_mul_iff_right.mp (show v.Coprime (3*2) from h₁)
+  have ho := Nat.coprime_two_right.mp h₄
+  have he := profile_oddRowTail hu' hv ho h3 (h₃.mul_right h₂) R hr hd
+  have hh := hB (Set.mem_image_of_mem subdiagramCount
+    (show oddRowTail u v ∈ {μ | profileMatches R μ} from he))
+  rw [(oddRowTail_moments hu' hv ho).1] at hh
+  exact hu.not_ge ((Nat.le_mul_of_pos_right _ (by omega : 0 < v)).trans hh)
+
+open Filter in
+/-- Finite precision at the relevant primes gives actual full periods
+for a density-one set of dyadic bottom-row exponents. -/
+theorem dense_profile_matches_of_precision (R : ResidueProfile) {r : ℕ → ℕ}
+    (hs : Summable (ninthPrimes.indicator (fun q => 1/(Nat.log 2 (q^(r q+1)):ℝ))))
+    (hd : ∀ j : ℕ, R.value (2^j) = 0)
+    (hr : ∀ q ∈ ninthPrimes, 72*R.value (q^(r q)) ≡ 1 [MOD q^(r q)]) (N : ℕ) :
+    ∃ L : ℕ, ∀ J ≥ L, ∃ S : Finset ℕ, N*J ≤ (N+1)*S.card ∧
+      ∀ j ∈ S, 2 ≤ j ∧ j ≤ J ∧ ∃ v : ℕ, (2^j)^2 < v ∧ v ∣ ninthCubic j ∧
+        subdiagramCount (oddRowTail (2^j) v) = 2^j*v ∧ profileMatches R (oddRowTail (2^j) v) := by
+  let f (i : ℕ) := R.value i.factorial
+  have hf (m : ℕ) (hm : 0 < m) : ∀ᶠ i in atTop, f i ≡ R.value m [MOD m] := by
+    filter_upwards [eventually_ge_atTop m] with i hi
+    exact profile_value_modEq_of_dvd R (Nat.factorial_pos i) hm (Nat.dvd_factorial hm hi)
+  have hq (q : ℕ) (hq : q ∈ ninthPrimes) : ∀ᶠ i in atTop, 72*f i ≡ 1 [MOD q^(r q)] := by
+    filter_upwards [hf _ (pow_pos hq.1.pos (r q))] with i hi
+    exact (hi.mul_left 72).trans (hr q hq)
+  obtain ⟨L,hL⟩ := ninthCubic_density_of_precision _ _ hs N
+  refine ⟨L,fun J hJ => ?_⟩
+  obtain ⟨S,hS,h⟩ := hL J hJ
+  refine ⟨S,hS,?_⟩
+  intro j hj
+  obtain ⟨hj2,hjJ,v,hv,hdiv,he⟩ := h j hj
+  have hu : 3 ≤ (2:ℕ)^j := (by decide : 3 ≤ 2^2).trans (Nat.pow_le_pow_right (by decide) hj2)
+  have hv' : 2*2^j < v := by nlinarith
+  have hp : 0 < v := by omega
+  have hc := (ninthCubic_coprime j).coprime_dvd_left hdiv
+  obtain ⟨h₃,h₂⟩ := Nat.coprime_mul_iff_right.mp (show v.Coprime (3*2) from hc)
+  have ho := Nat.coprime_two_right.mp h₂
+  have h3 : ¬3 ∣ (2:ℕ)^j := fun h =>
+    (by decide : ¬3 ∣ (2:ℕ)) (Nat.prime_three.dvd_of_dvd_pow h)
+  refine ⟨hj2,hjJ,v,hv,hdiv,(oddRowTail_moments (Nat.two_pow_pos j) hv' ho).1,
+    profile_oddRowTail (Nat.two_pow_pos j) hv' ho h3 (h₃.mul_right (h₂.pow_right j)) R (hd j) ?_⟩
+  obtain ⟨i,hi,hi'⟩ := ((hf v hp).and (ninthCubic_eventual_agreement hq hp hdiv he)).exists
+  have hm := (hi.symm.mul_left 72).trans hi'
+  have h₁ := Int.modEq_iff_dvd.mp (Int.natCast_modEq_iff.mpr hm.symm)
+  have h₂ := Int.natCast_dvd_natCast.mpr hdiv
+  rw [(ninthCubic_bounds j).2.2] at h₂
+  have h₄ := dvd_sub h₁ h₂
+  rw [show ((72*R.value v:ℕ):ℤ)-((1:ℕ):ℤ)-(24*((2^j:ℕ):ℤ)^3-6*((2^j:ℕ):ℤ)-1) =
+      6*(12*(R.value v:ℤ)-(4*((2^j:ℕ):ℤ)^3-((2^j:ℕ):ℤ))) by push_cast; ring] at h₄
+  rw [Int.natCast_dvd,Int.natAbs_mul,show (6:ℤ).natAbs=6 by decide] at h₄
+  exact Int.natCast_dvd.mpr (hc.dvd_of_dvd_mul_left h₄)
+
+/-- The matched periods are unbounded, as required in the
+residue-profile reduction. -/
+theorem infinite_profile_matches_of_precision (R : ResidueProfile) {r : ℕ → ℕ}
+    (hs : Summable (ninthPrimes.indicator (fun q => 1/(Nat.log 2 (q^(r q+1)):ℝ))))
+    (hd : ∀ j : ℕ, R.value (2^j) = 0)
+    (hr : ∀ q ∈ ninthPrimes, 72*R.value (q^(r q)) ≡ 1 [MOD q^(r q)]) :
+    {μ | profileMatches R μ}.Infinite := by
+  intro hfin
+  obtain ⟨B,hB⟩ := (hfin.image subdiagramCount).bddAbove
+  obtain ⟨L,hL⟩ := dense_profile_matches_of_precision R hs hd hr 1
+  obtain ⟨S,hS,h⟩ := hL (L+2*B+1) (by omega)
+  have hsub : S ⊆ Finset.range B := by
+    intro j hj
+    obtain ⟨_,_,v,hv,_,he,hmatch⟩ := h j hj
+    have hb := hB (Set.mem_image_of_mem subdiagramCount
+      (show oddRowTail (2^j) v ∈ {μ | profileMatches R μ} from hmatch))
+    rw [he] at hb
+    exact Finset.mem_range.mpr (Nat.lt_two_pow_self.trans_le
+      ((Nat.le_mul_of_pos_right _ (by omega : 0<v)).trans hb))
+  have hcard := Finset.card_le_card hsub
+  rw [Finset.card_range] at hcard
+  omega
+
+/-- With a zero 2-adic component, any profile evading all but finitely
+many tails must miss the 1/72 congruence modulo q^q on a set of
+primes of divergent reciprocal-logarithm sum. -/
+theorem divergent_missed_ninth_primes (R : ResidueProfile)
+    (hd : ∀ j : ℕ, R.value (2^j) = 0) (hfin : {μ | profileMatches R μ}.Finite) :
+    ¬ Summable ({q ∈ ninthPrimes | ¬ (72*R.value (q^q) ≡ 1 [MOD q^q])}.indicator
+      (fun q => 1/(Nat.log 2 q:ℝ))) := by
+  classical
+  intro hs
+  let r (q : ℕ) := if 72*R.value (q^q) ≡ 1 [MOD q^q] then q else 0
+  have hr (q : ℕ) (_ : q ∈ ninthPrimes) : 72*R.value (q^(r q)) ≡ 1 [MOD q^(r q)] := by
+    unfold r
+    split
+    · assumption
+    · rw [pow_zero]; simp only [Nat.ModEq,Nat.mod_one]
+  apply infinite_profile_matches_of_precision R _ hd hr hfin
+  apply (hs.add (summable_linear_precision ninthPrimes (fun _ h => h.1))).of_nonneg_of_le
+  · intro q
+    simp only [Set.indicator_apply]
+    split <;> positivity
+  intro q
+  simp only [Set.indicator_apply,Set.mem_ofPred_eq,r]
+  by_cases h : q ∈ ninthPrimes
+  · by_cases hh : 72*R.value (q^q) ≡ 1 [MOD q^q]
+    · simp [h,hh]
+    · simp [h,hh]
+  · simp [h]
+
+end OddRowCylinders
+
 end A116473FirstRow
