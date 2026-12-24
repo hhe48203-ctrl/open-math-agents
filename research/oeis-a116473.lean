@@ -36923,4 +36923,256 @@ theorem tendsto_rank_three_mod_nine
 
 end NinthRoots
 
+section CubicSpacing
+
+/-- The polynomial determining the 1/72 congruence at dyadic widths. -/
+def ninthCubic (j : ℕ) : ℕ :=
+  24*(2^j)^3-6*2^j-1
+
+theorem ninthCubic_bounds (j : ℕ) :
+    16*(2^j)^3 ≤ ninthCubic j ∧ ninthCubic j ≤ 24*(2^j)^3 ∧
+      (ninthCubic j:ℤ) = 24*((2^j:ℕ):ℤ)^3-6*((2^j:ℕ):ℤ)-1 := by
+  have h := Nat.two_pow_pos j
+  have h' : 2^j ≤ ((2:ℕ)^j)^3 := by
+    simpa using Nat.pow_le_pow_right h (by decide : 1 ≤ 3)
+  unfold ninthCubic
+  refine ⟨by omega,by omega,?_⟩
+  rw [Nat.cast_sub (by omega),Nat.cast_sub (by omega)]
+  push_cast
+  rfl
+
+private theorem eliminate_ninth_cubic {x t m : ℤ}
+    (h₁ : m ∣ 24*x^3-6*x-1) (h₂ : m ∣ 24*(t*x)^3-6*(t*x)-1) :
+    m ∣ 24*((t^3-1)^3-9*(t-1)*(t^3-t)^2) := by
+  let A := 6*(t^3-t)
+  let B := t^3-1
+  have hd : m ∣ A*x+B := by
+    rw [show A*x+B=(24*(t*x)^3-6*(t*x)-1)-t^3*(24*x^3-6*x-1) by unfold A B; ring]
+    exact dvd_sub h₂ (dvd_mul_of_dvd_right h₁ _)
+  have e : 24*((t^3-1)^3-9*(t-1)*(t^3-t)^2) =
+      (A*x+B)*(24*((A*x)^2-(A*x)*B+B^2)-6*A^2)-A^3*(24*x^3-6*x-1) := by
+    unfold A B
+    ring
+  rw [e]
+  exact dvd_sub (dvd_mul_of_dvd_left hd _) (dvd_mul_of_dvd_right h₁ _)
+
+private theorem ninth_cubic_separation_aux {m j k : ℕ}
+    (hj : m ∣ ninthCubic j) (hk : m ∣ ninthCubic k) (h : j < k) :
+    m ≤ 24*(2^(k-j))^9 := by
+  let t : ℤ := ((2^(k-j):ℕ):ℤ)
+  have ht : 2 ≤ t := by
+    unfold t
+    exact_mod_cast (show (2:ℕ) ≤ 2^(k-j) from
+      (by simpa using Nat.pow_le_pow_right (by decide : 0 < 2) (by omega : 1 ≤ k-j)))
+  have h₁ := (Int.natCast_dvd_natCast.mpr hj)
+  have h₂ := (Int.natCast_dvd_natCast.mpr hk)
+  rw [(ninthCubic_bounds j).2.2] at h₁
+  rw [(ninthCubic_bounds k).2.2,
+    show ((2^k:ℕ):ℤ) = t*((2^j:ℕ):ℤ) by
+      unfold t; rw [← Nat.cast_mul,← pow_add,Nat.sub_add_cancel h.le]] at h₂
+  have hd := eliminate_ninth_cubic h₁ h₂
+  have hl : 0 < (t^3-1)^3-9*(t-1)*(t^3-t)^2 := by
+    let y := t-2
+    have hy : 0 ≤ y := by unfold y; omega
+    rw [show (t^3-1)^3-9*(t-1)*(t^3-t)^2 =
+      (y+1)^3*(y^6+15*y^5+87*y^4+245*y^3+339*y^2+195*y+19) by unfold y; ring]
+    positivity
+  have hu : (t^3-1)^3-9*(t-1)*(t^3-t)^2 ≤ t^9 := by
+    have h₃ : 0 ≤ t^3-1 := by nlinarith [show 0 ≤ t*(t-1)^2 by positivity]
+    have h₄ := pow_le_pow_left₀ h₃ (by omega : t^3-1 ≤ t^3) 3
+    rw [← pow_mul] at h₄
+    exact (sub_le_self _ (mul_nonneg (by omega) (sq_nonneg _))).trans h₄
+  have hw := (Int.le_of_dvd (by positivity) hd).trans
+    (mul_le_mul_of_nonneg_left hu (by decide : (0:ℤ) ≤ 24))
+  unfold t at hw
+  exact_mod_cast hw
+
+private theorem ninth_cubic_log_aux {m d : ℕ} (hm : 0 < m) (hd : 0 < d)
+    (h : m ≤ 24*(2^d)^9) : Nat.log 2 m ≤ 14*d := by
+  have hb : (2:ℕ)^Nat.log 2 m ≤ 2^(14*d) := by
+    calc
+      _ ≤ m := Nat.pow_log_le_self _ hm.ne'
+      _ ≤ 24*(2^d)^9 := h
+      _ ≤ (2:ℕ)^5*(2^d)^9 := Nat.mul_le_mul_right _ (by decide)
+      _ ≤ 2^(14*d) := by
+        rw [← pow_mul,← pow_add]
+        exact Nat.pow_le_pow_right (by decide) (by omega)
+  exact (Nat.pow_le_pow_iff_right (by decide : 1 < 2)).mp hb
+
+/-- Eliminating the common root gives a lower bound on the gap between
+two exponents hit by any one modulus, including a prime power. -/
+theorem ninthCubic_gap {m j k : ℕ} (hm : 0 < m)
+    (hj : m ∣ ninthCubic j) (hk : m ∣ ninthCubic k) (h : j < k) :
+    Nat.log 2 m ≤ 14*(k-j) :=
+  ninth_cubic_log_aux hm (by omega) (ninth_cubic_separation_aux hj hk h)
+
+/-- A modulus can eliminate at most 14 J / log₂ m of the first J
+positive exponents. There is no additive error per modulus. -/
+theorem ninthCubic_hits {m J : ℕ} (hm : 0 < m) (S : Finset ℕ)
+    (hs : ∀ j ∈ S, 0 < j ∧ j ≤ J ∧ m ∣ ninthCubic j) :
+    S.card*Nat.log 2 m ≤ 14*J := by
+  induction S using Finset.induction_on_max generalizing J with
+  | empty => simp
+  | insert k S hmax ih =>
+    obtain ⟨hk,hkJ,hkd⟩ := hs k (Finset.mem_insert_self _ _)
+    have hs' (j : ℕ) (hj : j ∈ S) := hs j (Finset.mem_insert_of_mem hj)
+    rw [Finset.card_insert_of_notMem (fun h => (hmax k h).false),Nat.add_mul,one_mul]
+    rcases S.eq_empty_or_nonempty with rfl|hne
+    · have hl := (ninthCubic_bounds k).1
+      have hp : 0 < ninthCubic k := lt_of_lt_of_le (by positivity) hl
+      have hh : m ≤ 24*(2^k)^9 :=
+        (Nat.le_of_dvd hp hkd).trans ((ninthCubic_bounds k).2.1.trans
+          (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (Nat.two_pow_pos k) (by decide))))
+      have := ninth_cubic_log_aux hm hk hh
+      simpa only [Finset.card_empty,zero_mul,zero_add] using this.trans (Nat.mul_le_mul_left 14 hkJ)
+    have hj := S.max'_mem hne
+    have hl := ih (J := S.max' hne) (fun j h => ⟨(hs' j h).1,S.le_max' j h,(hs' j h).2.2⟩)
+    have hv := ninthCubic_gap hm (hs' _ hj).2.2 hkd (hmax _ hj)
+    have := hmax _ hj
+    omega
+
+private def ninthHits (J m : ℕ) : Finset ℕ :=
+  (Finset.Icc 1 J).filter fun j => m ∣ ninthCubic j
+
+private theorem ninthHits_bound {m : ℕ} (hm : 2 ≤ m) (J : ℕ) :
+    ((ninthHits J m).card:ℝ) ≤ 14*J*(1/(Nat.log 2 m:ℝ)) := by
+  have hl : 1 ≤ Nat.log 2 m := Nat.le_log_of_pow_le (by decide) (by simpa)
+  have hh : (ninthHits J m).card*Nat.log 2 m ≤ 14*J := by
+    apply ninthCubic_hits (by omega)
+    intro j hj
+    obtain ⟨hs,hd⟩ := Finset.mem_filter.mp hj
+    exact ⟨(Finset.mem_Icc.mp hs).1,(Finset.mem_Icc.mp hs).2,hd⟩
+  rw [← mul_div_assoc,mul_one]
+  exact (le_div_iff₀ (by exact_mod_cast (by omega : 0 < Nat.log 2 m))).mpr (by exact_mod_cast hh)
+
+private theorem ninthHits_union_bound (Q : Finset ℕ) (f : ℕ → ℕ) (R J : ℕ)
+    (hq : ∀ q ∈ Q, 2 ≤ f q)
+    (hs : (∑ q ∈ Q, 1/(Nat.log 2 (f q):ℝ)) ≤ 1/(56*(R+1:ℝ))) :
+    4*(R+1)*(Q.biUnion (fun q => ninthHits J (f q))).card ≤ J := by
+  let S := Q.biUnion (fun q => ninthHits J (f q))
+  have hh : (S.card:ℝ) ≤ 14*J*(1/(56*(R+1:ℝ))) := by
+    calc
+      _ ≤ ∑ q ∈ Q, ((ninthHits J (f q)).card:ℝ) := by
+        exact_mod_cast (show S.card ≤ ∑ q ∈ Q, (ninthHits J (f q)).card from
+          Finset.card_biUnion_le)
+      _ ≤ ∑ q ∈ Q, 14*J*(1/(Nat.log 2 (f q):ℝ)) :=
+        Finset.sum_le_sum fun q h => ninthHits_bound (hq q h) J
+      _ ≤ _ := by rw [← Finset.mul_sum]; exact mul_le_mul_of_nonneg_left hs (by positivity)
+  rw [← mul_div_assoc,mul_one,le_div_iff₀ (by positivity)] at hh
+  have : 4*(R+1:ℝ)*S.card ≤ J := by linarith
+  exact_mod_cast this
+
+private theorem ninthHits_small_powers (Q : Finset ℕ) (R J : ℕ)
+    (hq : ∀ q ∈ Q, 2 ≤ q) :
+    let D := 56*(R+1)*(Q.card+1)
+    4*(R+1)*(Q.biUnion (fun q => ninthHits J (q^D))).card ≤ J := by
+  intro D
+  have hd : 0 < D := by unfold D; positivity
+  have hpow (q : ℕ) (h : q ∈ Q) : 2 ≤ q^D := by
+    exact (hq q h).trans (by simpa using Nat.pow_le_pow_right (by have := hq q h; omega : 0<q) hd)
+  refine ninthHits_union_bound Q (fun q => q^D) R J hpow ?_
+  calc
+    _ ≤ ∑ _q ∈ Q, 1/(D:ℝ) := Finset.sum_le_sum fun q h => by
+      have hl : D ≤ Nat.log 2 (q^D) :=
+        Nat.le_log_of_pow_le (by decide) (Nat.pow_le_pow_left (hq q h) D)
+      exact one_div_le_one_div_of_le (by positivity) (by exact_mod_cast hl)
+    _ ≤ _ := by
+      rw [Finset.sum_const,nsmul_eq_mul,← mul_div_assoc,mul_one,div_le_div_iff₀ (by positivity)
+        (by positivity)]
+      unfold D
+      push_cast
+      nlinarith
+
+private theorem ninthCubic_remove_powers {A : Finset ℕ} {D j : ℕ}
+    (ha : ∀ q ∈ A, q.Prime) (h : ∀ q ∈ A, ¬q^D ∣ ninthCubic j)
+    (hj : (∏ q ∈ A, q^D) ≤ j) :
+    ∃ v : ℕ, (2^j)^2 < v ∧ v ∣ ninthCubic j ∧ ∀ q ∈ A, ¬q ∣ v := by
+  let C := ∏ q ∈ A, q^D
+  let M := ninthCubic j
+  let g := M.gcd C
+  have hC : 0 < C := Finset.prod_pos fun q hq => pow_pos (ha q hq).pos _
+  have hg : 0 < g := Nat.gcd_pos_of_pos_right _ hC
+  let v := M/g
+  have he : g*v=M := Nat.mul_div_cancel' (Nat.gcd_dvd_left M C)
+  have hv : (2^j)^2 < v := by
+    have hle : g ≤ (2:ℕ)^j := (Nat.le_of_dvd hC (Nat.gcd_dvd_right M C)).trans
+      (hj.trans Nat.lt_two_pow_self.le)
+    by_contra! hh
+    have hl := Nat.mul_le_mul hle hh
+    rw [he,← pow_succ',show 2+1=3 by decide] at hl
+    have hlow : 16*(2^j)^3 ≤ M := (ninthCubic_bounds j).1
+    have hx : 0 < ((2:ℕ)^j)^3 := by positivity
+    omega
+  refine ⟨v,hv,⟨g,he.symm.trans (mul_comm _ _)⟩,?_⟩
+  intro q hq hd
+  have hcop : v.Coprime (C/g) := Nat.coprime_div_gcd_div_gcd hg
+  have hc := (hcop.coprime_dvd_left hd).pow_left D
+  have hqC : q^D ∣ C := Finset.dvd_prod_of_mem (fun q => q^D) hq
+  apply h q hq
+  have hdg : q^D ∣ g := hc.dvd_of_dvd_mul_right (by
+    rw [Nat.mul_div_cancel' (show g ∣ C from Nat.gcd_dvd_right M C)]; exact hqC)
+  exact hdg.trans (Nat.gcd_dvd_left M C)
+
+/-- Even an infinite set of exceptional primes may be removed. If the
+reciprocals of their binary logarithms sum to a finite value, a density
+one set of indices still has a factor larger than the square of 2^j
+supported entirely outside the exceptional set. -/
+theorem ninthCubic_density (E : Set ℕ)
+    (hs : Summable (E.indicator (fun q => 1/(Nat.log 2 q:ℝ)))) (R : ℕ) :
+    ∃ L : ℕ, ∀ J ≥ L, ∃ S : Finset ℕ, R*J ≤ (R+1)*S.card ∧
+      ∀ j ∈ S, 2 ≤ j ∧ j ≤ J ∧ ∃ v : ℕ, (2^j)^2 < v ∧ v ∣ ninthCubic j ∧
+        ∀ q : ℕ, q.Prime → q ∈ E → ¬q ∣ v := by
+  classical
+  obtain ⟨T,hT⟩ := summable_iff_vanishing_norm.mp hs (1/(56*(R+1:ℝ))) (by positivity)
+  let A := T.filter fun q => q.Prime
+  have ha (q : ℕ) (hq : q ∈ A) := (Finset.mem_filter.mp hq).2
+  let D := 56*(R+1)*(A.card+1)
+  let B := (∏ q ∈ A, q^D)+1
+  refine ⟨2*(R+1)*B,?_⟩
+  intro J hJ
+  let Q := (Finset.range (24*(2^J)^3+1)).filter fun q => q.Prime ∧ q ∈ E ∧ q ∉ T
+  have hq (q : ℕ) (h : q ∈ Q) := (Finset.mem_filter.mp h).2
+  have hsum : (∑ q ∈ Q, 1/(Nat.log 2 q:ℝ)) ≤ 1/(56*(R+1:ℝ)) := by
+    have h := hT Q (Finset.disjoint_left.mpr fun q h => (hq q h).2.2)
+    rw [Finset.sum_congr (s₂ := Q) (g := fun q => 1/(Nat.log 2 q:ℝ)) rfl
+      (fun q h => Set.indicator_of_mem (hq q h).2.1 _) ,
+      Real.norm_of_nonneg (Finset.sum_nonneg fun _ _ => by positivity)] at h
+    exact h.le
+  let U := Q.biUnion (ninthHits J)
+  let V := A.biUnion (fun q => ninthHits J (q^D))
+  have hU : 4*(R+1)*U.card ≤ J :=
+    ninthHits_union_bound Q id R J (fun q h => (hq q h).1.two_le) hsum
+  have hV : 4*(R+1)*V.card ≤ J := ninthHits_small_powers A R J (fun q h => (ha q h).two_le)
+  let S := Finset.Icc (B+1) J \ (U ∪ V)
+  refine ⟨S,?_,?_⟩
+  · have hle : J ≤ S.card+U.card+V.card+B := by
+      have h := Finset.le_card_sdiff (U ∪ V) (Finset.Icc (B+1) J)
+      rw [Nat.card_Icc] at h
+      have := Finset.card_union_le U V
+      unfold S
+      omega
+    have h := Nat.mul_le_mul_left (4*(R+1)) hle
+    linarith only [h,hJ,hU,hV]
+  intro j hj
+  obtain ⟨h₁,h₂⟩ := Finset.mem_sdiff.mp hj
+  obtain ⟨h₃,h₄⟩ := Finset.mem_Icc.mp h₁
+  have hpos : 2 ≤ j := by unfold B at h₃; omega
+  have hij : j ∈ Finset.Icc 1 J := Finset.mem_Icc.mpr ⟨by omega,h₄⟩
+  have hqA (q : ℕ) (hq : q ∈ A) : ¬q^D ∣ ninthCubic j := fun h =>
+    h₂ (Finset.mem_union_right _ (Finset.mem_biUnion.mpr ⟨q,hq,Finset.mem_filter.mpr ⟨hij,h⟩⟩))
+  obtain ⟨v,hv,hd,hfree⟩ := ninthCubic_remove_powers ha hqA (by unfold B at h₃; omega)
+  refine ⟨hpos,h₄,v,hv,hd,?_⟩
+  intro q hp hE hdiv
+  by_cases ht : q ∈ T
+  · exact hfree q (Finset.mem_filter.mpr ⟨ht,hp⟩) hdiv
+  have hlt := (Nat.le_of_dvd (by omega : 0 < v) hdiv).trans
+    ((Nat.le_of_dvd (by have := (ninthCubic_bounds j).1; exact lt_of_lt_of_le (by positivity) this)
+       hd).trans ((ninthCubic_bounds j).2.1.trans (Nat.mul_le_mul_left 24
+         (Nat.pow_le_pow_left (Nat.pow_le_pow_right (by decide) h₄) 3))))
+  have hm : q ∈ Q := Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (by omega),hp,hE,ht⟩
+  exact h₂ (Finset.mem_union_left _ (Finset.mem_biUnion.mpr
+    ⟨q,hm,Finset.mem_filter.mpr ⟨hij,hdiv.trans hd⟩⟩))
+
+end CubicSpacing
+
 end A116473FirstRow
