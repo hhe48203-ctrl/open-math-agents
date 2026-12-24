@@ -36507,4 +36507,174 @@ theorem large_prime_pattern_of_two_power_dvd {n J : ℕ} (hd : 2^J ∣ n)
 
 end MissingBottomRows
 
+section PowerValueDivisors
+
+open scoped Nat
+
+private theorem repeat_large_power {p m j : ℕ} (hp : p.Prime)
+    (hm : m ≠ 0) (h : ¬ p^j ∣ m) (B : ℕ) :
+    ∃ k > B, p^k ≡ p^j [MOD m] := by
+  let d := ordCompl[p] m
+  have hd : 0 < d := Nat.ordCompl_pos p hm
+  let k := j+d.totient*(B+1)
+  have hk : B < k := by
+    have := Nat.le_mul_of_pos_left (B+1) (Nat.totient_pos.mpr hd)
+    unfold k
+    omega
+  have hf : m.factorization p ≤ j := by
+    by_contra! h'
+    exact h ((hp.pow_dvd_iff_le_factorization hm).mpr h'.le)
+  have he : p^(d.totient*(B+1)) ≡ 1 [MOD d] := by
+    rw [pow_mul]
+    simpa only [one_pow] using (Nat.ModEq.pow_totient (Nat.coprime_ordCompl hp hm)).pow (B+1)
+  refine ⟨k,hk,?_⟩
+  unfold k
+  rw [pow_add]
+  apply Nat.ModEq.of_dvd _ (show p^j*p^(d.totient*(B+1)) ≡ p^j [MOD p^j*d] from
+    by simpa only [mul_one] using he.mul_left' (p^j))
+  exact dvd_of_eq (Nat.ordProj_mul_ordCompl_eq_self m p).symm |>.trans
+    (Nat.mul_dvd_mul_right (Nat.pow_dvd_pow p hf) d)
+
+private theorem power_value_step (F : ℕ → ℤ)
+    (hF : ∀ x y m : ℕ, x ≡ y [MOD m] → F x ≡ F y [ZMOD (m:ℤ)])
+    (h0 : F 0 ≠ 0) {L : ℕ} (hg : ∀ x ≥ L, (x:ℤ)^2 ≤ F x)
+    {p P j : ℕ} (hp : p.Prime) (hP : 0 < P)
+    (hj : L+(F 0).natAbs*P ≤ j) :
+    ∃ k > j, ∃ V : ℕ, F (p^k) = F (p^j)*V ∧ V.Coprime P ∧
+      2*p^k < V ∧ (F (p^j)).toNat < V := by
+  let g := (F (p^j)).toNat
+  have hj' := Nat.lt_pow_self hp.one_lt (n := j)
+  have hs := hg (p^j) (by omega)
+  have he : (g:ℤ) = F (p^j) := Int.toNat_of_nonneg ((sq_nonneg _).trans hs)
+  have hgp : 0 < g := by
+    have : 0 < (p^j:ℕ) := by omega
+    have : 0 < ((p^j:ℕ):ℤ)^2 := by positivity
+    omega
+  have hn : ¬ p^j ∣ g*P := by
+    intro h
+    have hh := (hF _ _ _ (Nat.modEq_zero_iff_dvd.mpr (dvd_refl (p^j)))).mul_right (P:ℤ)
+    rw [← he, ← Nat.cast_mul] at hh
+    have hv := (Int.natCast_modEq_iff.mpr (Nat.modEq_zero_iff_dvd.mpr h)).symm.trans hh
+    rw [Nat.cast_zero,Int.modEq_iff_dvd,sub_zero,Int.natCast_dvd,Int.natAbs_mul,
+      Int.natAbs_natCast] at hv
+    have := Nat.le_of_dvd (Nat.mul_pos (Int.natAbs_pos.mpr h0) hP) hv
+    omega
+  obtain ⟨k,hk,hmod⟩ := repeat_large_power hp (Nat.mul_pos hgp hP).ne' hn (j+2*g)
+  have hk' := Nat.lt_pow_self hp.one_lt (n := k)
+  have hl := hg (p^k) (by omega)
+  let y := (F (p^k)).toNat
+  have hy : (y:ℤ) = F (p^k) := Int.toNat_of_nonneg ((sq_nonneg _).trans hl)
+  have hgy : g* (2*p^k) < y := by
+    have : (p^k)^2 ≤ y := by exact_mod_cast hl.trans_eq hy.symm
+    nlinarith only [this, Nat.mul_lt_mul_of_pos_right (by omega : 2*g < p^k)
+      (by omega : 0 < p^k)]
+  have hm : y ≡ g [MOD g*P] := Int.natCast_modEq_iff.mp (by rw [hy,he]; exact hF _ _ _ hmod)
+  have hd := (hm.of_dvd (dvd_mul_right g P)).trans (Nat.modEq_zero_iff_dvd.mpr (dvd_refl g))
+  obtain ⟨V,hV⟩ := Nat.modEq_zero_iff_dvd.mp hd
+  have hu : V ≡ 1 [MOD P] := Nat.ModEq.mul_left_cancel' hgp.ne' (by
+    rw [mul_one,← hV]; exact hm)
+  have hv := (Nat.mul_lt_mul_left hgp).mp (hgy.trans_eq hV)
+  refine ⟨k,by omega,V,?_,Nat.coprime_of_mul_modEq_one 1 (by rwa [mul_one]),hv,?_⟩
+  · rw [← hy,← he,hV,Nat.cast_mul]
+  · change g < V
+    omega
+
+private theorem double_divisors_of_large_multiplier {W V : ℕ} (hw : 0 < W) (hv : W < V) :
+    W.divisors.card*2 ≤ (W*V).divisors.card := by
+  let S := W.divisors.image (V*·)
+  have hp : 0 < V := by omega
+  have hdis : Disjoint W.divisors S := by
+    rw [Finset.disjoint_left]
+    intro x hx h
+    obtain ⟨y,hy,rfl⟩ := Finset.mem_image.mp h
+    exact hv.not_ge ((Nat.le_mul_of_pos_right V (Nat.pos_of_mem_divisors hy)).trans
+      (Nat.le_of_dvd hw (Nat.dvd_of_mem_divisors hx)))
+  have hs : W.divisors ∪ S ⊆ (W*V).divisors := by
+    intro x hx
+    refine Nat.mem_divisors.mpr ⟨?_,(Nat.mul_pos hw hp).ne'⟩
+    rcases Finset.mem_union.mp hx with hx|hx
+    · exact (Nat.dvd_of_mem_divisors hx).trans (dvd_mul_right _ _)
+    obtain ⟨y,hy,rfl⟩ := Finset.mem_image.mp hx
+    rw [mul_comm W V]
+    exact Nat.mul_dvd_mul_left V (Nat.dvd_of_mem_divisors hy)
+  have he : S.card = W.divisors.card :=
+    Finset.card_image_of_injective _ (fun _ _ h => Nat.eq_of_mul_eq_mul_left hp h)
+  have := Finset.card_le_card hs
+  rw [Finset.card_union_of_disjoint hdis,he] at this
+  omega
+
+/-- A congruence-preserving function growing at least quadratically and
+nonzero at zero has values on powers of p with arbitrarily many divisors
+away from any prescribed primes. An extra factor larger than twice
+the argument can be kept in reserve. -/
+theorem large_divisor_block_on_prime_powers (F : ℕ → ℤ)
+    (hF : ∀ x y m : ℕ, x ≡ y [MOD m] → F x ≡ F y [ZMOD (m:ℤ)])
+    (h0 : F 0 ≠ 0) {L : ℕ} (hg : ∀ x ≥ L, (x:ℤ)^2 ≤ F x)
+    {p P : ℕ} (hp : p.Prime) (hP : 0 < P) (B K : ℕ) :
+    ∃ j > B, ∃ W V : ℕ, 0 < W ∧ 2^K ≤ W.divisors.card ∧ 2*p^j < V ∧
+      (W*V).Coprime P ∧ ((W*V:ℕ):ℤ) ∣ F (p^j) := by
+  have aux (k : ℕ) : ∃ j ≥ B+L+(F 0).natAbs*P, ∃ W : ℕ, 0 < W ∧ W.Coprime P ∧
+      (W:ℤ) ∣ F (p^j) ∧ 2^k ≤ W.divisors.card := by
+    induction k with
+    | zero =>
+      exact ⟨_,le_rfl,1,by decide,Nat.coprime_one_left _,by simp,by simp⟩
+    | succ k ih =>
+      obtain ⟨j,hj,W,hw,hc,hd,hk⟩ := ih
+      obtain ⟨i,hi,V,he,hv,_,hgt⟩ := power_value_step F hF h0 hg hp hP (j := j) (by omega)
+      have hx := Nat.lt_pow_self hp.one_lt (n := j)
+      have hg' := hg (p^j) (by omega)
+      have hpos : 0 < ((p^j:ℕ):ℤ)^2 := by
+        have : 0 < p := hp.pos
+        positivity
+      have hy : 0 < (F (p^j)).toNat := by omega
+      have hd' : W ∣ (F (p^j)).toNat :=
+        Int.natCast_dvd_natCast.mp (by rw [Int.toNat_of_nonneg (by omega)]; exact hd)
+      have hlt := (Nat.le_of_dvd hy hd').trans_lt hgt
+      refine ⟨i,by omega,W*V,Nat.mul_pos hw (by omega),hc.mul_left hv,?_,?_⟩
+      · rw [he,Nat.cast_mul]
+        exact mul_dvd_mul hd (dvd_refl _)
+      · rw [pow_succ]
+        exact (Nat.mul_le_mul_right 2 hk).trans (double_divisors_of_large_multiplier hw hlt)
+  obtain ⟨j,hj,W,hw,hc,hd,hk⟩ := aux K
+  obtain ⟨i,hi,V,he,hv,hgt,_⟩ := power_value_step F hF h0 hg hp hP (j := j) (by omega)
+  refine ⟨i,by omega,W,V,hw,hk,hgt,hc.mul_left hv,?_⟩
+  rw [he,Nat.cast_mul]
+  exact mul_dvd_mul hd (dvd_refl _)
+
+/-- A large divisor block in the cubic that controls an odd third row.
+At numerator zero we first remove the factor equal to the argument. -/
+theorem bottom_cubic_divisor_block (a : ℤ) {b p P : ℕ} (hb : 0 < b)
+    (hp : p.Prime) (hP : 0 < P) (B K : ℕ) :
+    ∃ j > B, ∃ W V : ℕ, 0 < W ∧ 2^K ≤ W.divisors.card ∧ 2*p^j < V ∧
+      (W*V).Coprime P ∧ ((W*V:ℕ):ℤ) ∣
+        (b:ℤ)*(4*((p^j:ℕ):ℤ)^3-((p^j:ℕ):ℤ))-12*a := by
+  by_cases ha : a = 0
+  · subst a
+    let F (x : ℕ) := 4*(x:ℤ)^2-1
+    have hc (x y m : ℕ) (h : x ≡ y [MOD m]) : F x ≡ F y [ZMOD (m:ℤ)] :=
+      (((Int.natCast_modEq_iff.mpr h).pow 2).mul_left 4).sub_right 1
+    have hg (x : ℕ) (h : x ≥ 1) : (x:ℤ)^2 ≤ F x := by
+      unfold F
+      have : (1:ℤ) ≤ x := by omega
+      nlinarith
+    obtain ⟨j,hj,W,V,hw,hk,hv,hcop,hd⟩ :=
+      large_divisor_block_on_prime_powers F hc (by norm_num [F]) hg hp hP B K
+    refine ⟨j,hj,W,V,hw,hk,hv,hcop,hd.trans ?_⟩
+    exact ⟨(b:ℤ)*((p^j:ℕ):ℤ),by unfold F; ring⟩
+  let F (x : ℕ) := (b:ℤ)*(4*(x:ℤ)^3-x)-12*a
+  have hc (x y m : ℕ) (h : x ≡ y [MOD m]) : F x ≡ F y [ZMOD (m:ℤ)] := by
+    have e := Int.natCast_modEq_iff.mpr h
+    exact ((((e.pow 3).mul_left 4).sub e).mul_left (b:ℤ)).sub_right (12*a)
+  have hg (x : ℕ) (h : x ≥ 12*a.natAbs+1) : (x:ℤ)^2 ≤ F x := by
+    have hx : (1:ℤ) ≤ x := by omega
+    have ht : (x:ℤ)^2 + x ≤ 4*(x:ℤ)^3-x := by
+      nlinarith [mul_nonneg (sq_nonneg (x:ℤ)) (sub_nonneg.mpr hx)]
+    have hb' : (1:ℤ) ≤ b := by omega
+    have hh := mul_le_mul_of_nonneg_right hb' (by nlinarith : 0 ≤ 4*(x:ℤ)^3-x)
+    unfold F
+    linarith only [hh,ht,show 12*a ≤ (x:ℤ) by omega]
+  exact large_divisor_block_on_prime_powers F hc (by simp [F,ha]) hg hp hP B K
+
+end PowerValueDivisors
+
 end A116473FirstRow
