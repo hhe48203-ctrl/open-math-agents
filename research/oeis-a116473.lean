@@ -37113,15 +37113,15 @@ private theorem ninthCubic_remove_powers {A : Finset ℕ} {D j : ℕ}
     rw [Nat.mul_div_cancel' (show g ∣ C from Nat.gcd_dvd_right M C)]; exact hqC)
   exact hdg.trans (Nat.gcd_dvd_left M C)
 
-/-- Even an infinite set of exceptional primes may be removed. If the
-reciprocals of their binary logarithms sum to a finite value, a density
-one set of indices still has a factor larger than the square of 2^j
-supported entirely outside the exceptional set. -/
-theorem ninthCubic_density (E : Set ℕ)
-    (hs : Summable (E.indicator (fun q => 1/(Nat.log 2 q:ℝ)))) (R : ℕ) :
+/-- On a set of indices of density one a large divisor of the cubic
+can simultaneously respect prescribed multiplicity limits at many
+primes. Charge each limit by the reciprocal of the binary logarithm
+of the first excluded power. -/
+theorem ninthCubic_density_of_precision (E : Set ℕ) (r : ℕ → ℕ)
+    (hs : Summable (E.indicator (fun q => 1/(Nat.log 2 (q^(r q+1)):ℝ)))) (R : ℕ) :
     ∃ L : ℕ, ∀ J ≥ L, ∃ S : Finset ℕ, R*J ≤ (R+1)*S.card ∧
       ∀ j ∈ S, 2 ≤ j ∧ j ≤ J ∧ ∃ v : ℕ, (2^j)^2 < v ∧ v ∣ ninthCubic j ∧
-        ∀ q : ℕ, q.Prime → q ∈ E → ¬q ∣ v := by
+        ∀ q : ℕ, q.Prime → q ∈ E → ¬q^(r q+1) ∣ v := by
   classical
   obtain ⟨T,hT⟩ := summable_iff_vanishing_norm.mp hs (1/(56*(R+1:ℝ))) (by positivity)
   let A := T.filter fun q => q.Prime
@@ -37132,16 +37132,17 @@ theorem ninthCubic_density (E : Set ℕ)
   intro J hJ
   let Q := (Finset.range (24*(2^J)^3+1)).filter fun q => q.Prime ∧ q ∈ E ∧ q ∉ T
   have hq (q : ℕ) (h : q ∈ Q) := (Finset.mem_filter.mp h).2
-  have hsum : (∑ q ∈ Q, 1/(Nat.log 2 q:ℝ)) ≤ 1/(56*(R+1:ℝ)) := by
+  have hsum : (∑ q ∈ Q, 1/(Nat.log 2 (q^(r q+1)):ℝ)) ≤ 1/(56*(R+1:ℝ)) := by
     have h := hT Q (Finset.disjoint_left.mpr fun q h => (hq q h).2.2)
-    rw [Finset.sum_congr (s₂ := Q) (g := fun q => 1/(Nat.log 2 q:ℝ)) rfl
+    rw [Finset.sum_congr (s₂ := Q) (g := fun q => 1/(Nat.log 2 (q^(r q+1)):ℝ)) rfl
       (fun q h => Set.indicator_of_mem (hq q h).2.1 _) ,
       Real.norm_of_nonneg (Finset.sum_nonneg fun _ _ => by positivity)] at h
     exact h.le
-  let U := Q.biUnion (ninthHits J)
+  let U := Q.biUnion (fun q => ninthHits J (q^(r q+1)))
   let V := A.biUnion (fun q => ninthHits J (q^D))
   have hU : 4*(R+1)*U.card ≤ J :=
-    ninthHits_union_bound Q id R J (fun q h => (hq q h).1.two_le) hsum
+    ninthHits_union_bound Q (fun q => q^(r q+1)) R J (fun q h =>
+      (hq q h).1.two_le.trans (Nat.le_self_pow (by omega : r q+1 ≠ 0) _)) hsum
   have hV : 4*(R+1)*V.card ≤ J := ninthHits_small_powers A R J (fun q h => (ha q h).two_le)
   let S := Finset.Icc (B+1) J \ (U ∪ V)
   refine ⟨S,?_,?_⟩
@@ -37162,7 +37163,8 @@ theorem ninthCubic_density (E : Set ℕ)
     h₂ (Finset.mem_union_right _ (Finset.mem_biUnion.mpr ⟨q,hq,Finset.mem_filter.mpr ⟨hij,h⟩⟩))
   obtain ⟨v,hv,hd,hfree⟩ := ninthCubic_remove_powers ha hqA (by unfold B at h₃; omega)
   refine ⟨hpos,h₄,v,hv,hd,?_⟩
-  intro q hp hE hdiv
+  intro q hp hE hpow
+  have hdiv := (dvd_pow_self q (Nat.succ_ne_zero (r q))).trans hpow
   by_cases ht : q ∈ T
   · exact hfree q (Finset.mem_filter.mpr ⟨ht,hp⟩) hdiv
   have hlt := (Nat.le_of_dvd (by omega : 0 < v) hdiv).trans
@@ -37171,8 +37173,216 @@ theorem ninthCubic_density (E : Set ℕ)
          (Nat.pow_le_pow_left (Nat.pow_le_pow_right (by decide) h₄) 3))))
   have hm : q ∈ Q := Finset.mem_filter.mpr ⟨Finset.mem_range.mpr (by omega),hp,hE,ht⟩
   exact h₂ (Finset.mem_union_left _ (Finset.mem_biUnion.mpr
-    ⟨q,hm,Finset.mem_filter.mpr ⟨hij,hdiv.trans hd⟩⟩))
+    ⟨q,hm,Finset.mem_filter.mpr ⟨hij,hpow.trans hd⟩⟩))
+
+/-- With precision zero this simply omits every exceptional prime. -/
+theorem ninthCubic_density (E : Set ℕ)
+    (hs : Summable (E.indicator (fun q => 1/(Nat.log 2 q:ℝ)))) (R : ℕ) :
+    ∃ L : ℕ, ∀ J ≥ L, ∃ S : Finset ℕ, R*J ≤ (R+1)*S.card ∧
+      ∀ j ∈ S, 2 ≤ j ∧ j ≤ J ∧ ∃ v : ℕ, (2^j)^2 < v ∧ v ∣ ninthCubic j ∧
+        ∀ q : ℕ, q.Prime → q ∈ E → ¬q ∣ v := by
+  simpa only [zero_add,pow_one] using
+    ninthCubic_density_of_precision E (fun _ => 0) (by simpa only [zero_add,pow_one] using hs) R
 
 end CubicSpacing
+
+section PartialPrimeAgreement
+
+/-- Primes at which the third-row construction can need agreement. -/
+def ninthPrimes : Set ℕ := {q | q.Prime ∧ (q%9 = 1 ∨ q%9 = 8)}
+
+private theorem ninthCubic_coprime (j : ℕ) : (ninthCubic j).Coprime 6 := by
+  have hh : 6 ∣ ninthCubic j+1 := by
+    apply Int.natCast_dvd_natCast.mp
+    rw [Nat.cast_add,(ninthCubic_bounds j).2.2]
+    exact ⟨4*((2^j:ℕ):ℤ)^3-((2^j:ℕ):ℤ),by push_cast; ring⟩
+  have h := Nat.dvd_sub ((Nat.gcd_dvd_right (ninthCubic j) 6).trans hh)
+    (Nat.gcd_dvd_left (ninthCubic j) 6)
+  apply Nat.dvd_one.mp
+  simpa using h
+
+private theorem ninthCubic_support {j q : ℕ} (hp : q.Prime) (hd : q ∣ ninthCubic j) :
+    q ∈ ninthPrimes := by
+  have hn := hp.coprime_iff_not_dvd.mp ((ninthCubic_coprime j).coprime_dvd_left hd)
+  refine ⟨hp,bottom_cubic_prime_mod_nine (u := 2^j) hp
+    (fun h => hn (by rw [h]; decide)) (fun h => hn (by rw [h]; decide)) ?_⟩
+  have h := dvd_mul_of_dvd_right (Int.natCast_dvd_natCast.mpr hd) (12:ℤ)
+  rw [show 72*(4*((2^j:ℕ):ℤ)^3-((2^j:ℕ):ℤ))-12 = 12*(ninthCubic j:ℤ) by
+    rw [(ninthCubic_bounds j).2.2]; ring]
+  exact h
+
+private theorem ninthCubic_layer {n j v : ℕ} (hj : 2 ≤ j) (hv : (2^j)^2 < v)
+    (hd : v ∣ ninthCubic j) (hn : 2^j ∣ n) (hs : 2^j*(v^2+(2^j)^2) ≤ n)
+    (hm : 72*n ≡ 1 [MOD v]) : (threeRowLayer n (2*2^j-1)).Nonempty := by
+  have hu : 3 ≤ (2:ℕ)^j := (by decide : 3 ≤ 2^2).trans (Nat.pow_le_pow_right (by decide) hj)
+  have h3 : ¬3 ∣ (2:ℕ)^j := fun h =>
+    (by decide : ¬3 ∣ (2:ℕ)) (Nat.prime_three.dvd_of_dvd_pow h)
+  have hc := (ninthCubic_coprime j).coprime_dvd_left hd
+  have hc' := Nat.coprime_mul_iff_right.mp (show v.Coprime (3*2) from hc)
+  have h₁ := Int.modEq_iff_dvd.mp (Int.natCast_modEq_iff.mpr hm.symm)
+  have h₂ := Int.natCast_dvd_natCast.mpr hd
+  rw [(ninthCubic_bounds j).2.2] at h₂
+  have h₃ := dvd_sub h₁ h₂
+  rw [show ((72*n:ℕ):ℤ)-((1:ℕ):ℤ)-(24*((2^j:ℕ):ℤ)^3-6*((2^j:ℕ):ℤ)-1) =
+      6*(12*(n:ℤ)-(4*((2^j:ℕ):ℤ)^3-((2^j:ℕ):ℤ))) by push_cast; ring] at h₃
+  rw [Int.natCast_dvd,Int.natAbs_mul,show (6:ℤ).natAbs=6 by decide] at h₃
+  have hx := layer_divisor_block (W := 1) (V := v) hu h3 (by decide)
+    (by nlinarith) (by rw [one_mul]; exact hc'.1.mul_right (hc'.2.pow_right j)) hn
+    (by rwa [one_mul]) (by rw [one_mul]; exact Int.natCast_dvd.mpr (hc.dvd_of_dvd_mul_left h₃))
+  apply Set.nonempty_of_ncard_ne_zero
+  exact fun h => by simp [h] at hx
+
+open Filter in
+private theorem ninthCubic_eventual_agreement {ι : Type*} {l : Filter ι} {f : ι → ℕ}
+    {r : ℕ → ℕ} (hr : ∀ q ∈ ninthPrimes, ∀ᶠ i in l, 72*f i ≡ 1 [MOD q^(r q)])
+    {j v : ℕ} (hv : 0 < v) (hd : v ∣ ninthCubic j)
+    (he : ∀ q : ℕ, q.Prime → q ∈ ninthPrimes → ¬q^(r q+1) ∣ v) :
+    ∀ᶠ i in l, 72*f i ≡ 1 [MOD v] := by
+  have hq (q : ℕ) (h : q ∈ v.primeFactors) :=
+    hr q (ninthCubic_support (Nat.mem_primeFactors.mp h).1 ((Nat.mem_primeFactors.mp h).2.1.trans hd))
+  filter_upwards [(eventually_all_finset v.primeFactors).mpr hq] with i hi
+  rw [Nat.modEq_iff_dvd,Int.natCast_dvd,Nat.dvd_iff_prime_pow_dvd_dvd]
+  intro q k hp hk
+  by_cases hk0 : k=0
+  · simp [hk0]
+  have hqv := (dvd_pow_self q hk0).trans hk
+  have hl : k ≤ r q := by
+    by_contra! h
+    exact he q hp (ninthCubic_support hp (hqv.trans hd)) ((Nat.pow_dvd_pow q h).trans hk)
+  have h := hi q (Nat.mem_primeFactors.mpr ⟨hp,hqv,hv.ne'⟩)
+  exact Int.natCast_dvd.mp (Nat.modEq_iff_dvd.mp (h.of_dvd (Nat.pow_dvd_pow q hl)))
+
+open Filter in
+/-- For each fixed window of exponents that is long enough, almost every
+third-row length 2^(j+1)-1 in that window eventually occurs. The
+congruence at each prime needs only finitely many digits. -/
+theorem dense_three_row_layers_of_precision
+    {ι : Type*} {l : Filter ι} {f : ι → ℕ} {r : ℕ → ℕ}
+    (hs : Summable (ninthPrimes.indicator (fun q => 1/(Nat.log 2 (q^(r q+1)):ℝ))))
+    (hf : Tendsto f l atTop) (hd : ∀ j : ℕ, ∀ᶠ i in l, 2^j ∣ f i)
+    (hr : ∀ q ∈ ninthPrimes, ∀ᶠ i in l, 72*f i ≡ 1 [MOD q^(r q)]) (R : ℕ) :
+    ∃ L : ℕ, ∀ J ≥ L, ∃ S : Finset ℕ, R*J ≤ (R+1)*S.card ∧
+      S ⊆ Finset.Icc 2 J ∧ ∀ᶠ i in l, ∀ j ∈ S, (threeRowLayer (f i) (2*2^j-1)).Nonempty := by
+  obtain ⟨L,hL⟩ := ninthCubic_density_of_precision _ _ hs R
+  refine ⟨L,fun J hJ => ?_⟩
+  obtain ⟨S,hS,h⟩ := hL J hJ
+  refine ⟨S,hS,fun j hj => Finset.mem_Icc.mpr ⟨(h j hj).1,(h j hj).2.1⟩,?_⟩
+  apply (eventually_all_finset S).mpr
+  intro j hj
+  obtain ⟨h₁,_,v,hv,hdv,he⟩ := h j hj
+  have hm := ninthCubic_eventual_agreement hr (by omega : 0 < v) hdv he
+  filter_upwards [hm,hd j,tendsto_atTop.mp hf (2^j*(v^2+(2^j)^2))] with i hi h₂ h₃
+  exact ninthCubic_layer h₁ hv hdv h₂ h₃ hi
+
+open Filter in
+theorem tendsto_rank_three_of_precision
+    {ι : Type*} {l : Filter ι} {f : ι → ℕ} {r : ℕ → ℕ}
+    (hs : Summable (ninthPrimes.indicator (fun q => 1/(Nat.log 2 (q^(r q+1)):ℝ))))
+    (hf : Tendsto f l atTop) (hd : ∀ j : ℕ, ∀ᶠ i in l, 2^j ∣ f i)
+    (hr : ∀ q ∈ ninthPrimes, ∀ᶠ i in l, 72*f i ≡ 1 [MOD q^(r q)]) :
+    Tendsto (fun i => {μ : YoungDiagram |
+      subdiagramCount μ = f i ∧ durfeeRank μ = 3}.ncard) l atTop := by
+  obtain ⟨L,hL⟩ := dense_three_row_layers_of_precision hs hf hd hr 1
+  refine tendsto_atTop.mpr fun K => ?_
+  obtain ⟨S,hS,hsub,h⟩ := hL (L+K) (by omega)
+  filter_upwards [h] with i hi
+  let g (j : ℕ) := 2*2^j-1
+  have hinj : Function.Injective g := by
+    intro x y he
+    have hx := Nat.two_pow_pos x
+    have hy := Nat.two_pow_pos y
+    unfold g at he
+    exact Nat.pow_right_injective (by decide : 1 < (2:ℕ)) (show (2:ℕ)^x=2^y by omega)
+  have hu (c : ℕ) (hc : c ∈ S.image g) : 4 ≤ c ∧ (threeRowLayer (f i) c).Nonempty := by
+    obtain ⟨j,hj,rfl⟩ := Finset.mem_image.mp hc
+    have := Nat.pow_le_pow_right (by decide : 0 < 2) (Finset.mem_Icc.mp (hsub hj)).1
+    exact ⟨by unfold g; omega,hi j hj⟩
+  have hh := rank_three_of_bottom_layers (f i) _ hu
+  rw [Finset.card_image_of_injective _ hinj] at hh
+  omega
+
+open Filter in
+/-- Linear precision at the primes suffices for convergence of the
+exceptional-power weights. The scale intervals have bounded total
+prime reciprocal mass, with geometric savings from the logarithm. -/
+theorem summable_linear_precision (S : Set ℕ) (hp : ∀ q ∈ S, q.Prime) :
+    Summable (S.indicator (fun q => 1/(Nat.log 2 (q^(q+1)):ℝ))) := by
+  classical
+  let f (q : ℕ) := 1/(Nat.log 2 (q^(q+1)):ℝ)
+  let C := 2/scaleConstant
+  let g (k : ℕ) := C*((1:ℝ)/2)^k
+  have hpos := scaleConstant_pos
+  have hC : 0 ≤ C := by unfold C; positivity
+  have hg : Summable g := (summable_geometric_of_lt_one
+    (by norm_num : (0:ℝ) ≤ 1/2) (by norm_num : (1:ℝ)/2 < 1)).mul_left C
+  obtain ⟨i₀,hh⟩ := eventually_atTop.1 scale_reciprocal_total
+  have hband (k : ℕ) : ∑ q ∈ scalePrimes (i₀+k), f q ≤ g k := by
+    let i := i₀+k
+    have hsum : ∑ q ∈ scalePrimes i, (q:ℝ)⁻¹ ≤ C := by
+      unfold C
+      rw [le_div_iff₀ hpos,mul_comm]
+      exact (hh i (by unfold i; omega)).le
+    calc
+      _ ≤ ∑ q ∈ scalePrimes i, (q:ℝ)⁻¹*((1:ℝ)/2)^k := by
+        apply Finset.sum_le_sum
+        intro q hq
+        obtain ⟨hmem,hn⟩ := Finset.mem_sdiff.mp hq
+        have hpr := (primesThrough_mem.mp hmem).1
+        have hl : scaleEdge i < q := lt_of_not_ge fun h => hn (primesThrough_mem.mpr ⟨hpr,h⟩)
+        have hx : 2^k ≤ 2^(48*i+3) := Nat.pow_le_pow_right (by decide) (by unfold i; omega)
+        have hy : 2^(2^k) ≤ q := (Nat.pow_le_pow_right (by decide) hx).trans hl.le
+        have hz : q*2^k ≤ Nat.log 2 (q^(q+1)) := by
+          apply Nat.le_log_of_pow_le (by decide)
+          rw [mul_comm,pow_mul]
+          exact (Nat.pow_le_pow_left hy q).trans (Nat.pow_le_pow_right hpr.pos (by omega))
+        have hq' := hpr.pos
+        unfold f
+        rw [div_pow,one_pow,← one_div,one_div_mul_one_div]
+        exact one_div_le_one_div_of_le (by positivity) (by exact_mod_cast hz)
+      _ ≤ g k := by
+        rw [← Finset.sum_mul]
+        exact mul_le_mul_of_nonneg_right hsum (by positivity)
+  let A := ∑ q ∈ primesThrough (scaleEdge i₀), f q
+  have ht (k : ℕ) : ∑ q ∈ primesThrough (scaleEdge (i₀+k)), f q ≤
+      A+∑ j ∈ Finset.range k, g j := by
+    induction k with
+    | zero => simp [A]
+    | succ k ih =>
+      have hsub : primesThrough (scaleEdge (i₀+k)) ⊆ primesThrough (scaleEdge (i₀+k+1)) := by
+        intro q hq
+        obtain ⟨hp,h⟩ := primesThrough_mem.mp hq
+        exact primesThrough_mem.mpr ⟨hp,h.trans (scaleEdge_mono (by omega))⟩
+      rw [← Nat.add_assoc,← Finset.sum_sdiff hsub,Finset.sum_range_succ,← add_assoc,
+        add_comm _ (g k)]
+      exact add_le_add (hband k) ih
+  apply summable_of_sum_le (c := A+∑' j, g j)
+  · intro q
+    simp only [Set.indicator_apply]
+    split <;> positivity
+  intro T
+  simp_rw [Set.indicator_apply]
+  rw [← Finset.sum_filter]
+  let k := T.sup id
+  have hsub : T.filter (· ∈ S) ⊆ primesThrough (scaleEdge (i₀+k)) := by
+    intro q hq
+    obtain ⟨h₁,h₂⟩ := Finset.mem_filter.mp hq
+    exact primesThrough_mem.mpr ⟨hp q h₂,(Finset.le_sup (f := id) h₁).trans
+      ((Nat.le_add_left k i₀).trans (le_scaleEdge _))⟩
+  refine (Finset.sum_le_sum_of_subset_of_nonneg hsub (fun _ _ _ => by positivity)).trans ?_
+  exact (ht k).trans (add_le_add le_rfl (hg.sum_le_tsum _ (fun j _ => by unfold g; positivity)))
+
+open Filter in
+/-- At each prime q congruent to 1 or -1 modulo nine, agreement only
+modulo q^q suffices. No condition on subsequent digits is needed. -/
+theorem tendsto_rank_three_of_linear_precision
+    {ι : Type*} {l : Filter ι} {f : ι → ℕ}
+    (hf : Tendsto f l atTop) (hd : ∀ j : ℕ, ∀ᶠ i in l, 2^j ∣ f i)
+    (hr : ∀ q ∈ ninthPrimes, ∀ᶠ i in l, 72*f i ≡ 1 [MOD q^q]) :
+    Tendsto (fun i => {μ : YoungDiagram |
+      subdiagramCount μ = f i ∧ durfeeRank μ = 3}.ncard) l atTop :=
+  tendsto_rank_three_of_precision (r := id)
+    (summable_linear_precision ninthPrimes (fun _ h => h.1)) hf hd hr
+
+end PartialPrimeAgreement
 
 end A116473FirstRow
